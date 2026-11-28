@@ -483,31 +483,35 @@ function TopBar({ tab, onChange, settings, setSettings, allCount = 0 }) {
                   <div id="topbar-key-portal" style={{minWidth:0,display:"flex"}}/>
                   {pickBtn("d", isAll ? "На екрані" : "Показати", dLabel, theme.GOLD)}
                   </div>
-                  {pick && (
-                    <>
-                      <div onClick={() => setPick(null)} style={{position:"fixed",inset:0,zIndex:30}}/>
-                      <div style={{position:"absolute",top:"100%",left:6,right:6,marginTop:6,zIndex:31,padding:8,borderRadius:14,
-                        background:theme.SURF_HI || "#1e2230",border:`1px solid ${theme.BORDER}`,boxShadow:"0 12px 30px rgba(0,0,0,0.45)",
-                        display:"grid",gridTemplateColumns:"repeat(5,minmax(0,1fr))",gap:6}}>
-                        {(pick === "h"
-                          ? [["auto","Авто", settings.autoHourHeight, () => setSettings(s=>({...s,autoHourHeight:true}))],
-                             ...[8,10,12,14].map(n => [n, `${n} год`, curH === n, () => setSettings(s=>({...s,autoHourHeight:false,hourHeightPx:Math.round((s.workEnd-s.workStart)*60/n)}))])]
-                          : isAll
-                            ? [1,2,3,4,5].filter(n => n <= allCount).map(n => [n, `${n}`, dCur === n, () => setAllCols(n)])
-                            : [1,2,3,5,7].map(n => [n, `${n}`, dCur === n, () => setSettings(s=>({...s,daysShown:n}))])
-                        ).map(([k, l, on, fn]) => (
-                          <button key={k} onClick={() => { fn(); setPick(null); }} style={{
-                            height:40,borderRadius:10,border:"none",cursor:"pointer",fontFamily:"inherit",fontSize:13,fontWeight:800,
-                            background:on?(pick==="h"?"linear-gradient(165deg,#5b9bff,#2563eb)":`linear-gradient(165deg,${theme.GOLD},#e6a800)`):btnInactive,
-                            color:on?(pick==="h"?"#fff":"#1a1200"):theme.TEXT,
-                          }}>{l}</button>
-                        ))}
-                        <div style={{gridColumn:"1 / -1",fontSize:11,color:btnInactiveColor,textAlign:"center"}}>
-                          {pick === "h" ? "Скільки годин видно на екрані (Авто — весь робочий день)" : isAll ? "Скільки майстрів видно на екрані" : "Скільки днів видно на екрані"}
+                  {pick && (() => {
+                    const opts = (pick === "h"
+                      ? [["auto","Авто","весь день", settings.autoHourHeight, () => setSettings(s=>({...s,autoHourHeight:true}))],
+                         ...[8,10,12,14].map(n => [n, `${n}`, "год", curH === n, () => setSettings(s=>({...s,autoHourHeight:false,hourHeightPx:Math.round((s.workEnd-s.workStart)*60/n)}))])]
+                      : isAll
+                        ? [1,2,3,4,5].filter(n => n <= allCount).map(n => [n, `${n}`, "майстр.", dCur === n, () => setAllCols(n)])
+                        : [1,2,3,5,7].map(n => [n, `${n}`, n === 1 ? "день" : n < 5 ? "дні" : "днів", dCur === n, () => setSettings(s=>({...s,daysShown:n}))]));
+                    const title = pick === "h" ? "Масштаб — скільки годин на екрані" : isAll ? "Скільки майстрів на екрані" : "Скільки днів на екрані";
+                    const close = () => setPick(null);
+                    // Скляна панель як меню «Ще», плитки металеві (як кнопки шапки)
+                    const tile = on => ({ background:"linear-gradient(160deg,rgba(255,255,255,0.20),rgba(255,255,255,0.05) 55%,rgba(0,0,0,0.12))", border:`1px solid ${on ? "#60a5fa" : "rgba(255,255,255,0.22)"}`,
+                      boxShadow: on ? "0 0 0 1px #60a5fa, 0 0 12px rgba(96,165,250,0.45), inset 0 1px 0 rgba(255,255,255,0.35)" : "inset 0 1px 0 rgba(255,255,255,0.35), 0 2px 6px rgba(0,0,0,0.35)" });
+                    return (<>
+                      <div onClick={close} style={{position:"fixed",inset:0,zIndex:30,background:"rgba(0,0,0,0.35)"}}/>
+                      <div style={{position:"absolute",top:"100%",left:6,right:6,marginTop:6,zIndex:31,padding:"12px 12px 10px",borderRadius:20,
+                        background:"rgba(22,26,40,0.97)",border:"1px solid rgba(255,255,255,0.14)",boxShadow:"0 12px 30px rgba(0,0,0,0.5)",backdropFilter:"blur(16px)",WebkitBackdropFilter:"blur(16px)"}}>
+                        <div style={{fontSize:11.5,fontWeight:800,letterSpacing:1,color:"rgba(255,255,255,0.55)",textTransform:"uppercase",marginBottom:9}}>{title}</div>
+                        <div style={{display:"grid",gridTemplateColumns:`repeat(${opts.length},minmax(0,1fr))`,gap:7}}>
+                          {opts.map(([k, big, unit, on, fn]) => (
+                            <button key={k} onClick={() => { fn(); close(); }} style={{...tile(on),borderRadius:14,cursor:"pointer",fontFamily:"inherit",padding:"9px 2px 8px",color:"#eef0f7",
+                              display:"flex",flexDirection:"column",alignItems:"center",gap:2,minWidth:0}}>
+                              <span style={{fontSize:big.length > 2 ? 14 : 18,fontWeight:900,lineHeight:1.1,color: on ? "#93c5fd" : "#eef0f7"}}>{big}</span>
+                              <span style={{fontSize:10.5,fontWeight:700,color:"rgba(255,255,255,0.55)",whiteSpace:"nowrap"}}>{unit}</span>
+                            </button>
+                          ))}
                         </div>
                       </div>
-                    </>
-                  )}
+                    </>);
+                  })()}
                 </>
               );
             })()}

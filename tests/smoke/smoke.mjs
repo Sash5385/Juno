@@ -101,14 +101,14 @@ if (kind === "admin") {
   // Кнопка «Показати ▾» відкриває вибір 1,2,3,5,7 днів
   const pickDays = async () => { await page.locator('[data-help="days"]').first().click(); await page.waitForTimeout(300); };
   await pickDays();
-  const opts = page.locator('button').filter({ hasText: /^(1|2|3|5|7)$/ });
-  const dl = (await opts.allInnerTexts()).map((x) => x.trim());
+  const opts = page.locator('button').filter({ hasText: /^(1|2|3|5|7)\s*(день|дні|днів)$/ });
+  const dl = (await opts.allInnerTexts()).map((x) => x.trim().split(/\s+/)[0]);
   check("day options are 1,2,3,5,7", dl.join(",") === "1,2,3,5,7", dl.join(","));
   if (dl.includes("1")) {
-    await opts.filter({ hasText: /^1$/ }).first().click(); await page.waitForTimeout(500);
+    await opts.filter({ hasText: /^1\s*день/ }).first().click(); await page.waitForTimeout(500);
     check("day «1» fits 320px", await noOverflow());
     await pickDays();
-    await page.locator('button').filter({ hasText: /^3$/ }).first().click(); await page.waitForTimeout(500);
+    await page.locator('button').filter({ hasText: /^3\s*дні$/ }).first().click(); await page.waitForTimeout(500);
     check("day «3» fits 320px", await noOverflow());
   }
   // 4. список клієнтів: нейтральна картка + аватар з ініціалами
