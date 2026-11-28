@@ -3513,17 +3513,11 @@ function ScheduleView({ settings, setSettings, onSlotClick, bookings, setBooking
 
     {/* Кнопка «📅 Місячний календар» — портується в шапку (по центру, замість лого; ключик — тепер у стовпці часу) */}
     {keyPortalEl && createPortal(
-      <button data-help="monthcal"
+      <button data-help="monthcal" className="tb-metal"
         onClick={openMonthCal}
-        title="Місячний календар"
-        style={{
-          width:32, height:32, borderRadius:11, cursor:"pointer",
-          background:"none", padding:0,
-          border:"none",
-          display:"flex", alignItems:"center", justifyContent:"center",
-          transition:"background .15s", flexShrink:0,
-        }}>
-        <MetalIcon name="calendar" size={32}/>
+        title="Місячний календар" aria-label="Місячний календар">
+        <MetalIcon name="calendar" size={22}/>
+        <span style={{fontSize:12.5,fontWeight:800,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis",minWidth:0}}>Календар</span>
       </button>
     , keyPortalEl)}
 

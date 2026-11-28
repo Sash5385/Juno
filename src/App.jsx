@@ -440,6 +440,11 @@ function TopBar({ tab, onChange, settings, setSettings, allCount = 0 }) {
 
   return (
     <div style={{position:"sticky",top:0,zIndex:20}}>
+      <style>{`.tb-metal{flex:1 1 0;min-width:0;width:100%;height:36px;border-radius:12px;cursor:pointer;font-family:inherit;color:${theme.TEXT};display:flex;align-items:center;justify-content:center;gap:6px;padding:0 6px;
+        background:linear-gradient(160deg,rgba(255,255,255,0.20),rgba(255,255,255,0.05) 55%,rgba(0,0,0,0.12));border:1px solid rgba(255,255,255,0.22);
+        box-shadow:inset 0 1px 0 rgba(255,255,255,0.35),0 2px 6px rgba(0,0,0,0.35)}
+        .tb-metal:active{transform:scale(0.97)}
+        @media (max-width:360px){.tb-metal{gap:4px;padding:0 3px}.tb-metal .tb-arrow{display:none}.tb-metal span{font-size:10.5px!important;letter-spacing:-0.2px}}`}</style>
       <div style={{
         padding:`calc(4px + env(safe-area-inset-top, 0px)) 6px 4px`,
         display:"flex",alignItems:"center",
@@ -459,23 +464,25 @@ function TopBar({ tab, onChange, settings, setSettings, allCount = 0 }) {
               const isAll = allCount > 1;
               const dCur = isAll ? allColsEffective(allPick, allCount, settings.daysShown, window.innerWidth < 480) : settings.daysShown;
               const dLabel = isAll ? `${dCur} майстр.` : `${dCur} ${dCur === 1 ? "день" : dCur < 5 ? "дні" : "днів"}`;
+              // Три однакові металеві кнопки: «Масштаб ▾» · «Календар» (портал з розкладу) · «Показати ▾»
               const pickBtn = (key, title, label, color) => (
-                <button data-help={key === "h" ? "hours" : "days"} onClick={() => setPick(p => p === key ? null : key)} style={{
-                  flex:"1 1 0",minWidth:0,height:34,borderRadius:10,border:`1px solid ${pick===key?color:theme.BORDER}`,cursor:"pointer",fontFamily:"inherit",
-                  background:pick===key?`color-mix(in srgb,${color} 22%,transparent)`:btnInactive,color:theme.TEXT,
-                  display:"flex",alignItems:"center",justifyContent:"center",gap:5,padding:"0 6px",
+                <button data-help={key === "h" ? "hours" : "days"} aria-label={title} onClick={() => setPick(p => p === key ? null : key)} className="tb-metal" style={{
+                  borderColor: pick===key ? color : undefined,
+                  boxShadow: pick===key ? `0 0 0 1px ${color}, inset 0 1px 0 rgba(255,255,255,0.35)` : undefined,
                 }}>
-                  <span style={{fontSize:10.5,fontWeight:600,color:btnInactiveColor,whiteSpace:"nowrap"}}>{title}</span>
-                  <span style={{fontSize:13,fontWeight:800,whiteSpace:"nowrap"}}>{label}</span>
-                  <span style={{fontSize:9,color:btnInactiveColor,transform:pick===key?"rotate(180deg)":"none"}}>▼</span>
+                  <MetalIcon name={key === "h" ? "clock" : "grid"} size={22}/>
+                  <span style={{fontSize:12.5,fontWeight:800,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis",minWidth:0}}>{label}</span>
+                  <span className="tb-arrow" style={{fontSize:8,opacity:0.6,transform:pick===key?"rotate(180deg)":"none",flexShrink:0}}>▼</span>
                 </button>
               );
               return (
                 <>
+                  <div style={{flex:1,minWidth:0,display:"grid",gridTemplateColumns:"repeat(3,minmax(0,1fr))",gap:6}}>
                   {pickBtn("h", "Масштаб", hLabel, "#5b9bff")}
                   {/* Center: портал для кнопки «Ключик» (рендериться з ScheduleView через createPortal) */}
-                  <div id="topbar-key-portal" style={{flex:"0 0 auto",display:"flex",justifyContent:"center",alignItems:"center",padding:"0 4px",minWidth:28}}/>
+                  <div id="topbar-key-portal" style={{minWidth:0,display:"flex"}}/>
                   {pickBtn("d", isAll ? "На екрані" : "Показати", dLabel, theme.GOLD)}
+                  </div>
                   {pick && (
                     <>
                       <div onClick={() => setPick(null)} style={{position:"fixed",inset:0,zIndex:30}}/>
