@@ -1514,7 +1514,7 @@ const pendingDeletesRef = React.useRef(new Set());
           flexDirection:"column",
           background: "transparent",
         }}>
-          {salonOn && !ws && staffList.length > 1 && displayedTab === "schedule" && <FogScope><MasterTabs staff={staffList} active={pickedUi !== pickedMaster ? pickedUi : (allMode ? ALL_MASTERS : masterId)} onPick={pickMaster}/></FogScope>}
+          {salonOn && !ws && staffList.length > 1 && displayedTab === "schedule" && !allMode && <FogScope><MasterTabs staff={staffList} active={pickedUi !== pickedMaster ? pickedUi : (allMode ? ALL_MASTERS : masterId)} onPick={pickMaster}/></FogScope>}
           <div style={displayedTab==="schedule" ? {display:"contents"} : {zoom: uiScaleZoom(uiScale)}}>
           <Suspense fallback={<Loader/>}>
             <div className={displayedTab==="schedule" ? "view-fill" : "pc-wrap"}>

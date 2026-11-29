@@ -1,4 +1,6 @@
-import { useState, useEffect, useContext, useMemo } from "react";
+import { useState, useEffect, useContext, useMemo, lazy, Suspense } from "react";
+import { createPortal } from "react-dom";
+import { MetalIcon } from "../MetalIcon";
 import { ThemeContext } from "../theme.js";
 import { masterOf } from "../workspace";
 import { onValue } from "firebase/database";
@@ -7,6 +9,8 @@ import { useAllCols, allColsEffective } from "../allCols";
 import { makeGlobalCSS, computeBookingPrice, STUDENT_PALETTE } from "./admin/shared.jsx";
 import { MANUAL_DEFAULT_COLOR } from "../studentColors";
 import { money } from "../currency";
+
+const MonthCalendarSheet = lazy(() => import("./id4drive-admin-v5").then(m => ({ default: m.MonthCalendarSheet })));
 
 // Огляд салону на день: колонка на кожного майстра, записи блоками за часом. Лише перегляд — тап по запису відкриває календар
 // цього майстра (там усе редагується як завжди).
@@ -23,6 +27,10 @@ export default function AllMastersView({ bookings, staff, settings, onPick, onVi
   const [nowMin, setNowMin] = useState(() => { const n = new Date(); return n.getHours() * 60 + n.getMinutes(); });
   useEffect(() => { const t = setInterval(() => { const n = new Date(); setNowMin(n.getHours() * 60 + n.getMinutes()); }, 60000); return () => clearInterval(t); }, []);
   const [date, setDate] = useState(() => new Date());
+  // Кнопка «Календар» у верхній панелі (як в індивідуальному розкладі): три однакові металеві кнопки в ряд
+  const [keyPortalEl, setKeyPortalEl] = useState(null);
+  useEffect(() => { setKeyPortalEl(document.getElementById("topbar-key-portal")); }, []);
+  const [calOpen, setCalOpen] = useState(false);
   // Колір, обраний у картці клієнта (studentColors/{uid}), має пріоритет над кольором майстра
   const [clientColors, setClientColors] = useState({});
   useEffect(() => onValue(iRef("studentColors"), (s) => setClientColors(s.val() || {})), []);
@@ -94,19 +102,28 @@ export default function AllMastersView({ bookings, staff, settings, onPick, onVi
   const total = all.length;
   const isToday = day === ymd(new Date());
   const label = date.toLocaleDateString("uk-UA", { weekday: "long", day: "numeric", month: "long" });
-  const nav = { width: 40, height: 40, borderRadius: 12, border: `1px solid ${BORDER}`, background: SURFACE, color: TEXT, fontSize: 18, cursor: "pointer", fontFamily: "inherit", flexShrink: 0 };
 
   return (
     // Вкладка розкладу не прокручується (overflow hidden) — свій скрол, щоб підказка внизу не ховалась під нижнім меню
     <div style={{ color: TEXT, display: "flex", flexDirection: "column", gap: 10, height: "100%", overflowY: "auto", paddingBottom: 12, boxSizing: "border-box" }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-        <button aria-label="Попередній день" onClick={() => shift(-1)} style={nav}>‹</button>
-        <div style={{ flex: 1, textAlign: "center", minWidth: 0 }}>
-          <div style={{ fontSize: 15, fontWeight: 700 }}>{label.charAt(0).toUpperCase() + label.slice(1)}</div>
-          <div style={{ fontSize: 11.5, color: DIM }}>Усі майстри · записів: {total}</div>
-        </div>
-        <button aria-label="Сьогодні" disabled={isToday} onClick={() => setDate(new Date())} style={{ ...nav, width: "auto", padding: "0 12px", fontSize: 12, fontWeight: 600, opacity: isToday ? 0.4 : 1 }}>Сьогодні</button>
-        <button aria-label="Наступний день" onClick={() => shift(1)} style={nav}>›</button>
+      {keyPortalEl && createPortal(
+        <button className="tb-metal" onClick={() => setCalOpen(true)} title="Місячний календар" aria-label="Місячний календар">
+          <MetalIcon name="calendar" size={22} />
+          <span style={{ fontSize: 12.5, fontWeight: 800, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }}>Календар</span>
+        </button>, keyPortalEl)}
+      {calOpen && (
+        <Suspense fallback={null}>
+          <MonthCalendarSheet bookings={bookings} onClose={() => setCalOpen(false)} onPickDate={(ds) => { const [y, mo, d] = String(ds).split("-").map(Number); if (y) setDate(new Date(y, mo - 1, d)); setCalOpen(false); }} />
+        </Suspense>
+      )}
+      {/* Дата: ‹ [скляна картка] › — однакової висоти; тап по картці повертає на сьогодні */}
+      <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+        <button className="tb-metal" aria-label="Попередній день" onClick={() => shift(-1)} style={{ flex: "0 0 48px", width: 48, height: 42, fontSize: 18 }}>‹</button>
+        <button onClick={() => setDate(new Date())} disabled={isToday} aria-label="Сьогодні" style={{ flex: 1, minWidth: 0, height: 42, borderRadius: 14, background: SURFACE, border: `1px solid ${BORDER}`, color: TEXT, fontFamily: "inherit", cursor: isToday ? "default" : "pointer", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: "0 6px" }}>
+          <span style={{ fontSize: 14, fontWeight: 800, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "100%" }}>{label.charAt(0).toUpperCase() + label.slice(1)}</span>
+          <span style={{ fontSize: 11, color: DIM, marginTop: 1 }}>{`${total} ${total === 1 ? "запис" : total > 1 && total < 5 ? "записи" : "записів"}`}{isToday ? "" : " · тап — сьогодні"}</span>
+        </button>
+        <button className="tb-metal" aria-label="Наступний день" onClick={() => shift(1)} style={{ flex: "0 0 48px", width: 48, height: 42, fontSize: 18 }}>›</button>
       </div>
 
       <style>{makeGlobalCSS(SURF_LO, ACCENT, GLOW, SHADE, INK) + ".am-scroll::-webkit-scrollbar{display:none}"}</style>
