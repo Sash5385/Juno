@@ -103,8 +103,11 @@ const VY = {
   t10:"💛 {ім'я}, дякуємо, що завітали! Сподіваємось, усе сподобалось. Будемо раді бачити Вас знову — записатись можна в додатку.",
   t11:"👋 {ім'я}, давно не бачились! Будемо раді Вас бачити — оберіть зручний час у додатку.",
   t12:"🎉 {ім'я}, вітаємо з днем народження! Бажаємо радості й гарного настрою. Чекаємо на Вас!",
+  t8:"Добрий день! Для Вас діє спеціальна пропозиція: {послуга} за {ціна} ₴. Діє лише цього тижня!",
 };
 const TY = Object.fromEntries(Object.keys(VY).map(id => [id, (INIT_TEMPLATES.find(t => t.id === id) || {}).body]));
+// Звертання лише «на Ви»: стандартні тексти за замовчуванням ввічливі; старі «на ти» (незмінені майстром) переводимо при завантаженні
+INIT_TEMPLATES.forEach(t => { if (VY[t.id]) t.body = VY[t.id]; });
 const old2 = "ID4Drive: запис сьогодні о {час}. Адреса: Верховинна 44. Майстер: {інструктор}";
 const new2 = INIT_TEMPLATES.find(t => t.id === "t2").body;
 const OLD_T5 = INIT_TEMPLATES.find(t => t.id === "t5").body.replace("в Juno!", "в ID4Drive!");
@@ -602,7 +605,7 @@ function SimpleEditModal({ tpl, stdBody, onSave, onClose }) {
 }
 
 // ─── РЯДОК «СИТУАЦІЇ» у простому режимі ────────────────────────────
-// Нейтральна картка (як у решті застосунку): колір лише в іконці; ✎ — підказка, що текст можна змінити
+// Нейтральна картка (як у решті застосунку): колір лише в іконці; металевий олівець — підказка, що текст можна змінити
 function SimpleRow({ emoji, title, hint, color, active, onToggle, onEdit, snippet, action, children }) {
   const { TEXT, DIM, BORDER, SURFACE } = useContext(ThemeContext);
   const stop = e => e.stopPropagation();
@@ -627,7 +630,7 @@ function SimpleRow({ emoji, title, hint, color, active, onToggle, onEdit, snippe
         <div style={{display:"flex",gap:8,alignItems:"flex-start",marginTop:9,padding:"8px 10px",borderRadius:10,background:"rgba(127,127,127,0.10)"}}>
           <div style={{flex:1,minWidth:0,fontSize:12.5,lineHeight:1.45,color:TEXT,opacity:0.9,whiteSpace:"pre-line",
             display:"-webkit-box",WebkitLineClamp:3,WebkitBoxOrient:"vertical",overflow:"hidden"}}>{snippet}</div>
-          {onEdit && <span aria-hidden style={{fontSize:13,color:DIM,flexShrink:0}}>✎</span>}
+          {onEdit && <span aria-hidden style={{flexShrink:0,display:"flex"}}><MetalIcon name="edit" size={30}/></span>}
         </div>
       )}
       {children}
@@ -646,18 +649,18 @@ export default function TemplatesView() {
   const [simpleTpl, setSimpleTpl] = useState(null);
   const [advOpen, setAdvOpen] = useState(false);
   const [showInfo, setShowInfo] = useState(false);
-  const [tone, setToneState] = useState("ty");
   const [, setMasterName] = useState("");
   const saveTimer = useRef(null);
 
   useEffect(() => {
     get(iRef("admin_settings/profile/name")).then(sn => { SAMPLE_MASTER = sn.val() || ""; setMasterName(SAMPLE_MASTER); }).catch(() => {});
-    get(iRef("admin_settings/tplTone")).then(sn => { if (sn.val() === "vy") setToneState("vy"); }).catch(() => {});
     get(iRef( 'admin_data/templates')).then(snap => {
       const d = snap.val();
       if (Array.isArray(d)) {
         const fixed = d.map(x => {
           if (!x || typeof x.body !== "string") return x;
+          // незмінені стандартні тексти «на ти» → «на Ви»
+          if (VY[x.id] && x.body === TY[x.id]) return { ...x, body: VY[x.id] };
           // прибираємо стару назву / застарілі формулювання з незмінених стандартних текстів
           if (x.id === "t2" && x.body === old2) return { ...x, body: new2 };
           if (x.id === "t5" && (x.body === OLD_T5 || x.body === DP_T5 || x.body === OLD_T5B)) return { ...x, body: INIT_TEMPLATES.find(t => t.id === "t5").body };
@@ -681,19 +684,7 @@ export default function TemplatesView() {
     }, 800);
   }, [templates, loaded]);
 
-  // Звертання «на ти / на Ви»: міняємо лише стандартні (не змінені майстром) тексти
-  const setTone = (v) => {
-    if (v === tone) return;
-    setToneState(v);
-    update(iRef("admin_settings"), { tplTone: v }).catch(() => {});
-    setTemplates(ts => ts.map(x => {
-      if (!x || !VY[x.id]) return x;
-      if (v === "vy" && x.body === TY[x.id]) return { ...x, body: VY[x.id] };
-      if (v === "ty" && x.body === VY[x.id]) return { ...x, body: TY[x.id] };
-      return x;
-    }));
-  };
-  const stdBody = id => (tone === "vy" ? VY[id] : TY[id]) || (INIT_TEMPLATES.find(x => x.id === id) || {}).body;
+  const stdBody = id => VY[id] || (INIT_TEMPLATES.find(x => x.id === id) || {}).body;
 
   const onSave = (form) => {
     setTemplates(ts=>{
@@ -721,8 +712,6 @@ export default function TemplatesView() {
   const addReminder = () => setTemplates(ts => [...ts, { id:"rm"+Date.now().toString(36), catId:"reminder", title:"Нагадування", channel:"chat", trigger:"auto_reminder", reminderHours:1, active:true, body: stdBody("t2") }]);
   const hrsLabel = h => `За ${h} год до запису`;
 
-  const segBtn = on => ({ flex:1, padding:"7px 0", borderRadius:10, border:"none", cursor:"pointer", fontFamily:"inherit", fontSize:12, fontWeight:700,
-    background:on?`linear-gradient(145deg,${ACC_HI},${ACCENT})`:"transparent", color:on?(BTN_TX||"#fff"):DIM });
 
   return (
     <>
@@ -730,16 +719,12 @@ export default function TemplatesView() {
       <style>{css}</style>
       <div style={{display:"flex",flexDirection:"column",gap:8,fontFamily:"ui-sans-serif,-apple-system,system-ui,sans-serif",color:TEXT}}>
 
-        {/* ── ШАПКА: звертання + підказка за (i) ── */}
-        <div style={{display:"flex",alignItems:"center",gap:8}}>
-          <span style={{fontSize:12,color:DIM,fontWeight:700,whiteSpace:"nowrap"}}>Звертання:</span>
-          <div style={{flex:1,display:"flex",gap:4,padding:3,borderRadius:12,border:`1px solid ${BORDER}`,background:SURFACE}}>
-            <button onClick={()=>setTone("ty")} style={segBtn(tone==="ty")}>на «ти»</button>
-            <button onClick={()=>setTone("vy")} style={segBtn(tone==="vy")}>на «Ви»</button>
-          </div>
+        {/* ── ШАПКА: підказка за (i) ── */}
+        <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8}}>
+          <span style={{fontSize:12.5,color:DIM,fontWeight:600}}>Що і коли надсилається клієнтам</span>
           <button onClick={()=>setShowInfo(v=>!v)} aria-label="Підказка" style={{width:36,height:36,borderRadius:12,border:"none",cursor:"pointer",background:"transparent",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}><MetalIcon name="info" size={26}/></button>
         </div>
-        {showInfo && <Hint>Що і коли надсилається клієнтам. Вимкніть непотрібне або натисніть на картку, щоб змінити текст. Звертання змінює лише стандартні тексти — ваші власні лишаються як є.</Hint>}
+        {showInfo && <Hint>Що і коли надсилається клієнтам. Вимкніть непотрібне або натисніть на картку, щоб змінити текст. Стандартні тексти написані на «Ви».</Hint>}
 
         <div style={{display:"flex",flexDirection:"column",gap:8}}>
           <SimpleRow emoji="🔔" title="Нагадування перед записом" color={GOLD}
@@ -751,10 +736,11 @@ export default function TemplatesView() {
                   background:"rgba(127,127,127,0.10)",opacity:r.active?1:0.55,
                 }}>
                   <div style={{flex:1,minWidth:0}}>
-                    <div style={{fontSize:13,fontWeight:700,color:TEXT,display:"flex",gap:6}}><span>{hrsLabel(r.reminderHours ?? 24)}</span><span style={{color:DIM,fontWeight:500}}>✎</span></div>
+                    <div style={{fontSize:13,fontWeight:700,color:TEXT}}>{hrsLabel(r.reminderHours ?? 24)}</div>
                     <div style={{fontSize:12,color:TEXT,opacity:0.85,display:"-webkit-box",WebkitLineClamp:2,WebkitBoxOrient:"vertical",overflow:"hidden"}}>{snip(r)}</div>
                   </div>
                   {String(r.id).startsWith("rm") && <button aria-label="Видалити нагадування" onClick={e=>{e.stopPropagation();onDelete(r.id);}} style={{background:"none",border:"none",color:"#f87171",fontSize:20,cursor:"pointer",padding:"0 4px"}}>×</button>}
+                  <span aria-hidden style={{flexShrink:0,display:"flex"}}><MetalIcon name="edit" size={30}/></span>
                   <div onClick={e=>e.stopPropagation()}><Toggle on={r.active} onChange={v=>onToggle(r.id,v)}/></div>
                 </div>
               ))}
