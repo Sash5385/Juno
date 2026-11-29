@@ -27,7 +27,7 @@ import { LicensePayPanel } from "../LicensePay";
 import { useMosaicSwitch, MosaicOverlay } from "../mosaic";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import { cur as curSym, CURRENCIES } from "../currency";
+import { cur as curSym, CURRENCIES, currencyName } from "../currency";
 
 const DAY_NAMES = ["Пн","Вт","Ср","Чт","Пт","Сб","Нд"];
 // Стартові послуги й мітки для напрямків (додаються до наявних, нічого не замінюють)
@@ -793,6 +793,8 @@ select{color-scheme:dark}
 
   const [active, setActive] = useState("plan");
   const [showHint, setShowHint] = useState(false);
+  const [curSheet, setCurSheet] = useState(false); // вікно «Інша валюта» з пошуком
+  const [curQ, setCurQ] = useState("");
   const switchSection = (id) => { setActive(id); setShowHint(false); };
   const license = useLicense(auth.currentUser?.uid);
 
@@ -1505,12 +1507,21 @@ select{color-scheme:dark}
                 ))}
               </div>
             </RowBlock>
-            <RowBlock color={GOLD} label="Валюта цін" hint="Лише символ біля цін — суми не перераховуються">
-              <div style={{display:"flex",gap:6}}>
-                {CURRENCIES.map(([code,sym])=>(
-                  <Chip equal key={code} label={sym} ariaLabel={code} active={(settings.currency||"UAH")===code} onClick={()=>upd("currency",code)}/>
-                ))}
-              </div>
+            <RowBlock color={GOLD} label="Валюта цін" hint="Лише символ біля цін — суми не перераховуються. Доступні всі валюти світу">
+              {(() => {
+                const cur = settings.currency || "UAH";
+                const popular = CURRENCIES.slice(0, 4);
+                const isPop = popular.some(([c]) => c === cur);
+                const curSymNow = (CURRENCIES.find(([c]) => c === cur) || [])[1] || cur;
+                return (
+                  <div style={{display:"flex",gap:6}}>
+                    {popular.map(([code,sym])=>(
+                      <Chip equal key={code} label={sym} ariaLabel={code} active={cur===code} onClick={()=>upd("currency",code)}/>
+                    ))}
+                    <Chip equal label={isPop ? "Інша ▾" : `${curSymNow} ${cur} ▾`} ariaLabel="Інша валюта" active={!isPop} onClick={()=>{ setCurQ(""); setCurSheet(true); }}/>
+                  </div>
+                );
+              })()}
             </RowBlock>
           </div>
           <Row compact last color={svColor(settings.showHelpBtn !== false)} label="Кнопка підказок «?»" hint="Показувати кнопку довідника у верхньому правому куті розкладу">
@@ -1844,6 +1855,35 @@ select{color-scheme:dark}
 
       </div>
 
+      {curSheet && createPortal(
+        <div onClick={()=>setCurSheet(false)} style={{position:"fixed",inset:0,zIndex:3000,background:"rgba(0,0,0,0.55)",display:"flex",alignItems:"flex-end",justifyContent:"center"}}>
+          <div onClick={e=>e.stopPropagation()} role="dialog" aria-label="Валюта цін" style={{width:"100%",maxWidth:520,maxHeight:"78vh",display:"flex",flexDirection:"column",padding:"14px 14px calc(14px + env(safe-area-inset-bottom, 0px))",borderRadius:"22px 22px 0 0",background:"rgba(22,26,40,0.98)",border:"1px solid rgba(255,255,255,0.14)",boxShadow:"0 -12px 30px rgba(0,0,0,0.5)"}}>
+            <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:10}}>
+              <div style={{fontSize:12,fontWeight:800,letterSpacing:1,color:"rgba(255,255,255,0.55)",textTransform:"uppercase"}}>Валюта цін</div>
+              <button onClick={()=>setCurSheet(false)} aria-label="Закрити" style={{width:32,height:32,borderRadius:10,border:"none",background:"rgba(255,255,255,0.08)",color:"#fff",fontSize:16,cursor:"pointer"}}>✕</button>
+            </div>
+            <input autoFocus value={curQ} onChange={e=>setCurQ(e.target.value)} placeholder="Пошук: долар, CHF, злотий…"
+              style={{width:"100%",boxSizing:"border-box",padding:"11px 13px",borderRadius:12,border:"1px solid rgba(255,255,255,0.14)",background:"rgba(0,0,0,0.25)",color:"#fff",fontSize:14,fontFamily:"inherit",outline:"none",marginBottom:10}}/>
+            <div style={{overflowY:"auto",display:"flex",flexDirection:"column",gap:4}}>
+              {CURRENCIES.map(([code,sym]) => ({ code, sym, name: currencyName(code) }))
+                .filter(c => { const q = curQ.trim().toLowerCase(); return !q || c.code.toLowerCase().includes(q) || c.name.toLowerCase().includes(q) || c.sym.toLowerCase().includes(q); })
+                .map(c => {
+                  const on = (settings.currency || "UAH") === c.code;
+                  return (
+                    <button key={c.code} onClick={()=>{ upd("currency", c.code); setCurSheet(false); }} style={{display:"flex",alignItems:"center",gap:10,padding:"10px 12px",borderRadius:12,cursor:"pointer",fontFamily:"inherit",textAlign:"left",color:"#eef0f7",
+                      background:on?"rgba(96,165,250,0.18)":"rgba(255,255,255,0.04)",border:`1px solid ${on?"rgba(96,165,250,0.55)":"rgba(255,255,255,0.08)"}`}}>
+                      <span style={{width:46,flexShrink:0,fontSize:15,fontWeight:900,textAlign:"center"}}>{c.sym}</span>
+                      <span style={{flex:1,minWidth:0}}>
+                        <span style={{display:"block",fontSize:13.5,fontWeight:700,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{c.name}</span>
+                        <span style={{display:"block",fontSize:11.5,color:"rgba(255,255,255,0.55)"}}>{c.code}</span>
+                      </span>
+                      {on && <span style={{color:"#60a5fa",fontWeight:900}}>✓</span>}
+                    </button>
+                  );
+                })}
+            </div>
+          </div>
+        </div>, document.body)}
       {installPrompt && !installed && (
         <button onClick={handleInstallClick} style={{
           display:"block", margin:"12px auto 0", background:"rgba(255,255,255,0.05)",

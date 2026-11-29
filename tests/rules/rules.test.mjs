@@ -267,6 +267,7 @@ await t("instructor hides review", A, () => update(R(I1, "instructors/inst1/revi
 await t("student un-hides hidden review", X, () => set(R(S1, "instructors/inst1/reviews/stu1/rvo"), RV));
 // валюта: майстер зберігає налаштування (як синхронізація в App.jsx), клієнти/гості читають
 await t("instructor saves currency USD", A, () => update(R(I1, "instructors/inst1/admin_settings"), { currency: "USD", workStart: 9, workEnd: 18 }));
+await t("instructor saves currency CHF", A, () => update(R(I1, "instructors/inst1/admin_settings"), { currency: "CHF" }));
 await t("instructor saves unknown currency", X, () => update(R(I1, "instructors/inst1/admin_settings"), { currency: "XYZ" }));
 await t("student changes master currency", X, () => set(R(S1, "instructors/inst1/admin_settings/currency"), "EUR"));
 await t("anonymous reads currency", A, () => get(R(anon, "instructors/inst1/admin_settings/currency")));

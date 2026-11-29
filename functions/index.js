@@ -257,10 +257,10 @@ async function pushToStaffDevices(iid, tokensPath, title, body, data = {}, L = "
 // ─── Шаблони повідомлень (admin_data/templates) ───────────────────
 // Хелпер: підставити {ім'я}/{дата}/{час}/... у текст шаблону
 // Валюта майстра (admin_settings/currency): шаблони пишуть «{ціна} ₴» — підставляємо суму з символом майстра
-const CUR_SYM = { UAH: "₴", USD: "$", EUR: "€", PLN: "zł" };
+const { symbolOf, formatPrice } = require("./currencies.cjs");
 async function getCurrencySym(iid) {
   const snap = await iRef(iid, "admin_settings/currency").get().catch(() => null);
-  return CUR_SYM[snap?.val()] || "₴";
+  return symbolOf(snap?.val());
 }
 function renderTemplateBody(body, vars = {}, sym = "₴") {
   let s = body || "";
@@ -270,7 +270,7 @@ function renderTemplateBody(body, vars = {}, sym = "₴") {
   }
   if (vars["ціна"] != null && vars["ціна"] !== "") {
     const p = String(vars["ціна"]);
-    s = s.replace(/\{ціна\}( ?)₴/g, (_, sp) => (sym === "$" ? `$${p}` : `${p}${sp}${sym}`));
+    s = s.replace(/\{ціна\}( ?)₴/g, (_, sp) => formatPrice(p, sym, sp));
   }
   return s.replace(/\{[^}]+\}/g, (m) => {
     const key = m.slice(1, -1);
