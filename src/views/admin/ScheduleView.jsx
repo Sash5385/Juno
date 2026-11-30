@@ -3664,7 +3664,7 @@ function ScheduleView({ settings, setSettings, onSlotClick, bookings, setBooking
               {getDayInfo(bubbleData.day).label} {getDayInfo(bubbleData.day).num}
             </span>
           </div>
-          <button onClick={()=>{setFormData(bubbleData);setBubbleData(null);}} style={{
+          <button onClick={()=>{setFormData({...bubbleData, fromSlot:true});setBubbleData(null);}} style={{
             width:"100%",padding:"9px 12px",borderRadius:10,border:"none",cursor:"pointer",
             background:`linear-gradient(165deg,#f59e0b,#d97706)`,
             color:"#fff",fontSize:12,fontWeight:800,
@@ -3817,7 +3817,7 @@ function ScheduleView({ settings, setSettings, onSlotClick, bookings, setBooking
                 const _sm = _menu.selectedMin ?? _menu.startMin;
                 const today = new Date(); today.setHours(0,0,0,0);
                 const dayOffset = Math.floor((new Date(_menu.dateStr + "T12:00:00") - today) / 86400000);
-                setFormData({ day: Math.max(0, dayOffset), startMin: _sm });
+                setFormData({ day: Math.max(0, dayOffset), startMin: _sm, fromSlot: true });
                 _scatterLtm();
               }} style={{
                 flex:1,padding:"16px 8px",borderRadius:16,cursor:"pointer",fontFamily:"inherit",
@@ -3941,7 +3941,7 @@ function ScheduleView({ settings, setSettings, onSlotClick, bookings, setBooking
                 const today = new Date(); today.setHours(0,0,0,0);
                 const slotDate = new Date(_so.dateStr + "T00:00:00");
                 const day = Math.round((slotDate - today) / (1000 * 60 * 60 * 24));
-                setFormData({ startMin: _soSelMin, day });
+                setFormData({ startMin: _soSelMin, day, fromSlot: true });
                 setSlotOptions(null);
               }} style={{
                 width:"100%",padding:"13px 14px",border:"none",cursor:"pointer",

@@ -1,5 +1,5 @@
 // Винесено з id4drive-admin-v5.jsx (без змін логіки).
-import { useState, useEffect, useMemo, useContext } from "react";
+import { useState, useEffect, useMemo, useContext, useRef } from "react";
 import PhoneField from "../../PhoneField.jsx";
 import { MetalIcon } from "../../MetalIcon";
 import { update, onValue, off } from "firebase/database";
@@ -593,6 +593,9 @@ function NewBookingModal({ data, onClose, onConfirm, settings, bookings = [] }) 
   const [leaving,    setLeaving]    = useState(false); // анімація зникнення кроку
   const [calMonth,   setCalMonth]   = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); });
   const [debtOn,     setDebtOn]     = useState(false);
+  const [skipDT,     setSkipDT]     = useState(false); // відкрито з конкретного слота — дата й час уже відомі
+  const [dragY,      setDragY]      = useState(0);     // свайп вниз для закриття
+  const dragRef = useRef(null);
   const [staffM,     setStaffM]     = useState([]); // салон: склад майстрів (для рядка «Майстер»)
   useEffect(()=>onValue(iRef("staff"), snap => setStaffM(snap.exists() ? normStaff(snap.val(), auth.currentUser?.uid || "") : []), ()=>{}),[]);
   const activeM = staffM.length>1 ? staffM.find(m=>m.id===getActiveMaster()) : null;
@@ -620,7 +623,7 @@ function NewBookingModal({ data, onClose, onConfirm, settings, bookings = [] }) 
       setSvcId(null); setDurSel(null);
       setAddonIds([]);
       setNewTag(null); setDebtOn(false); setUsePkg(true);
-      setStep(0); setLeaving(false);
+      setStep(0); setLeaving(false); setSkipDT(!!data.fromSlot); setDragY(0);
       const d0 = new Date(); d0.setDate(d0.getDate() + Math.max(0, data.day ?? 0));
       setCalMonth(new Date(d0.getFullYear(), d0.getMonth(), 1));
     }
@@ -631,7 +634,7 @@ function NewBookingModal({ data, onClose, onConfirm, settings, bookings = [] }) 
   useEffect(() => {
     if (!data?.studentId || selStudent) return;
     const s = students.find(x => x.id === data.studentId);
-    if (s) { setSelStudent(s); setPhone(s.phone); setSearch(""); setStep(x => x === 0 ? 1 : x); }
+    if (s) { setSelStudent(s); setPhone(s.phone); setSearch(""); setStep(x => x === 0 ? (data.fromSlot ? 3 : 1) : x); }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data?.studentId, students]);
 
@@ -722,7 +725,9 @@ function NewBookingModal({ data, onClose, onConfirm, settings, bookings = [] }) 
   ];
   const curStep = STEPS[Math.min(step, STEPS.length-1)];
   const go = (n) => { if (leaving || n === step) return; setLeaving(true); setTimeout(() => { setStep(n); setLeaving(false); }, 200); };
-  const next = () => go(step + 1);
+  // Відкрито з слота: після клієнта одразу «Послуга», «Назад» з послуги — до клієнта
+  const next = () => go(skipDT && step === 0 ? 3 : step + 1);
+  const prev = () => go(skipDT && step === 3 ? 0 : step - 1);
 
   const today0 = (() => { const t = new Date(); t.setHours(0,0,0,0); return t; })();
   const ymd = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
@@ -763,10 +768,51 @@ function NewBookingModal({ data, onClose, onConfirm, settings, bookings = [] }) 
   const btnPrimary = (on) => BTN({ minHeight:50, border:"none", fontSize:15, fontWeight:800,
     background:on ? `linear-gradient(160deg,${GREEN},#4ade80)` : SURFACE_LO, color:on ? "#fff" : TEXT_FAINT,
     boxShadow:on ? `0 6px 20px ${GREEN}55` : SHADOW_OUT, cursor:on ? "pointer" : "default" });
-  const BackBtn = () => <button onClick={() => go(step - 1)} style={btnSecondary}><span>‹</span><span>Назад</span></button>;
+  const BackBtn = () => <button onClick={prev} style={btnSecondary}><span>‹</span><span>Назад</span></button>;
   const NextBtn = ({ on }) => <button disabled={!on} onClick={next} style={btnPrimary(on)}><span>Далі</span><span>›</span></button>;
 
   const clientOk = isNewStudent ? newName.trim().length > 1 : !!selStudent;
+
+  // «Повторити минулий запис»: остання послуга й час цього клієнта
+  const lastB = (!isNewStudent && selStudent) ? bookings
+    .filter(x => x.userId === selStudent.id && x.status !== "cancelled" && x.type !== "vip-slot" && x.startMin != null && activeServices.some(sv => sv.id === x.serviceId))
+    .sort((a, b) => (b.date || "").localeCompare(a.date || "") || (b.createdAt || 0) - (a.createdAt || 0))[0] : null;
+  const lastSvc = lastB ? activeServices.find(x => x.id === lastB.serviceId) : null;
+  const repeatLast = () => {
+    setSvcId(lastSvc.id); setAddonIds([]); setDurSel(null);
+    if (!skipDT) {
+      // найближчий такий самий день тижня (до 9 тижнів), де цей час вільний
+      const wd = lastB.date ? new Date(lastB.date + "T12:00:00").getDay() : null;
+      let found = null;
+      for (let i = 0; i < 63 && found == null; i++) {
+        const dt = new Date(today0); dt.setDate(dt.getDate() + i);
+        if (wd != null && dt.getDay() !== wd) continue;
+        if (!isClosed(ymd(dt)) && slotState(ymd(dt), lastB.startMin, i === 0) === "free") found = i;
+      }
+      if (found == null) { go(1); return; }
+      const d = new Date(today0); d.setDate(d.getDate() + found);
+      setDateOffset(found); setTimeVal(lastB.startMin); setCalMonth(new Date(d.getFullYear(), d.getMonth(), 1));
+    }
+    go(4);
+  };
+  const repeatCard = lastSvc && step === (skipDT ? 3 : 1) && (
+    <button onClick={repeatLast} style={BTN({justifyContent:"flex-start",textAlign:"left",marginBottom:12,border:`1.5px solid ${GOLD}66`,background:`${GOLD}14`})}>
+      <span style={{display:"inline-flex"}}><MetalIcon name="refresh" size={22}/></span>
+      <span style={{display:"flex",flexDirection:"column",minWidth:0}}>
+        <span>Повторити минулий запис</span>
+        <span style={{fontSize:12,color:TEXT_DIM,fontWeight:600,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>
+          {lastSvc.name} · {fmtTime(lastB.startMin)}{!skipDT && lastB.date && <> · {_DLABELS[(new Date(lastB.date + "T12:00:00").getDay() + 6) % 7]}</>}
+        </span>
+      </span>
+    </button>
+  );
+
+  // Свайп вниз по шапці — закрити
+  const swipe = {
+    onTouchStart: e => { dragRef.current = e.touches[0].clientY; },
+    onTouchMove: e => { if (dragRef.current != null) setDragY(Math.max(0, e.touches[0].clientY - dragRef.current)); },
+    onTouchEnd: () => { dragRef.current = null; if (dragY > 90) _close(); else setDragY(0); },
+  };
   const debtTagOn = debtOn || Number(debtAmount) > 0;
 
   const body = () => {
@@ -1036,11 +1082,13 @@ function NewBookingModal({ data, onClose, onConfirm, settings, bookings = [] }) 
         backdropFilter:"blur(8px)",
         animation: closing ? `_nb-bg-out 0.26s ease-in forwards` : `_nb-bg-in 0.2s ease-out`,
       }}>
-        <div key={step} className="_nb-card" onClick={e=>e.stopPropagation()}
+        <div onClick={e=>e.stopPropagation()} style={{width:"calc(100% - 24px)",maxWidth:440,display:"flex",justifyContent:"center",
+          transform:`translateY(${dragY}px)`,transition:dragRef.current != null ? "none" : "transform .25s cubic-bezier(0.34,1.56,0.64,1)"}}>
+        <div key={step} className="_nb-card"
           onAnimationEnd={closing ? (e)=>{ if (e.target !== e.currentTarget) return; setClosing(false); onClose(); } : undefined}
           style={{
             position:"relative",
-            width:"calc(100% - 24px)",maxWidth:440,background:BG_DEEP,
+            width:"100%",background:BG_DEEP,
             borderRadius:24,
             boxShadow:`0 0 0 1px rgba(34,197,94,0.25), 0 16px 60px ${shade(0.6)}`,
             maxHeight:"88vh",display:"flex",flexDirection:"column",overflow:"hidden",
@@ -1055,11 +1103,12 @@ function NewBookingModal({ data, onClose, onConfirm, settings, bookings = [] }) 
           }}><MetalIcon name="cross" size={32}/></button>
 
           {/* Header */}
-          <div style={{
-            padding:"14px 18px 12px",flexShrink:0,
+          <div {...swipe} style={{
+            padding:"8px 18px 12px",flexShrink:0,touchAction:"none",
             background:"linear-gradient(145deg,rgba(34,197,94,0.12),rgba(22,163,74,0.05))",
             borderBottom:"1px solid rgba(34,197,94,0.15)",
           }}>
+            <div style={{width:36,height:4,borderRadius:2,background:"rgba(34,197,94,0.35)",margin:"0 auto 8px"}}/>
             <div style={{padding:"0 36px",textAlign:"center"}}>
               <div style={{fontSize:17,fontWeight:800,color:TEXT}}><span style={{display:"inline-flex",alignItems:"center",gap:7}}><MetalIcon name={curStep.ic} size={28}/>{curStep.t}</span></div>
               {activeM && <div style={{marginTop:6,fontSize:12,fontWeight:600,color:TEXT_DIM,display:"flex",alignItems:"center",justifyContent:"center",gap:6,minWidth:0}}>Майстер: <span style={{width:9,height:9,borderRadius:"50%",background:activeM.color,flexShrink:0}}/><span style={{color:TEXT,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{activeM.name}</span></div>}
@@ -1080,12 +1129,14 @@ function NewBookingModal({ data, onClose, onConfirm, settings, bookings = [] }) 
           )}
 
           <div style={{flex:1,minHeight:0,overflowY:"auto",WebkitOverflowScrolling:"touch",scrollbarWidth:"none",padding:"14px 14px 4px"}}>
+            {repeatCard}
             {body()}
           </div>
 
           <div style={{...GRID(2),padding:"12px 14px 14px",flexShrink:0}}>
             {footer()}
           </div>
+        </div>
         </div>
       </div>
     </>
