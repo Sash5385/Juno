@@ -2989,8 +2989,8 @@ function ScheduleView({ settings, setSettings, onSlotClick, bookings, setBooking
                 // "Борг"...) час перекривав першу строку імені. Висоти рахуємо з тих самих
                 // розмірів, що й у бейджа (tagFs/відступи), тож на широких колонках теж без накладання.
                 const _tagFs = Math.max(6, Math.min(9, Math.round(COL_W / 11)));
-                // «1-й запис» — стрічка в куті: місця під бейдж не резервуємо, а час ставимо лівіше стрічки
-                const _isRibbon = !isBlock && !isVipSlot && !isPersonal && height >= 14 && effectiveTag(b) === "first";
+                // Мітка (1-й запис, борг, …) — стрічка в куті: місця під бейдж не резервуємо, а час ставимо лівіше стрічки
+                const _isRibbon = !isBlock && !isVipSlot && !isPersonal && height >= 14 && !!effectiveTag(b);
                 const _ribbonRight = _isRibbon ? Math.ceil((Math.min(18, Math.max(10, Math.min(COL_W - 2, height - 2) * 0.2)) + (Math.max(6, _tagFs - 1) * 1.2 + 3) / 2) * Math.SQRT2) + 1 : 0;
                 const _hasTag = !_isRibbon && !isBlock && !isVipSlot && !isPersonal && height >= 14 && !!effectiveTag(b);
                 const _tagBottom = Math.round(_tagFs * 0.9) + 0.99 * (_tagFs * 1.3 + 2 * (COL_W >= 34 ? Math.max(1, Math.round(_tagFs * 0.25)) : 2));
@@ -3025,10 +3025,9 @@ function ScheduleView({ settings, setSettings, onSlotClick, bookings, setBooking
                       if (!tp) return null;
                       const label = curTag === "debt" && b.debtAmount > 0 ? `${tp.label} ${money(b.debtAmount)}` : tp.label;
                       const tagFs = Math.max(6, Math.min(9, Math.round(COL_W / 11)));
-                      const showText = COL_W >= 34;
-                      // «1-й запис» — стрічка навскіс через правий верхній кут слоту, текст їде по ній, як поїзд
-                      // (заходить з одного краю і виїжджає з іншого). Обрізається по межах картки.
-                      if (curTag === "first") {
+                      // Будь-яка мітка (1-й запис, борг, …) — стрічка навскіс через правий верхній кут слоту,
+                      // текст їде по ній, як поїзд (заходить з одного краю і виїжджає з іншого). Обрізається по межах картки.
+                      {
                         const oW = COL_W - 2, oH = Math.max(4, height - 2);
                         const rFs = Math.max(6, tagFs - 1);
                         const bh = Math.round(rFs * 1.2 + 3);
@@ -3050,24 +3049,6 @@ function ScheduleView({ settings, setSettings, onSlotClick, bookings, setBooking
                           </div>
                         );
                       }
-                      return (
-                        <div style={{
-                          position:"absolute", top:Math.round(tagFs * 0.9), right:2, zIndex:8,
-                          pointerEvents:"none",
-                        }}>
-                          <div style={{
-                            fontSize:tagFs, fontWeight:900, color:"#fff", lineHeight:1.3,
-                            padding: showText ? `${Math.max(1, Math.round(tagFs*0.25))}px ${Math.max(5, Math.round(tagFs*0.85))}px` : "2px 3px",
-                            borderRadius:999,
-                            background:`linear-gradient(135deg, color-mix(in srgb, ${tp.color} 90%, #fff), ${tp.color})`,
-                            boxShadow:"0 4px 10px rgba(0,0,0,0.45)",
-                            display:"inline-flex", alignItems:"center", gap:3, minWidth:0, boxSizing:"border-box",
-                            whiteSpace:"nowrap", overflow:"hidden",
-                            maxWidth: Math.max(18, Math.min(COL_W - 6, 300)),
-                            transform:"rotate(9deg)", transformOrigin:"top right",
-                          }}><TagIcon tag={tp} size={Math.max(12, tagFs + 4)}/>{showText && <span style={{minWidth:0,overflow:"hidden",textOverflow:"ellipsis"}}>{label}</span>}</div>
-                        </div>
-                      );
                     })()}
                     {!isBlock && !isPersonal && isPending && <div className="slot-pending-pulse"/>}
                     {/* Сам слот */}
