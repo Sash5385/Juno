@@ -1,5 +1,5 @@
 import { useState, useContext, useEffect } from "react";
-import { createPortal } from "react-dom";
+import { Modal } from "./ui";
 import { PLANS, LIQPAY_ENABLED, startLicensePayment } from "./licensePayApi";
 import { ThemeContext } from "./theme.js";
 import { MetalIcon } from "./MetalIcon";
@@ -54,30 +54,16 @@ export function LicensePayPanel() {
 }
 
 function LicensePayModal({ onClose }) {
-  const { SURF_HI, SURFACE, BORDER, TEXT, DIM, GOLD, BG_DEEP, SHEET } = useContext(ThemeContext);
-  return createPortal(
-    <div onClick={onClose} style={{
-      position: "fixed", inset: 0, zIndex: 9000, background: "rgba(0,0,0,0.6)", backdropFilter: "blur(8px)", WebkitBackdropFilter: "blur(8px)",
-      display: "flex", alignItems: "flex-end", justifyContent: "center",
-    }}>
-      <div onClick={e => e.stopPropagation()} style={{
-        width: "100%", position: "relative", boxSizing: "border-box", padding: "16px 16px calc(20px + env(safe-area-inset-bottom, 0px))",
-        borderRadius: "20px 20px 0 0", border: `1px solid ${BORDER}`,
-        background: SHEET || `linear-gradient(145deg,${SURF_HI},${SURFACE})`, color: TEXT,
+  const { GOLD, BG_DEEP } = useContext(ThemeContext);
+  return (
+    <Modal open onClose={onClose} sheet size="md" z={9000} title="Оплата підписки" icon={<MetalIcon name="card" size={28}/>}>
+      <div style={{
+        padding: "12px 14px", borderRadius: 14, border: `1px solid ${GOLD}55`,
+        background: `linear-gradient(135deg,color-mix(in srgb,${GOLD} 38%,${BG_DEEP}) 0%,${BG_DEEP} 100%)`,
       }}>
-        <div style={{ position: "relative", textAlign: "center", padding: "0 40px", marginBottom: 12 }}>
-          <div style={{ fontSize: 16, fontWeight: 800, display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}><MetalIcon name="card" size={28}/>Оплата підписки</div>
-          <button aria-label="Закрити" onClick={onClose} style={{ position: "absolute", top: -4, right: -2, width: 36, height: 36, padding: 0, background: "none", border: "none", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" }}><MetalIcon name="cross" size={32}/></button>
-        </div>
-        <div style={{
-          padding: "12px 14px", borderRadius: 14, border: `1px solid ${GOLD}55`,
-          background: `linear-gradient(135deg,color-mix(in srgb,${GOLD} 38%,${BG_DEEP}) 0%,${BG_DEEP} 100%)`,
-        }}>
-          <LicensePayPanel/>
-        </div>
+        <LicensePayPanel/>
       </div>
-    </div>,
-    document.body
+    </Modal>
   );
 }
 

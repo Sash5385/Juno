@@ -1,5 +1,6 @@
 import { useState, useEffect, lazy, Suspense } from "react";
 import { Hint } from "./ui";
+import { useConfirm } from "./ConfirmModal";
 const MasterOverrides = lazy(() => import("./views/MasterOverrides"));
 import { ref, get, set, remove } from "firebase/database";
 import { signOut } from "firebase/auth";
@@ -67,7 +68,7 @@ export function JoinSalonScreen({ token, onDone, onCancel }) {
           </div>
           <div style={{ fontSize: 11, color: DIM, letterSpacing: 1, textTransform: "uppercase", fontWeight: 700, marginBottom: 8 }}>Ваше ім'я для клієнтів *</div>
           <input value={name} maxLength={60} onChange={(e) => setName(e.target.value)} placeholder="Анна Коваленко" style={inp} />
-          {err && <div style={{ fontSize: 12, color: ACCENT, margin: "12px 0 0" }}>{err}</div>}
+          {err && <div role="alert" style={{ fontSize: 12, color: "#f87171", textAlign: "center", margin: "12px 0 0", padding: 8, borderRadius: 8, background: "rgba(239,68,68,0.1)", border: "1px solid rgba(239,68,68,0.25)" }}>{err}</div>}
           <button onClick={join} disabled={busy || !name.trim()} style={{ ...primary(busy || !name.trim()), marginTop: 18 }}>{busy ? "Приєднуємо…" : "Приєднатися до салону"}</button>
         </div>
       )}
@@ -78,10 +79,11 @@ export function JoinSalonScreen({ token, onDone, onCancel }) {
 // Вкладка «Налаштування» для майстра салону: хто я, вихід з акаунта й вихід із салону (власник бачить майстрів у розділі «Майстри»).
 export function MasterProfileView({ ws, onLeft }) {
   const [busy, setBusy] = useState(false);
-  const [sure, setSure] = useState(false);
+  const [confirm, confirmNode] = useConfirm();
   const leave = async () => {
     const uid = auth.currentUser?.uid;
     if (!uid) return;
+    if (!(await confirm({ title: "Вийти із салону?", text: "Ваші записи лишаться в салоні, але ви більше не зможете їх бачити.", okLabel: "Так, вийти", danger: true, icon: "logout" }))) return;
     setBusy(true);
     try {
       await remove(ref(db, `staff_index/${uid}`));
@@ -97,15 +99,8 @@ export function MasterProfileView({ ws, onLeft }) {
       <div style={{ fontSize: 14, color: DIM, marginBottom: 20 }}>{ws.name}</div>
       <Hint style={{marginBottom: 20}}>Тут ваш календар і клієнти салону. Налаштування салону, послуги й статистику веде власник.</Hint>
       <button onClick={() => signOut(auth).catch(() => {})} style={primary(false)}>Вийти з акаунта</button>
-      {!sure
-        ? <button onClick={() => setSure(true)} style={{ ...ghost, marginTop: 14, paddingBottom: 0 }}>Вийти із салону</button>
-        : <div style={{ marginTop: 14, fontSize: 13, color: DIM, lineHeight: 1.5 }}>
-            Ваші записи лишаться в салоні, але ви більше не зможете їх бачити. Вийти?
-            <div style={{ display: "flex", gap: 10, marginTop: 10 }}>
-              <button onClick={leave} disabled={busy} style={{ ...primary(busy), flex: 1 }}>{busy ? "…" : "Так, вийти"}</button>
-              <button onClick={() => setSure(false)} style={{ ...ghost, flex: 1, padding: 12, border: `1px solid ${BORDER}`, borderRadius: 12 }}>Ні</button>
-            </div>
-          </div>}
+      <button onClick={leave} disabled={busy} style={{ ...ghost, display: "block", margin: "14px auto 0", paddingBottom: 0 }}>{busy ? "…" : "Вийти із салону"}</button>
+      {confirmNode}
     </div>
     <Suspense fallback={null}><MasterOverrides mid={auth.currentUser?.uid} /></Suspense>
     </div>

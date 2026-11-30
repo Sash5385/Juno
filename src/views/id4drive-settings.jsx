@@ -1861,7 +1861,7 @@ select{color-scheme:dark}
           <div onClick={e=>e.stopPropagation()} role="dialog" aria-label="Валюта цін" style={{width:"100%",maxWidth:520,maxHeight:"78vh",display:"flex",flexDirection:"column",padding:"14px 14px calc(14px + env(safe-area-inset-bottom, 0px))",borderRadius:"22px 22px 0 0",background:"rgba(22,26,40,0.98)",border:"1px solid rgba(255,255,255,0.14)",boxShadow:"0 -12px 30px rgba(0,0,0,0.5)"}}>
             <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:10}}>
               <div style={{fontSize:12,fontWeight:800,letterSpacing:1,color:"rgba(255,255,255,0.55)",textTransform:"uppercase"}}>Валюта цін</div>
-              <button onClick={()=>setCurSheet(false)} aria-label="Закрити" style={{width:32,height:32,borderRadius:10,border:"none",background:"rgba(255,255,255,0.08)",color:"#fff",fontSize:16,cursor:"pointer"}}>✕</button>
+              <button onClick={()=>setCurSheet(false)} aria-label="Закрити" style={{width:32,height:32,padding:0,border:"none",background:"none",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center"}}><MetalIcon name="cross" size={28}/></button>
             </div>
             <input autoFocus value={curQ} onChange={e=>setCurQ(e.target.value)} placeholder="Пошук: долар, CHF, злотий…"
               style={{width:"100%",boxSizing:"border-box",padding:"11px 13px",borderRadius:12,border:"1px solid rgba(255,255,255,0.14)",background:"rgba(0,0,0,0.25)",color:"#fff",fontSize:14,fontFamily:"inherit",outline:"none",marginBottom:10}}/>
@@ -1985,8 +1985,8 @@ select{color-scheme:dark}
                       await update(iRef(""), wipe);
                       window.location.reload();
                     } catch { setRstBusy(false); toast("Не вдалося скинути дані. Спробуйте пізніше.", true); }
-                  }} style={{flex:1,padding:"10px",borderRadius:10,border:"none",cursor:"pointer",background:(rstBusy||!okWord(rstText,"СКИНУТИ"))?"rgba(239,68,68,0.25)":"#ef4444",color:"#fff",fontWeight:800,fontSize:13}}>{rstBusy?"Скидання…":"Скинути все"}</button>
-                  <button disabled={rstBusy} onClick={()=>{setRstOpen(false);setRstText("");}} style={{padding:"10px 16px",borderRadius:10,border:"1px solid rgba(255,255,255,0.18)",background:"transparent",color:"#fff",fontWeight:700,fontSize:13,cursor:"pointer"}}>Скасувати</button>
+                  }} style={{flex:1,padding:"10px",borderRadius:10,border:"none",cursor:"pointer",background:(rstBusy||!okWord(rstText,"СКИНУТИ"))?"rgba(239,68,68,0.25)":"#ef4444",color:"#fff",fontWeight:800,fontSize:13,fontFamily:"inherit"}}>{rstBusy?"Скидання…":"Скинути все"}</button>
+                  <button disabled={rstBusy} onClick={()=>{setRstOpen(false);setRstText("");}} style={{flex:1,padding:"10px",borderRadius:10,border:"1px solid rgba(255,255,255,0.18)",background:"transparent",color:"#fff",fontWeight:700,fontSize:13,cursor:"pointer",fontFamily:"inherit"}}>Скасувати</button>
                 </div>
               </div>
             )}
@@ -2008,8 +2008,8 @@ select{color-scheme:dark}
                     setDeleting(true);
                     try { await deleteAccountRequest({ type:"instructor", iid:auth.currentUser.uid }); try{localStorage.clear();}catch{/* ignore */} await signOut(auth).catch(()=>{}); window.location.href=import.meta.env.BASE_URL; }
                     catch { setDeleting(false); toast("Не вдалося видалити акаунт. Спробуйте пізніше.", true); }
-                  }} style={{flex:1,padding:"10px",borderRadius:10,border:"none",cursor:"pointer",background:(deleting||!okWord(delText,"ВИДАЛИТИ"))?"rgba(239,68,68,0.25)":"#ef4444",color:"#fff",fontWeight:800,fontSize:13}}>{deleting?"Видалення…":"Видалити"}</button>
-                  <button disabled={deleting} onClick={()=>{setDelOpen(false);setDelText("");}} style={{padding:"10px 16px",borderRadius:10,border:"1px solid rgba(255,255,255,0.18)",background:"transparent",color:"#fff",fontWeight:700,fontSize:13,cursor:"pointer"}}>Скасувати</button>
+                  }} style={{flex:1,padding:"10px",borderRadius:10,border:"none",cursor:"pointer",background:(deleting||!okWord(delText,"ВИДАЛИТИ"))?"rgba(239,68,68,0.25)":"#ef4444",color:"#fff",fontWeight:800,fontSize:13,fontFamily:"inherit"}}>{deleting?"Видалення…":"Видалити"}</button>
+                  <button disabled={deleting} onClick={()=>{setDelOpen(false);setDelText("");}} style={{flex:1,padding:"10px",borderRadius:10,border:"1px solid rgba(255,255,255,0.18)",background:"transparent",color:"#fff",fontWeight:700,fontSize:13,cursor:"pointer",fontFamily:"inherit"}}>Скасувати</button>
                 </div>
               </div>
             )}

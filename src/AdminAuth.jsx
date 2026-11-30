@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { MetalIcon } from "./MetalIcon";
-import { Hint } from "./ui";
+import { Hint, Modal, Btn } from "./ui";
 import { useConfirm } from "./ConfirmModal";
 import { useToast } from "./Toast";
 import PhoneField from "./PhoneField.jsx";
@@ -293,9 +293,9 @@ export function LoginScreen() {
             }}>Встановити</button>
           )}
           <button onClick={()=>setBannerDismissed(true)} aria-label="Закрити" style={{
-            width:26, height:26, borderRadius:8, border:"none", cursor:"pointer", flexShrink:0,
-            background:"rgba(255,255,255,0.06)", color:DIM, fontSize:14,
-          }}>✕</button>
+            width:32, height:32, padding:0, border:"none", cursor:"pointer", flexShrink:0, background:"none",
+            display:"flex", alignItems:"center", justifyContent:"center",
+          }}><MetalIcon name="cross" size={28}/></button>
         </div>
       )}
     </div>
@@ -665,22 +665,22 @@ function InstructorDetail({ loading, data, iid, onStudentDeleted }) {
         </>
       )}
       {delStudent && (
-        <div onClick={() => !delBusy && setDelStudent(null)} style={{ position:"fixed", inset:0, zIndex:300, background:"rgba(0,0,0,0.65)", display:"flex", alignItems:"center", justifyContent:"center", padding:16 }}>
-          <div onClick={e => e.stopPropagation()} style={{ width:"100%", maxWidth:360, padding:18, borderRadius:16, background:SURFACE, border:"1px solid rgba(239,68,68,0.4)" }}>
-            <div style={{ fontSize:15, fontWeight:800, color:"#f87171", marginBottom:8 }}>Видалити клієнта?</div>
-            <div style={{ fontSize:13, color:TEXT, marginBottom:6 }}>{delStudent.name}</div>
-            <Hint tone="warn" style={{marginBottom:14}}>Будуть видалені профіль, записи, чат і сповіщення клієнта в цього майстра; майбутні записи скасовуються, слоти звільняються. Неможливо скасувати.</Hint>
-            <div style={{ display:"flex", gap:8 }}>
-              <button disabled={delBusy} onClick={async () => {
-                setDelBusy(true);
-                try { await deleteAccountRequest({ type:"student", iid, uid: delStudent.uid }); onStudentDeleted?.(iid, delStudent.uid); setDelStudent(null); }
-                catch { toast("Не вдалося видалити клієнта", true); }
-                setDelBusy(false);
-              }} style={{ flex:1, padding:10, borderRadius:10, border:"none", background:"#ef4444", color:"#fff", fontWeight:800, cursor:"pointer" }}>{delBusy ? "Видалення…" : "Видалити"}</button>
-              <button disabled={delBusy} onClick={() => setDelStudent(null)} style={{ padding:"10px 16px", borderRadius:10, border:`1px solid ${BORDER}`, background:"transparent", color:TEXT, fontWeight:700, cursor:"pointer" }}>Скасувати</button>
-            </div>
+        <Modal open onClose={() => !delBusy && setDelStudent(null)} sheet size="md" z={400} footer={<>
+          <Btn variant="ghost" flex={1} disabled={delBusy} onClick={() => setDelStudent(null)}>Скасувати</Btn>
+          <Btn variant="primary" flex={1} accent="#ef4444" disabled={delBusy} onClick={async () => {
+            setDelBusy(true);
+            try { await deleteAccountRequest({ type:"student", iid, uid: delStudent.uid }); onStudentDeleted?.(iid, delStudent.uid); setDelStudent(null); }
+            catch { toast("Не вдалося видалити клієнта", true); }
+            setDelBusy(false);
+          }}>{delBusy ? "Видалення…" : "Видалити"}</Btn>
+        </>}>
+          <div style={{ textAlign:"center" }}>
+            <div style={{ marginBottom:8, lineHeight:1 }}><MetalIcon name="trash" size={40}/></div>
+            <div style={{ fontSize:16, fontWeight:800, color:TEXT, marginBottom:4 }}>Видалити клієнта?</div>
+            <div style={{ fontSize:13, color:DIM, marginBottom:12, overflowWrap:"anywhere" }}>{delStudent.name}</div>
           </div>
-        </div>
+          <Hint tone="warn">Будуть видалені профіль, записи, чат і сповіщення клієнта в цього майстра; майбутні записи скасовуються, слоти звільняються. Неможливо скасувати.</Hint>
+        </Modal>
       )}
       {toastNode}
     </div>
@@ -1182,27 +1182,27 @@ export function SuperAdminScreen() {
           </>
         )}
       </div>
-      {delInst && (
-        <div onClick={() => !delInstBusy && setDelInst(null)} style={{ position:"fixed", inset:0, zIndex:300, background:"rgba(0,0,0,0.65)", display:"flex", alignItems:"center", justifyContent:"center", padding:16 }}>
-          <div onClick={e => e.stopPropagation()} style={{ width:"100%", maxWidth:380, padding:18, borderRadius:16, background:SURFACE, border:"1px solid rgba(239,68,68,0.45)" }}>
-            <div style={{ fontSize:16, fontWeight:800, color:"#f87171", marginBottom:8 }}>Видалити акаунт майстра?</div>
-            <div style={{ fontSize:14, fontWeight:700, color:TEXT, marginBottom:8 }}>{delInst.name}</div>
-            <div style={{ fontSize:12, color:DIM, lineHeight:1.55, marginBottom:12 }}>
-              Назавжди видаляє майстра, його клієнтів, записи, чати, налаштування, адресу сторінки й обліковий запис входу. Перед видаленням повний архів його даних зберігається в Storage (backups/deleted/). Підписка не повертається; автосписання LiqPay (якщо є) скасуйте окремо.
-              Для підтвердження введіть <b style={{ color:TEXT }}>ВИДАЛИТИ</b>.
-            </div>
-            <input value={delInstText} onChange={e => setDelInstText(e.target.value)} placeholder="ВИДАЛИТИ"
-              style={{ width:"100%", boxSizing:"border-box", padding:"10px 12px", borderRadius:10, border:`1px solid ${BORDER}`, background:BG_DEEP, color:TEXT, fontSize:14, outline:"none", marginBottom:12 }}/>
-            <div style={{ display:"flex", gap:8 }}>
-              <button disabled={delInstBusy || delInstText.trim().toUpperCase() !== "ВИДАЛИТИ"} onClick={doDeleteInstructor}
-                style={{ flex:1, padding:10, borderRadius:10, border:"none", fontWeight:800, cursor:"pointer", color:"#fff", background:(delInstBusy || delInstText.trim().toUpperCase() !== "ВИДАЛИТИ") ? "rgba(239,68,68,0.25)" : "#ef4444" }}>
-                {delInstBusy ? "Видалення…" : "Видалити назавжди"}
-              </button>
-              <button disabled={delInstBusy} onClick={() => setDelInst(null)} style={{ padding:"10px 16px", borderRadius:10, border:`1px solid ${BORDER}`, background:"transparent", color:TEXT, fontWeight:700, cursor:"pointer" }}>Скасувати</button>
-            </div>
+      {delInst && (() => {
+        const off = delInstBusy || delInstText.trim().toUpperCase() !== "ВИДАЛИТИ";
+        return (
+        <Modal open onClose={() => !delInstBusy && setDelInst(null)} sheet size="md" z={400} footer={<>
+          <Btn variant="ghost" flex={1} disabled={delInstBusy} onClick={() => setDelInst(null)}>Скасувати</Btn>
+          <Btn variant="primary" flex={1} accent="#ef4444" disabled={off} onClick={doDeleteInstructor}>{delInstBusy ? "Видалення…" : "Видалити назавжди"}</Btn>
+        </>}>
+          <div style={{ textAlign:"center" }}>
+            <div style={{ marginBottom:8, lineHeight:1 }}><MetalIcon name="warn" size={40}/></div>
+            <div style={{ fontSize:16, fontWeight:800, color:TEXT, marginBottom:4 }}>Видалити акаунт майстра?</div>
+            <div style={{ fontSize:14, fontWeight:700, color:TEXT, marginBottom:8, overflowWrap:"anywhere" }}>{delInst.name}</div>
           </div>
-        </div>
-      )}
+          <div style={{ fontSize:12, color:DIM, lineHeight:1.55, marginBottom:12 }}>
+            Назавжди видаляє майстра, його клієнтів, записи, чати, налаштування, адресу сторінки й обліковий запис входу. Перед видаленням повний архів його даних зберігається в Storage (backups/deleted/). Підписка не повертається; автосписання LiqPay (якщо є) скасуйте окремо.
+            Для підтвердження введіть <b style={{ color:TEXT }}>ВИДАЛИТИ</b>.
+          </div>
+          <input value={delInstText} onChange={e => setDelInstText(e.target.value)} placeholder="ВИДАЛИТИ"
+            style={{ width:"100%", boxSizing:"border-box", padding:"10px 12px", borderRadius:10, border:`1px solid ${BORDER}`, background:BG_DEEP, color:TEXT, fontSize:16, outline:"none" }}/>
+        </Modal>
+        );
+      })()}
       {toastNode}
       {confirmNode}
     </div>

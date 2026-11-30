@@ -548,7 +548,7 @@ function StudentDetailSheet({ settings, s, st, onClose, onUpdate, onDelete, onBl
                     }}>
                       <div style={{position:"relative",textAlign:"center",padding:"0 36px",marginBottom:14}}>
                         <div style={{fontSize:15,fontWeight:800,color:TEXT}}>Колір слота</div>
-                        <button aria-label="Закрити" onClick={()=>setColorOpen(false)} style={{position:"absolute",top:12,right:14,width:32,height:32,borderRadius:"50%",border:"none",cursor:"pointer",background:"none",color:"#ef4444",display:"flex",alignItems:"center",justifyContent:"center",fontSize:14,fontWeight:800,lineHeight:1,padding:0}}><MetalIcon name="cross" size={32}/></button>
+                        <button aria-label="Закрити" onClick={()=>setColorOpen(false)} style={{position:"absolute",top:"50%",right:0,transform:"translateY(-50%)",width:32,height:32,borderRadius:"50%",border:"none",cursor:"pointer",background:"none",color:"#ef4444",display:"flex",alignItems:"center",justifyContent:"center",fontSize:14,fontWeight:800,lineHeight:1,padding:0}}><MetalIcon name="cross" size={32}/></button>
                       </div>
                       <div style={{display:"grid",gridTemplateColumns:"repeat(10,1fr)",gap:6}}>
                         {STUDENT_COLOR_CHOICES.map((c,ci)=>(
@@ -562,7 +562,7 @@ function StudentDetailSheet({ settings, s, st, onClose, onUpdate, onDelete, onBl
                       <button onClick={()=>{onColorChange(null);setColorOpen(false);}} style={{
                         width:"100%",marginTop:12,padding:"9px",borderRadius:10,cursor:"pointer",fontFamily:"inherit",
                         background:"transparent",border:`1px dashed ${BORDER}`,color:DIM,fontSize:12,fontWeight:700,
-                      }}>∅ Без кольору</button>
+                      }}>Без кольору</button>
                     </div>
                   </div>,
                   document.body
@@ -645,7 +645,7 @@ function StudentDetailSheet({ settings, s, st, onClose, onUpdate, onDelete, onBl
             <div style={{position:"relative",textAlign:"center",padding:"0 40px",marginBottom:14}}>
               <div style={{fontSize:16,fontWeight:800,color:TEXT}}>Історія записів</div>
               <div style={{fontSize:12,color:DIM,marginTop:2,overflowWrap:"anywhere"}}>{s.name}</div>
-              <button aria-label="Закрити" onClick={()=>setHistoryOpen(false)} style={{position:"absolute",top:12,right:14,width:32,height:32,borderRadius:"50%",border:"none",cursor:"pointer",background:"none",color:"#ef4444",display:"flex",alignItems:"center",justifyContent:"center",fontSize:14,fontWeight:800,lineHeight:1,padding:0}}><MetalIcon name="cross" size={32}/></button>
+              <button aria-label="Закрити" onClick={()=>setHistoryOpen(false)} style={{position:"absolute",top:"50%",right:0,transform:"translateY(-50%)",width:32,height:32,borderRadius:"50%",border:"none",cursor:"pointer",background:"none",color:"#ef4444",display:"flex",alignItems:"center",justifyContent:"center",fontSize:14,fontWeight:800,lineHeight:1,padding:0}}><MetalIcon name="cross" size={32}/></button>
             </div>
 
             {historyLoading ? (

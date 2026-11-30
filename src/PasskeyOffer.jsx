@@ -39,8 +39,8 @@ export default function PasskeyOffer() {
           </div>
         </div>
         <div style={{display:"flex", gap:8, marginTop:12}}>
-          <button onClick={later} disabled={busy} style={{flex:1, padding:"10px", borderRadius:12, cursor:"pointer", font:"inherit", fontSize:13, fontWeight:700, color:"#e8e8ea", background:"rgba(255,255,255,0.08)", border:"1px solid rgba(255,255,255,0.15)"}}>Не зараз</button>
-          <button onClick={enable} disabled={busy} style={{flex:1.4, padding:"10px", borderRadius:12, cursor:"pointer", font:"inherit", fontSize:13, fontWeight:800, color:"#fff", border:"none", background:"linear-gradient(135deg,#ff7a5c,#ff5a3c)", boxShadow:"0 6px 16px rgba(255,90,60,0.3)"}}>{busy ? "Зачекайте..." : "Увімкнути"}</button>
+          <button onClick={later} disabled={busy} style={{flex:1, padding:"10px", borderRadius:12, cursor:"pointer", font:"inherit", fontSize:13, fontWeight:800, color:"#e8e8ea", background:"rgba(255,255,255,0.08)", border:"1px solid rgba(255,255,255,0.15)"}}>Не зараз</button>
+          <button onClick={enable} disabled={busy} style={{flex:1, padding:"10px", borderRadius:12, cursor:"pointer", font:"inherit", fontSize:13, fontWeight:800, color:"#fff", border:"1px solid transparent", background:"linear-gradient(135deg,#ff7a5c,#ff5a3c)", boxShadow:"0 6px 16px rgba(255,90,60,0.3)"}}>{busy ? "Зачекайте..." : "Увімкнути"}</button>
         </div>
       </div>
     )}
