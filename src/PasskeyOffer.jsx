@@ -1,15 +1,16 @@
 import { useState, useEffect } from "react";
-import { DEMO } from "./demo/demoMode.js";
-import { passkeyEnabledHere, passkeyOffered, markPasskeyOffered, platformPasskeyAvailable, registerPasskey, passkeyErrorText } from "./passkeys";
-import { useToast } from "./Toast";
+import { passkeyEnabledHere, passkeyOffered, markPasskeyOffered, platformPasskeyAvailable, passkeyErrorText } from "./passkeys";
+import { PK_DEMO, useHostToast } from "./passkeyHost";
+import { usePasskeyRegister, PK } from "./passkeyUi";
 
 // Одноразова пропозиція після входу: «Увімкнути вхід за Face ID / відбитком?». Відмова — більше не питаємо (є Налаштування → Профіль).
 export default function PasskeyOffer() {
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [toast, toastNode] = useToast();
+  const { toast, node: toastNode } = useHostToast();
+  const { register, node: regNode } = usePasskeyRegister();
   useEffect(() => {
-    if (DEMO || passkeyEnabledHere() || passkeyOffered()) return;
+    if (PK_DEMO || passkeyEnabledHere() || passkeyOffered()) return;
     let off = false;
     const t = setTimeout(async () => { if (!off && await platformPasskeyAvailable() && !off) setShow(true); }, 2500);
     return () => { off = true; clearTimeout(t); };
@@ -17,16 +18,19 @@ export default function PasskeyOffer() {
   const later = () => { markPasskeyOffered(); setShow(false); };
   const enable = async () => {
     setBusy(true);
-    try { await registerPasskey(); markPasskeyOffered(); setShow(false); toast("Вхід за Face ID / відбитком увімкнено"); }
-    catch (e) { const m = passkeyErrorText(e); if (m) toast(m, true); else later(); }
+    try { await register(); markPasskeyOffered(); setShow(false); toast("Вхід за Face ID / відбитком увімкнено"); }
+    catch (e) {
+      const m = passkeyErrorText(e);
+      if (m) { toast(m, true); if (e.code === "reauth_manual") later(); } else if (e.code === "cancelled") { /* лишаємо картку, людина може спробувати ще */ }
+    }
     finally { setBusy(false); }
   };
   return (<>
-    {toastNode}
+    {toastNode}{regNode}
     {show && (
       <div role="dialog" aria-label="Вхід за Face ID / відбитком" style={{
         position:"fixed", left:12, right:12, top:"calc(env(safe-area-inset-top,0px) + 12px)", zIndex:9400, maxWidth:420, margin:"0 auto",
-        padding:"14px", borderRadius:20, color:"#e8e8ea", background:"rgba(40,42,48,0.72)", border:"1px solid rgba(255,255,255,0.2)",
+        padding:"14px", borderRadius:20, color:PK.text, background:PK.glass, border:`1px solid ${PK.line}`,
         WebkitBackdropFilter:"blur(22px)", backdropFilter:"blur(22px)", boxShadow:"inset 0 1px 0 rgba(255,255,255,0.22),0 10px 34px rgba(0,0,0,0.45)",
       }}>
         <div style={{display:"flex", gap:12, alignItems:"center"}}>
@@ -35,12 +39,12 @@ export default function PasskeyOffer() {
           </div>
           <div style={{minWidth:0}}>
             <div style={{fontSize:14, fontWeight:800}}>Вхід за Face ID / відбитком</div>
-            <div style={{fontSize:12, color:"#b6b8be", marginTop:2}}>Без пароля: підтвердіть себе на цьому пристрої.</div>
+            <div style={{fontSize:12, color:PK.dim, marginTop:2}}>Без пароля: підтвердіть себе на цьому пристрої.</div>
           </div>
         </div>
         <div style={{display:"flex", gap:8, marginTop:12}}>
-          <button onClick={later} disabled={busy} style={{flex:1, padding:"10px", borderRadius:12, cursor:"pointer", font:"inherit", fontSize:13, fontWeight:700, color:"#e8e8ea", background:"rgba(255,255,255,0.08)", border:"1px solid rgba(255,255,255,0.15)"}}>Не зараз</button>
-          <button onClick={enable} disabled={busy} style={{flex:1.4, padding:"10px", borderRadius:12, cursor:"pointer", font:"inherit", fontSize:13, fontWeight:800, color:"#fff", border:"none", background:"linear-gradient(135deg,#ff7a5c,#ff5a3c)", boxShadow:"0 6px 16px rgba(255,90,60,0.3)"}}>{busy ? "Зачекайте..." : "Увімкнути"}</button>
+          <button onClick={later} disabled={busy} style={{flex:1, padding:"10px", borderRadius:12, cursor:"pointer", font:"inherit", fontSize:13, fontWeight:700, color:PK.text, background:"transparent", border:`1px solid ${PK.line}`}}>Не зараз</button>
+          <button onClick={enable} disabled={busy} style={{flex:1.4, padding:"10px", borderRadius:12, cursor:"pointer", font:"inherit", fontSize:13, fontWeight:800, color:"#fff", border:"none", background:PK.grad, boxShadow:"0 6px 16px rgba(255,90,60,0.3)"}}>{busy ? "Зачекайте..." : "Увімкнути"}</button>
         </div>
       </div>
     )}

@@ -19,9 +19,11 @@ const ORIGINS = {
   "https://www.aldemi.com.ua": "aldemi.com.ua",
   "https://juno-booking-admin.web.app": "juno-booking-admin.web.app",
   "https://juno-booking-admin.firebaseapp.com": "juno-booking-admin.firebaseapp.com",
+  "https://juno-booking-client.web.app": "juno-booking-client.web.app", // клієнтський застосунок
 };
 const CHALLENGE_TTL_MS = 5 * 60 * 1000;
 const MAX_PASSKEYS = 10;
+const REAUTH_SEC = 300; // додати passkey можна лише після свіжого входу (auth_time ≤ 5 хв)
 const BAD_KEY = /[.#$[\]/]/;
 
 const fromB64u = (s) => new Uint8Array(Buffer.from(String(s), "base64url"));
@@ -116,6 +118,7 @@ exports.handler = async (req, res) => {
       res.json({ ok: true }); return;
     }
     if (action === "regOptions") {
+      if (!caller.auth_time || Date.now() / 1000 - caller.auth_time > REAUTH_SEC) { res.status(401).json({ error: "reauth" }); return; }
       const existing = Object.keys((await db.ref(`passkeys/${uid}`).get()).val() || {});
       if (existing.length >= MAX_PASSKEYS) { res.status(400).json({ error: "limit" }); return; }
       const options = await generateRegistrationOptions({
