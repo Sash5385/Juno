@@ -588,7 +588,7 @@ function SimpleEditModal({ tpl, stdBody, onSave, onClose }) {
             <button onClick={async()=>{ setTestState("sending"); try { await push(iRef("templateTest"), { title, body: renderSample(body) }); setTestState("sent"); } catch { setTestState("err"); } setTimeout(()=>setTestState(null), 4000); }}
               disabled={testState==="sending"}
               style={{marginTop:8,width:"100%",padding:"10px",borderRadius:12,border:"1px solid rgba(255,255,255,0.18)",background:"transparent",color:"#fff",fontSize:12.5,fontWeight:700,cursor:"pointer",fontFamily:"inherit"}}>
-              {testState==="sent" ? "✓ Надіслано на ваші пристрої" : testState==="err" ? "Не вдалося надіслати" : testState==="sending" ? "Надсилаємо…" : "🧪 Надіслати тест собі"}
+              {testState==="sent" ? "Надіслано на ваші пристрої" : testState==="err" ? "Не вдалося надіслати" : testState==="sending" ? "Надсилаємо…" : "Надіслати тест собі"}
             </button>
           </div>
         )}

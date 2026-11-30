@@ -110,8 +110,13 @@ body, html, #root { margin:0; padding:0; }
     4px 4px 9px rgba(${SHADE},0.5),
     -3px -3px 8px rgba(${GLOW},0.28);
 }
-.slot-pending-ring {
-  animation: pulse-ring 2s infinite;
+/* Кільце «очікує підтвердження»: окремий шар під карткою, анімуються лише opacity/transform
+   (композитор, без перемальовування всього розкладу на кожному кадрі) */
+.slot-pending-pulse {
+  position:absolute; inset:0; border-radius:12px; pointer-events:none;
+  box-shadow: 0 0 0 4px rgba(255,90,60,0.55);
+  animation: pulse-ring 2s ease-out infinite;
+  will-change: opacity, transform;
 }
 /* Розклад у стилі «Неонове сяйво» (завжди увімкнено) */
 .cal-neon .cal-slot-wrap { border-radius: 12px !important; } /* підкладка BG_DEEP лишається непрозорою, щоб плашка суми дня не просвічувала крізь картку */
@@ -123,29 +128,31 @@ body, html, #root { margin:0; padding:0; }
 }
 .cal-neon .slot-colored::before, .cal-neon .slot-colored::after { display: none; }
 @keyframes pulse-ring {
-  0%,100% { box-shadow: 4px 4px 9px rgba(${SHADE},0.5), -3px -3px 8px rgba(${GLOW},0.28), 0 0 0 0 rgba(255,90,60,0.6); }
-  50%     { box-shadow: 4px 4px 9px rgba(${SHADE},0.5), -3px -3px 8px rgba(${GLOW},0.28), 0 0 0 6px rgba(255,90,60,0); }
+  0%   { opacity: 0.9; transform: scale(0.99); }
+  60%  { opacity: 0;   transform: scale(1.03); }
+  100% { opacity: 0;   transform: scale(1.03); }
 }
 
 /* легке «дихання» жовтого куточка (коментар клієнта до запису) і значка нотатки дня — щоб їх було помітно */
-@keyframes note-corner-glow {
-  0%,100% { filter: drop-shadow(-1px -1px 2px rgba(0,0,0,0.35)) drop-shadow(0 0 0 rgba(247,201,72,0)); }
-  50%     { filter: drop-shadow(-1px -1px 2px rgba(0,0,0,0.35)) drop-shadow(0 0 2px rgba(247,201,72,1)) drop-shadow(0 0 4.5px rgba(247,201,72,0.9)) drop-shadow(0 0 8px rgba(247,201,72,0.7)); }
+@keyframes note-fade {
+  0%,100% { opacity: 0; }
+  50%     { opacity: 1; }
 }
 /* світла пляма у куті картки: сама картка обрізає тінь за межами, тож світло малюємо всередині */
 @keyframes note-corner-halo {
   0%,100% { opacity: 0.12; }
   50%     { opacity: 0.5; }
 }
-@keyframes note-icon-glow {
-  0%,100% { box-shadow: 0 1px 3px rgba(0,0,0,0.5), 0 0 0 0 rgba(247,201,72,0); }
-  50%     { box-shadow: 0 1px 3px rgba(0,0,0,0.5), 0 0 8px 2px rgba(247,201,72,0.85); }
-}
-.note-corner-glow { animation: note-corner-glow 2.6s ease-in-out infinite; }
+.note-corner-glow { animation: note-fade 2.6s ease-in-out infinite; will-change: opacity; }
 .note-corner-halo { animation: note-corner-halo 2.6s ease-in-out infinite; }
-.note-icon-glow   { animation: note-icon-glow 2.6s ease-in-out infinite; }
+.note-icon-glow { position: relative; }
+.note-icon-glow::after {
+  content:''; position:absolute; inset:0; border-radius:50%; pointer-events:none;
+  box-shadow: 0 0 8px 2px rgba(247,201,72,0.85);
+  animation: note-fade 2.6s ease-in-out infinite; will-change: opacity;
+}
 @media (prefers-reduced-motion: reduce) {
-  .note-corner-glow, .note-corner-halo, .note-icon-glow { animation: none; }
+  .note-corner-glow, .note-corner-halo, .note-icon-glow::after, .slot-pending-pulse { animation: none; }
 }
 
 /* resize handles — invisible hit area, no visual bar */

@@ -8,7 +8,7 @@ import { normStaff } from "../../workspace";
 import { normPackages, pickPackage } from "../../packages";
 import { isGroupService, capacityOf, groupKeyOf } from "../../groups";
 import { normAddons, bufferOf, bookingAddonTotals, pickAddons, addonsTotals, addonsSnapshot, addonsLabel } from "../../addons";
-import { ThemeContext, GREEN, BLUE, PURPLE, GOLD } from "../../theme.js";
+import { ThemeContext, GREEN, BLUE, PURPLE, GOLD, RED } from "../../theme.js";
 import { useBackClose } from "../../ui";
 import FogScope from "../../FogScope";
 import { isSalon } from "../../workspace.js";
@@ -846,44 +846,91 @@ function NewBookingModal({ data, onClose, onConfirm, settings, bookings = [] }) 
           {/* ДАТА */}
           <div>
             <SL>Дата</SL>
-            <div style={{display:"flex",gap:6,overflowX:"auto",paddingBottom:2,scrollbarWidth:"none"}}>
-              {dayChips.map(({lbl,info,i})=>{
+            <div style={{display:"grid",gridTemplateColumns:"repeat(7,minmax(0,1fr))",gap:5}}>
+              {dayChips.map(({info,i})=>{
                 const active = i===dateOffset;
                 return (
                   <button key={i} onClick={()=>setDateOffset(i)} style={{
-                    flexShrink:0,minWidth:64,padding:"7px 10px",borderRadius:10,border:"none",cursor:"pointer",
+                    minWidth:0,padding:"6px 0",borderRadius:10,border:"none",cursor:"pointer",textAlign:"center",
                     background:active?`linear-gradient(165deg,${GOLD},#e6a800)`:SURFACE_LO,
                     color:active?"#1a1200":info.wk?ACCENT:TEXT_DIM,
-                    fontSize:11,fontWeight:active?800:600,
+                    fontSize:10,fontWeight:active?800:600,lineHeight:1.2,
                     boxShadow:active?`0 4px 12px ${GOLD}55`:SHADOW_OUT,
                     transition:"all .12s",
                   }}>
-                    <div>{lbl}</div>
-                    <div style={{fontSize:11,opacity:0.9,marginTop:1}}>{i>1 ? info.month : `${info.num} ${info.month}`}</div>
+                    <div>{info.label}</div>
+                    <div style={{fontSize:15,fontWeight:800,marginTop:1}}>{info.num}</div>
+                    <div style={{width:4,height:4,borderRadius:"50%",margin:"2px auto 0",background:i===0?(active?"#1a1200":GOLD):"transparent"}}/>
                   </button>
                 );
               })}
             </div>
           </div>
 
-          {/* ЧАС */}
+          {/* ЧАС — таймлайн дня у стилі розкладу: зайняті записи неоновими картками кольору послуги,
+              обід смугастий, тап по вільному місцю обирає початок (з кроком timeStep) */}
           <div>
             <SL>Час початку</SL>
-            <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(58px,1fr))",gap:6}}>
-              {timeItems.map(t=>{
-                const active = t.value===timeVal;
-                return (
-                  <button key={t.value} onClick={()=>setTimeVal(t.value)} style={{
-                    padding:"9px 4px",borderRadius:10,border:"none",cursor:"pointer",minWidth:0,textAlign:"center",
-                    background:active?`linear-gradient(165deg,#2f6fe0,#1d4ed8)`:SURFACE_LO,
-                    color:active?"#fff":TEXT_DIM,
-                    fontSize:13,fontWeight:active?800:500,
-                    boxShadow:active?`0 4px 12px ${BLUE}55`:SHADOW_OUT,
-                    transition:"all .12s",
-                  }}>{t.label}</button>
-                );
-              })}
-            </div>
+            {(() => {
+              const ws = Math.round(settings.workStart*60), we = Math.round(settings.workEnd*60);
+              const PX = 0.8; // px на хвилину (48px на годину)
+              const H = Math.max(0, (we - ws) * PX);
+              const dayB = bookings.filter(x => x.status !== "cancelled" && x.type !== "vip-slot" && x.startMin != null && x.durMin &&
+                (x.date || (() => { const t = new Date(); t.setHours(0,0,0,0); t.setDate(t.getDate() + (x.day || 0)); return `${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,'0')}-${String(t.getDate()).padStart(2,'0')}`; })()) === nbDateStr);
+              const lunchOn = settings.lunchEnabled ?? true;
+              const lS = (settings.lunchStart ?? 12) * 60, lE = (settings.lunchEnd ?? 13) * 60;
+              const nowMin = dateOffset === 0 ? (() => { const n = new Date(); return n.getHours()*60 + n.getMinutes(); })() : -1;
+              const svcC = (id) => { const sv = settings.services.find(x => x.id === id); return colorOf(sv?.colorId || (sv?.type==="school"?"green":"yellow")); };
+              const selC = selSvc ? svcC(selSvc.id) : GOLD;
+              const bad = durBusy || durOutside || (timeVal != null && (timeVal + dur > we || dayB.some(x => timeVal < x.startMin + x.durMin && timeVal + dur > x.startMin)));
+              const pick = (e) => {
+                const y = e.clientY - e.currentTarget.getBoundingClientRect().top;
+                const m = ws + Math.floor(y / PX / timeStep) * timeStep;
+                if (m < ws || m >= we || m < nowMin) return;
+                if (dayB.some(x => m >= x.startMin && m < x.startMin + x.durMin)) return;
+                setTimeVal(m);
+              };
+              const hours = []; for (let m = Math.ceil(ws/60)*60; m <= we; m += 60) hours.push(m);
+              const card = (top, h, c, extra) => ({
+                position:"absolute", left:0, right:0, top:top+1, height:Math.max(10, h-2), borderRadius:10,
+                background:`color-mix(in srgb, ${c} 22%, transparent)`, border:`1px solid ${c}`,
+                boxShadow:`0 0 9px color-mix(in srgb, ${c} 45%, transparent), inset 0 0 8px color-mix(in srgb, ${c} 14%, transparent)`,
+                display:"flex", alignItems:"center", gap:6, padding:"0 9px", overflow:"hidden",
+                fontSize:11, fontWeight:700, color:TEXT, whiteSpace:"nowrap", pointerEvents:"none", ...extra,
+              });
+              return (
+                <div style={{display:"grid",gridTemplateColumns:"40px 1fr",gap:8}}>
+                  <div style={{position:"relative",height:H}}>
+                    {hours.map(m => (
+                      <div key={m} style={{position:"absolute",top:(m-ws)*PX-6,right:0,fontSize:10,fontWeight:700,color:TEXT_FAINT}}>{fmtTime(m)}</div>
+                    ))}
+                  </div>
+                  <div onClick={pick} style={{position:"relative",height:H,cursor:"pointer",borderRadius:12,background:SURFACE_LO,boxShadow:SHADOW_IN,
+                    backgroundImage:`repeating-linear-gradient(to bottom, ${ink(0.06)} 0 1px, transparent 1px ${60*PX}px)`}}>
+                    {nowMin > ws && (
+                      <div style={{position:"absolute",left:0,right:0,top:0,height:(Math.min(nowMin,we)-ws)*PX,borderRadius:"12px 12px 0 0",background:shade(0.35),pointerEvents:"none"}}/>
+                    )}
+                    {lunchOn && lE > ws && lS < we && (
+                      <div style={card((Math.max(lS,ws)-ws)*PX,(Math.min(lE,we)-Math.max(lS,ws))*PX,FAINT,{
+                        background:"repeating-linear-gradient(45deg,#1a1b1f,#1a1b1f 6px,#222428 6px,#222428 12px)",
+                        border:`1px solid ${ink(0.08)}`,boxShadow:"none",justifyContent:"center",color:TEXT_FAINT,fontSize:10,letterSpacing:1,textTransform:"uppercase"})}>обід</div>
+                    )}
+                    {dayB.map(x => (
+                      <div key={x.id} style={card((x.startMin-ws)*PX, x.durMin*PX, svcC(x.serviceId))}>
+                        <span style={{color:TEXT_DIM}}>{fmtTime(x.startMin)}</span>
+                        <span style={{overflow:"hidden",textOverflow:"ellipsis"}}>{x.name || x.studentName || ""}</span>
+                      </div>
+                    ))}
+                    {timeVal != null && timeVal >= ws && timeVal < we && (
+                      <div style={card((timeVal-ws)*PX, Math.min(dur, we-timeVal)*PX, bad ? RED : selC,{zIndex:2,
+                        background:`color-mix(in srgb, ${bad ? RED : selC} 38%, transparent)`,borderWidth:2,justifyContent:"center",fontSize:12,fontWeight:800})}>
+                        {`${fmtTime(timeVal)} → ${fmtTime(timeVal + dur)}`}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
           </div>
 
           {/* ПОСЛУГА */}

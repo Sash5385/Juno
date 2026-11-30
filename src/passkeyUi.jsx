@@ -29,7 +29,7 @@ export function usePasskeyRegister() {
         }}/>
         <div style={{display:"flex", gap:8, marginTop:12}}>
           <button type="button" onClick={() => close(null)} style={{flex:1, padding:"10px", borderRadius:12, cursor:"pointer", font:"inherit", fontSize:13, fontWeight:700, color:PK.text, background:"transparent", border:`1px solid ${PK.line}`}}>Скасувати</button>
-          <button type="submit" disabled={!pw} style={{flex:1.3, padding:"10px", borderRadius:12, cursor:"pointer", font:"inherit", fontSize:13, fontWeight:800, color:"#fff", border:"none", background:PK.grad, opacity:pw ? 1 : 0.5}}>Підтвердити</button>
+          <button type="submit" disabled={!pw} style={{flex:1, padding:"10px", borderRadius:12, cursor:"pointer", font:"inherit", fontSize:13, fontWeight:800, color:"#fff", border:"none", background:PK.grad, opacity:pw ? 1 : 0.5}}>Підтвердити</button>
         </div>
       </form>
     </div>

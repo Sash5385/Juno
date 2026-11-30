@@ -37,7 +37,7 @@ export default function PasskeySettings() {
         <div key={it.id} style={{display:"flex", alignItems:"center", gap:8, marginTop:10, paddingTop:10, borderTop:`1px solid ${PK.line}`}}>
           <div style={{flex:1, minWidth:0}}>
             <div style={{fontSize:13, fontWeight:700, overflowWrap:"anywhere"}}>{it.name || "Пристрій"}</div>
-            <div style={{fontSize:11, color:PK.dim}}>{it.lastUsedAt ? `Остання дія ${fmt(it.lastUsedAt)}` : `Додано ${fmt(it.createdAt)}`}</div>
+            <div style={{fontSize:11, color:PK.dim}}>{it.lastUsedAt ? `Остання дія: ${fmt(it.lastUsedAt)}` : `Додано: ${fmt(it.createdAt)}`}</div>
           </div>
           <button onClick={() => del(it)} aria-label="Видалити" style={{background:"none", border:"1px solid rgba(239,68,68,0.35)", color:"#f87171", borderRadius:10, padding:"6px 10px", font:"inherit", fontSize:12, fontWeight:700, cursor:"pointer"}}>Видалити</button>
         </div>

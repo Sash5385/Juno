@@ -43,8 +43,8 @@ export default function PasskeyOffer() {
           </div>
         </div>
         <div style={{display:"flex", gap:8, marginTop:12}}>
-          <button onClick={later} disabled={busy} style={{flex:1, padding:"10px", borderRadius:12, cursor:"pointer", font:"inherit", fontSize:13, fontWeight:700, color:PK.text, background:"transparent", border:`1px solid ${PK.line}`}}>Не зараз</button>
-          <button onClick={enable} disabled={busy} style={{flex:1.4, padding:"10px", borderRadius:12, cursor:"pointer", font:"inherit", fontSize:13, fontWeight:800, color:"#fff", border:"none", background:PK.grad, boxShadow:"0 6px 16px rgba(255,90,60,0.3)"}}>{busy ? "Зачекайте..." : "Увімкнути"}</button>
+          <button onClick={later} disabled={busy} style={{flex:1, padding:"10px", borderRadius:12, cursor:"pointer", font:"inherit", fontSize:13, fontWeight:800, color:PK.text, background:"transparent", border:`1px solid ${PK.line}`}}>Не зараз</button>
+          <button onClick={enable} disabled={busy} style={{flex:1, padding:"10px", borderRadius:12, cursor:"pointer", font:"inherit", fontSize:13, fontWeight:800, color:"#fff", border:"1px solid transparent", background:PK.grad, boxShadow:"0 6px 16px rgba(255,90,60,0.3)"}}>{busy ? "Зачекайте..." : "Увімкнути"}</button>
         </div>
       </div>
     )}

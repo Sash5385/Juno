@@ -336,7 +336,7 @@ function TimeListSheet({ loM, hiM, sm, curM, onPick, onClose }) {
   );
 }
 
-function TimeInput({ value, onChange, min=0, max=24, step=1/60, compact=false }) {
+function TimeInput({ value, onChange, min=0, max=24, step=1/60, compact=false, block=false }) {
   const [open, setOpen] = useState(false);
   const { BG_DEEP, TEXT, FAINT, SI, FOG, SURF_HI } = useContext(ThemeContext);
   const tm = Math.round((Number(value) || 0) * 60);        // хвилини від півночі — точність 1 хв
@@ -365,9 +365,9 @@ function TimeInput({ value, onChange, min=0, max=24, step=1/60, compact=false })
   );
   return (
     <>
-    <div style={{display:"flex",alignItems:"center",background:FOG?SURF_HI:BG_DEEP,borderRadius:FOG?12:7,boxShadow:FOG?"none":SI,overflow:"hidden"}}>
+    <div style={{display:"flex",alignItems:"center",background:FOG?SURF_HI:BG_DEEP,borderRadius:FOG?12:7,boxShadow:FOG?"none":SI,overflow:"hidden",...(block?{width:"100%",justifyContent:"space-between"}:{})}}>
       {btn(-1,"‹")}
-      <button onClick={()=>setOpen(true)} style={{fontSize:dS,fontWeight:700,color:TEXT,minWidth:dW,textAlign:"center",cursor:"pointer",border:"none",background:"transparent",padding:0,alignSelf:"stretch"}}>{disp}</button>
+      <button onClick={()=>setOpen(true)} style={{fontSize:dS,fontWeight:700,color:TEXT,minWidth:dW,...(block?{flex:1}:{}),textAlign:"center",cursor:"pointer",border:"none",background:"transparent",padding:0,alignSelf:"stretch"}}>{disp}</button>
       {btn(1,"›")}
     </div>
     {open && <TimeListSheet loM={minM} hiM={maxM} sm={sm} curM={tm} onPick={m=>setM(m)} onClose={()=>setOpen(false)}/>}
@@ -446,42 +446,45 @@ export function WeekScheduleEditor({ weekSchedule, updDay, setWeek, step = 30, s
         })}
       </div>
       </div>
-      <div style={glass}>
-        {boxLbl("wk_day",DAY_NAMES[sel])}
-        <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",padding:"0 4px"}}>
-          <div>
-            <div style={{fontSize:day.enabled?28:20,fontWeight:800,color:day.enabled?TEXT:FAINT,letterSpacing:-.5,lineHeight:1.1}}>
-              {day.enabled ? <>{fmt(day.start)} <span style={{color:GREEN}}>→</span> {fmt(day.end)}</> : "Вихідний день"}
+      {/* Картки-близнюки «Робота» і «Перерва»: однаковий вигляд — іконка, назва, підсумок, перемикач, пара степерів */}
+      {(() => {
+        const twin = (icon, title, sub, on, onToggle, cols) => (
+          <div style={glass}>
+            <div style={{display:"flex",alignItems:"center",gap:10,padding:"0 2px"}}>
+              <MetalIc id={icon} size={30}/>
+              <div style={{flex:1,minWidth:0,display:"flex",flexDirection:"column",lineHeight:1.2}}>
+                <span style={{fontSize:16,fontWeight:800,color:on?TEXT:FAINT}}>{title}</span>
+                <span style={{fontSize:12,fontWeight:700,color:DIM,fontVariantNumeric:"tabular-nums",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{sub}</span>
+              </div>
+              <Toggle color={on?GREEN:RED} on={on} onChange={onToggle}/>
             </div>
-            <div style={{fontSize:12,color:TEXT,marginTop:3}}>
-              {DAY_NAMES[sel]}{day.enabled ? ` · ${fmtHM(hrs(day))} роботи${day.lunchEnabled?` · перерва ${fmt(lS)}–${fmt(lE)}`:""}` : ""}
-            </div>
+            {on && (
+              <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8,marginTop:12}}>
+                {cols.map(([lbl, el]) => (
+                  <div key={lbl} style={{minWidth:0}}>
+                    <div style={{fontSize:11,fontWeight:800,letterSpacing:1.2,color:DIM,textTransform:"uppercase",textAlign:"center",marginBottom:6}}>{lbl}</div>
+                    {el}
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
-          <Toggle color={day.enabled?GREEN:RED} on={day.enabled} onChange={v=>updDay(sel,{enabled:v})}/>
-        </div>
-        {day.enabled && (<>
-          <div style={{marginTop:6}}>
-            <Row compact label="Початок"><TimeInput value={day.start} onChange={v=>updDay(sel,{start:v})} min={0} max={day.end-step/60} step={step/60}/></Row>
-            <Row compact label="Кінець"><TimeInput value={day.end} onChange={v=>updDay(sel,{end:v})} min={day.start+step/60} max={24} step={step/60}/></Row>
-          </div>
-          <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginTop:14,padding:"11px 12px",borderRadius:14,
-            background:`linear-gradient(135deg,color-mix(in srgb,${GOLD} 22%,${BG_DEEP}),${BG_DEEP})`,border:`1px solid color-mix(in srgb,${GOLD} 35%,transparent)`}}>
-            <span style={{fontSize:15,fontWeight:800,color:TEXT,display:"inline-flex",alignItems:"center",gap:9,minWidth:0}}><MetalIc id="wk_cup" size={28}/>
-              <span style={{display:"flex",flexDirection:"column",lineHeight:1.2}}>
-                <span>Перерва</span>
-                {day.lunchEnabled && <span style={{fontSize:12,fontWeight:700,color:DIM,fontVariantNumeric:"tabular-nums"}}>{fmt(lS)}–{fmt(lE)}</span>}
-              </span>
-            </span>
-            <Toggle color={day.lunchEnabled?GREEN:RED} on={!!day.lunchEnabled} onChange={v=>updDay(sel,{lunchEnabled:v})}/>
-          </div>
-          {day.lunchEnabled && (
-            <div style={{marginTop:10}}>
-              <Row compact label="Перерва з" color={GOLD}><TimeInput value={lS} onChange={v=>updDay(sel,{lunchStart:v})} min={0} max={lE-step/60} step={step/60}/></Row>
-              <Row compact label="Перерва до" color={GOLD}><TimeInput value={lE} onChange={v=>updDay(sel,{lunchEnd:v})} min={lS+step/60} max={24} step={step/60}/></Row>
-            </div>
-          )}
-        </>)}
-      </div>
+        );
+        return (<>
+          {twin("wk_day", DAY_NAMES[sel],
+            day.enabled ? `${fmt(day.start)}–${fmt(day.end)} · ${fmtHM(hrs(day))} роботи` : "Вихідний день",
+            day.enabled, v=>updDay(sel,{enabled:v}), [
+              ["Початок", <TimeInput block value={day.start} onChange={v=>updDay(sel,{start:v})} min={0} max={day.end-step/60} step={step/60}/>],
+              ["Кінець",  <TimeInput block value={day.end} onChange={v=>updDay(sel,{end:v})} min={day.start+step/60} max={24} step={step/60}/>],
+            ])}
+          {day.enabled && twin("wk_cup", "Перерва",
+            day.lunchEnabled ? `${fmt(lS)}–${fmt(lE)}` : "Без перерви",
+            !!day.lunchEnabled, v=>updDay(sel,{lunchEnabled:v}), [
+              ["З",  <TimeInput block value={lS} onChange={v=>updDay(sel,{lunchStart:v})} min={0} max={lE-step/60} step={step/60}/>],
+              ["До", <TimeInput block value={lE} onChange={v=>updDay(sel,{lunchEnd:v})} min={lS+step/60} max={24} step={step/60}/>],
+            ])}
+        </>);
+      })()}
       {day.enabled && (
           <div style={glass}>
             {boxLbl("wk_grid",<>СЛОТИ ДНЯ · {slots.length}</>)}
@@ -1870,7 +1873,7 @@ select{color-scheme:dark}
           <div onClick={e=>e.stopPropagation()} role="dialog" aria-label="Валюта цін" style={{width:"100%",maxWidth:520,maxHeight:"78vh",display:"flex",flexDirection:"column",padding:"14px 14px calc(14px + env(safe-area-inset-bottom, 0px))",borderRadius:"22px 22px 0 0",background:"rgba(22,26,40,0.98)",border:"1px solid rgba(255,255,255,0.14)",boxShadow:"0 -12px 30px rgba(0,0,0,0.5)"}}>
             <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:10}}>
               <div style={{fontSize:12,fontWeight:800,letterSpacing:1,color:"rgba(255,255,255,0.55)",textTransform:"uppercase"}}>Валюта цін</div>
-              <button onClick={()=>setCurSheet(false)} aria-label="Закрити" style={{width:32,height:32,borderRadius:10,border:"none",background:"rgba(255,255,255,0.08)",color:"#fff",fontSize:16,cursor:"pointer"}}>✕</button>
+              <button onClick={()=>setCurSheet(false)} aria-label="Закрити" style={{width:32,height:32,padding:0,border:"none",background:"none",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center"}}><MetalIcon name="cross" size={28}/></button>
             </div>
             <input autoFocus value={curQ} onChange={e=>setCurQ(e.target.value)} placeholder="Пошук: долар, CHF, злотий…"
               style={{width:"100%",boxSizing:"border-box",padding:"11px 13px",borderRadius:12,border:"1px solid rgba(255,255,255,0.14)",background:"rgba(0,0,0,0.25)",color:"#fff",fontSize:14,fontFamily:"inherit",outline:"none",marginBottom:10}}/>
@@ -1994,8 +1997,8 @@ select{color-scheme:dark}
                       await update(iRef(""), wipe);
                       window.location.reload();
                     } catch { setRstBusy(false); toast("Не вдалося скинути дані. Спробуйте пізніше.", true); }
-                  }} style={{flex:1,padding:"10px",borderRadius:10,border:"none",cursor:"pointer",background:(rstBusy||!okWord(rstText,"СКИНУТИ"))?"rgba(239,68,68,0.25)":"#ef4444",color:"#fff",fontWeight:800,fontSize:13}}>{rstBusy?"Скидання…":"Скинути все"}</button>
-                  <button disabled={rstBusy} onClick={()=>{setRstOpen(false);setRstText("");}} style={{padding:"10px 16px",borderRadius:10,border:"1px solid rgba(255,255,255,0.18)",background:"transparent",color:"#fff",fontWeight:700,fontSize:13,cursor:"pointer"}}>Скасувати</button>
+                  }} style={{flex:1,padding:"10px",borderRadius:10,border:"none",cursor:"pointer",background:(rstBusy||!okWord(rstText,"СКИНУТИ"))?"rgba(239,68,68,0.25)":"#ef4444",color:"#fff",fontWeight:800,fontSize:13,fontFamily:"inherit"}}>{rstBusy?"Скидання…":"Скинути все"}</button>
+                  <button disabled={rstBusy} onClick={()=>{setRstOpen(false);setRstText("");}} style={{flex:1,padding:"10px",borderRadius:10,border:"1px solid rgba(255,255,255,0.18)",background:"transparent",color:"#fff",fontWeight:700,fontSize:13,cursor:"pointer",fontFamily:"inherit"}}>Скасувати</button>
                 </div>
               </div>
             )}
@@ -2017,8 +2020,8 @@ select{color-scheme:dark}
                     setDeleting(true);
                     try { await deleteAccountRequest({ type:"instructor", iid:auth.currentUser.uid }); try{localStorage.clear();}catch{/* ignore */} await signOut(auth).catch(()=>{}); window.location.href=import.meta.env.BASE_URL; }
                     catch { setDeleting(false); toast("Не вдалося видалити акаунт. Спробуйте пізніше.", true); }
-                  }} style={{flex:1,padding:"10px",borderRadius:10,border:"none",cursor:"pointer",background:(deleting||!okWord(delText,"ВИДАЛИТИ"))?"rgba(239,68,68,0.25)":"#ef4444",color:"#fff",fontWeight:800,fontSize:13}}>{deleting?"Видалення…":"Видалити"}</button>
-                  <button disabled={deleting} onClick={()=>{setDelOpen(false);setDelText("");}} style={{padding:"10px 16px",borderRadius:10,border:"1px solid rgba(255,255,255,0.18)",background:"transparent",color:"#fff",fontWeight:700,fontSize:13,cursor:"pointer"}}>Скасувати</button>
+                  }} style={{flex:1,padding:"10px",borderRadius:10,border:"none",cursor:"pointer",background:(deleting||!okWord(delText,"ВИДАЛИТИ"))?"rgba(239,68,68,0.25)":"#ef4444",color:"#fff",fontWeight:800,fontSize:13,fontFamily:"inherit"}}>{deleting?"Видалення…":"Видалити"}</button>
+                  <button disabled={deleting} onClick={()=>{setDelOpen(false);setDelText("");}} style={{flex:1,padding:"10px",borderRadius:10,border:"1px solid rgba(255,255,255,0.18)",background:"transparent",color:"#fff",fontWeight:700,fontSize:13,cursor:"pointer",fontFamily:"inherit"}}>Скасувати</button>
                 </div>
               </div>
             )}

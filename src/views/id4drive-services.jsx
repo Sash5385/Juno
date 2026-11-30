@@ -193,7 +193,7 @@ function ServiceFormModal({ svc, onSave, onClose }) {
         </div>
         {form.nextPrice != null && form.nextPriceFrom && (
           <div style={{fontSize:11,color:theme.LBL||"rgba(255,255,255,0.74)",marginTop:6}}>
-            З {form.nextPriceFrom} ціна автоматично стане {money(form.nextPrice)} для записів з цією датою й пізніше.
+            {`З ${form.nextPriceFrom} ціна автоматично стане ${money(form.nextPrice)} для записів з цією датою й пізніше.`}
           </div>
         )}
       </div>
@@ -332,7 +332,7 @@ function DeleteConfirm({ svc, onConfirm, onArchive, onClose }) {
       <div style={{textAlign:"center",marginBottom:20}}>
         <div style={{marginBottom:8,display:"flex",justifyContent:"center"}}><MetalIcon name="warn" size={36}/></div>
         <div style={{fontSize:16,fontWeight:800,color:TEXT,marginBottom:6}}>Видалити «{svc.name}»?</div>
-        <div style={{fontSize:13,color:DIM}}>Послуга має {svc.lessons} проведених записів. Виберіть дію:</div>
+        <div style={{fontSize:13,color:DIM}}>{`Послуга має ${svc.lessons} проведених записів. Виберіть дію:`}</div>
       </div>
       <div style={{display:"flex",flexDirection:"column",gap:10}}>
         <button onClick={()=>{onArchive(svc.id);onClose();}} style={{
