@@ -335,7 +335,7 @@ function TimeListSheet({ loM, hiM, sm, curM, onPick, onClose }) {
   );
 }
 
-function TimeInput({ value, onChange, min=0, max=24, step=1/60, compact=false }) {
+function TimeInput({ value, onChange, min=0, max=24, step=1/60, compact=false, block=false }) {
   const [open, setOpen] = useState(false);
   const { BG_DEEP, TEXT, FAINT, SI, FOG, SURF_HI } = useContext(ThemeContext);
   const tm = Math.round((Number(value) || 0) * 60);        // хвилини від півночі — точність 1 хв
@@ -364,9 +364,9 @@ function TimeInput({ value, onChange, min=0, max=24, step=1/60, compact=false })
   );
   return (
     <>
-    <div style={{display:"flex",alignItems:"center",background:FOG?SURF_HI:BG_DEEP,borderRadius:FOG?12:7,boxShadow:FOG?"none":SI,overflow:"hidden"}}>
+    <div style={{display:"flex",alignItems:"center",background:FOG?SURF_HI:BG_DEEP,borderRadius:FOG?12:7,boxShadow:FOG?"none":SI,overflow:"hidden",...(block?{width:"100%",justifyContent:"space-between"}:{})}}>
       {btn(-1,"‹")}
-      <button onClick={()=>setOpen(true)} style={{fontSize:dS,fontWeight:700,color:TEXT,minWidth:dW,textAlign:"center",cursor:"pointer",border:"none",background:"transparent",padding:0,alignSelf:"stretch"}}>{disp}</button>
+      <button onClick={()=>setOpen(true)} style={{fontSize:dS,fontWeight:700,color:TEXT,minWidth:dW,...(block?{flex:1}:{}),textAlign:"center",cursor:"pointer",border:"none",background:"transparent",padding:0,alignSelf:"stretch"}}>{disp}</button>
       {btn(1,"›")}
     </div>
     {open && <TimeListSheet loM={minM} hiM={maxM} sm={sm} curM={tm} onPick={m=>setM(m)} onClose={()=>setOpen(false)}/>}
@@ -445,42 +445,45 @@ export function WeekScheduleEditor({ weekSchedule, updDay, setWeek, step = 30, s
         })}
       </div>
       </div>
-      <div style={glass}>
-        {boxLbl("wk_day",DAY_NAMES[sel])}
-        <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",padding:"0 4px"}}>
-          <div>
-            <div style={{fontSize:day.enabled?28:20,fontWeight:800,color:day.enabled?TEXT:FAINT,letterSpacing:-.5,lineHeight:1.1}}>
-              {day.enabled ? <>{fmt(day.start)} <span style={{color:GREEN}}>→</span> {fmt(day.end)}</> : "Вихідний день"}
+      {/* Картки-близнюки «Робота» і «Перерва»: однаковий вигляд — іконка, назва, підсумок, перемикач, пара степерів */}
+      {(() => {
+        const twin = (icon, title, sub, on, onToggle, cols) => (
+          <div style={glass}>
+            <div style={{display:"flex",alignItems:"center",gap:10,padding:"0 2px"}}>
+              <MetalIc id={icon} size={30}/>
+              <div style={{flex:1,minWidth:0,display:"flex",flexDirection:"column",lineHeight:1.2}}>
+                <span style={{fontSize:16,fontWeight:800,color:on?TEXT:FAINT}}>{title}</span>
+                <span style={{fontSize:12,fontWeight:700,color:DIM,fontVariantNumeric:"tabular-nums",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{sub}</span>
+              </div>
+              <Toggle color={on?GREEN:RED} on={on} onChange={onToggle}/>
             </div>
-            <div style={{fontSize:12,color:TEXT,marginTop:3}}>
-              {DAY_NAMES[sel]}{day.enabled ? ` · ${fmtHM(hrs(day))} роботи${day.lunchEnabled?` · перерва ${fmt(lS)}–${fmt(lE)}`:""}` : ""}
-            </div>
+            {on && (
+              <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8,marginTop:12}}>
+                {cols.map(([lbl, el]) => (
+                  <div key={lbl} style={{minWidth:0}}>
+                    <div style={{fontSize:11,fontWeight:800,letterSpacing:1.2,color:DIM,textTransform:"uppercase",textAlign:"center",marginBottom:6}}>{lbl}</div>
+                    {el}
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
-          <Toggle color={day.enabled?GREEN:RED} on={day.enabled} onChange={v=>updDay(sel,{enabled:v})}/>
-        </div>
-        {day.enabled && (<>
-          <div style={{marginTop:6}}>
-            <Row compact label="Початок"><TimeInput value={day.start} onChange={v=>updDay(sel,{start:v})} min={0} max={day.end-step/60} step={step/60}/></Row>
-            <Row compact label="Кінець"><TimeInput value={day.end} onChange={v=>updDay(sel,{end:v})} min={day.start+step/60} max={24} step={step/60}/></Row>
-          </div>
-          <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginTop:14,padding:"11px 12px",borderRadius:14,
-            background:`linear-gradient(135deg,color-mix(in srgb,${GOLD} 22%,${BG_DEEP}),${BG_DEEP})`,border:`1px solid color-mix(in srgb,${GOLD} 35%,transparent)`}}>
-            <span style={{fontSize:15,fontWeight:800,color:TEXT,display:"inline-flex",alignItems:"center",gap:9,minWidth:0}}><MetalIc id="wk_cup" size={28}/>
-              <span style={{display:"flex",flexDirection:"column",lineHeight:1.2}}>
-                <span>Перерва</span>
-                {day.lunchEnabled && <span style={{fontSize:12,fontWeight:700,color:DIM,fontVariantNumeric:"tabular-nums"}}>{fmt(lS)}–{fmt(lE)}</span>}
-              </span>
-            </span>
-            <Toggle color={day.lunchEnabled?GREEN:RED} on={!!day.lunchEnabled} onChange={v=>updDay(sel,{lunchEnabled:v})}/>
-          </div>
-          {day.lunchEnabled && (
-            <div style={{marginTop:10}}>
-              <Row compact label="Перерва з" color={GOLD}><TimeInput value={lS} onChange={v=>updDay(sel,{lunchStart:v})} min={0} max={lE-step/60} step={step/60}/></Row>
-              <Row compact label="Перерва до" color={GOLD}><TimeInput value={lE} onChange={v=>updDay(sel,{lunchEnd:v})} min={lS+step/60} max={24} step={step/60}/></Row>
-            </div>
-          )}
-        </>)}
-      </div>
+        );
+        return (<>
+          {twin("wk_day", DAY_NAMES[sel],
+            day.enabled ? `${fmt(day.start)}–${fmt(day.end)} · ${fmtHM(hrs(day))} роботи` : "Вихідний день",
+            day.enabled, v=>updDay(sel,{enabled:v}), [
+              ["Початок", <TimeInput block value={day.start} onChange={v=>updDay(sel,{start:v})} min={0} max={day.end-step/60} step={step/60}/>],
+              ["Кінець",  <TimeInput block value={day.end} onChange={v=>updDay(sel,{end:v})} min={day.start+step/60} max={24} step={step/60}/>],
+            ])}
+          {day.enabled && twin("wk_cup", "Перерва",
+            day.lunchEnabled ? `${fmt(lS)}–${fmt(lE)}` : "Без перерви",
+            !!day.lunchEnabled, v=>updDay(sel,{lunchEnabled:v}), [
+              ["З",  <TimeInput block value={lS} onChange={v=>updDay(sel,{lunchStart:v})} min={0} max={lE-step/60} step={step/60}/>],
+              ["До", <TimeInput block value={lE} onChange={v=>updDay(sel,{lunchEnd:v})} min={lS+step/60} max={24} step={step/60}/>],
+            ])}
+        </>);
+      })()}
       {day.enabled && (
           <div style={glass}>
             {boxLbl("wk_grid",<>СЛОТИ ДНЯ · {slots.length}</>)}
