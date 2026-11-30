@@ -16,6 +16,7 @@ import { get, set, update, onValue, off } from "firebase/database";
 import { uploadBytes, getDownloadURL, deleteObject } from "firebase/storage";
 import { signOut } from "firebase/auth";
 import PasskeySettings from "../PasskeySettings";
+import { skipAutoPasskeyOnce } from "../passkeys";
 import { deleteAccountRequest } from "../deleteAccountApi";
 import { UI_SCALES, readUiScale, setUiScale } from "../uiScale.js";
 import { iRef, iStorageRef, iGalleryStorageRef, auth } from "../firebase";
@@ -1772,8 +1773,16 @@ select{color-scheme:dark}
       <div style={{
         display:"flex", flexDirection:wide?"row":"column", alignItems:wide?"flex-start":"stretch", gap:wide?14:10,
         fontFamily:"Inter,ui-sans-serif,-apple-system,system-ui,sans-serif", color:TEXT,
-        minHeight:"calc(100dvh - 190px)",
+        minHeight:"calc(100dvh - 190px)", position:"relative", isolation:"isolate",
       }}>
+        {/* Профіль: фон — розмитий скриншот клієнтського застосунку (те, що бачать клієнти) */}
+        {active === "profile" && (
+          <div aria-hidden="true" style={{position:"absolute", left:-14, right:-14, top:-8, height:"min(100%, 900px)", zIndex:-1, pointerEvents:"none", overflow:"hidden",
+            WebkitMaskImage:"linear-gradient(#000 55%,transparent)", maskImage:"linear-gradient(#000 55%,transparent)"}}>
+            <img src={import.meta.env.BASE_URL + "profile-bg.jpg"} alt="" style={{width:"100%", height:"100%", objectFit:"cover", objectPosition:"center top", filter:"blur(12px) saturate(1.35)", transform:"scale(1.12)", opacity:0.9}}/>
+            <div style={{position:"absolute", inset:0, background:`linear-gradient(180deg,color-mix(in srgb,${BG_DEEP} 8%,transparent),color-mix(in srgb,${BG_DEEP} 50%,transparent) 65%,${BG_DEEP})`}}/>
+          </div>
+        )}
 
         {/* SECTION GRID — 8 розділів сіткою 4×2: усі видно одразу, без гортання вбік */}
         <div style={wide
@@ -1962,7 +1971,7 @@ select{color-scheme:dark}
       {active === "profile" && <PasskeySettings/>}
       {active === "profile" && (
         <div style={{margin:"10px 14px 0"}}>
-          <button onClick={async () => { if (await confirm({ title: "Вийти з акаунта?", okLabel: "Вийти", danger: true, icon: "logout" })) signOut(auth).catch(() => {}); }} style={{
+          <button onClick={async () => { if (await confirm({ title: "Вийти з акаунта?", okLabel: "Вийти", danger: true, icon: "logout" })) { skipAutoPasskeyOnce(); signOut(auth).catch(() => {}); } }} style={{
             width:"100%", padding:"12px", borderRadius:14, cursor:"pointer", fontFamily:"inherit",
             background:"rgba(239,68,68,0.10)", border:"1px solid rgba(239,68,68,0.35)",
             color:"#f87171", fontSize:13, fontWeight:800,

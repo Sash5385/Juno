@@ -14,7 +14,7 @@ import { DEMO, DEMO_USER } from "./demo/demoMode.js";
 import { deleteAccountRequest } from "./deleteAccountApi";
 import { FOG_STYLE } from "./uiStyles";
 import { ACCOUNT_SOLO, ACCOUNT_SALON, ownerRow } from "./workspace";
-import { passkeysSupported, loginWithPasskey, passkeyErrorText } from "./passkeys";
+import { passkeysSupported, loginWithPasskey, passkeyErrorText, shouldAutoPasskey } from "./passkeys";
 
 // Вендор SaaS (ви) — бачить усіх майстрів замість власного кабінету.
 const VENDOR_EMAIL = "sash5385@gmail.com";
@@ -86,6 +86,8 @@ export function LoginScreen() {
     catch (e) { const m = passkeyErrorText(e); if (m) setError(m); }
     finally { setLoading(false); }
   };
+  // Face ID увімкнено на цьому пристрої: одразу пропонуємо його при відкритті екрана входу (відмова — тиха)
+  useEffect(() => { if (shouldAutoPasskey()) passkeySignIn(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const resetRole = () => { try { localStorage.removeItem("juno_login_role"); } catch { /* сховище недоступне */ } setLoginRole(""); setMode("login"); setError(""); setInfo(""); setPassword2(""); };
 
   const [installPrompt, setInstallPrompt] = useState(null);
