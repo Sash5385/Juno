@@ -14,6 +14,7 @@ import { DEMO, DEMO_USER } from "./demo/demoMode.js";
 import { deleteAccountRequest } from "./deleteAccountApi";
 import { FOG_STYLE } from "./uiStyles";
 import { ACCOUNT_SOLO, ACCOUNT_SALON, ownerRow } from "./workspace";
+import { passkeysSupported, loginWithPasskey, passkeyErrorText } from "./passkeys";
 
 // Вендор SaaS (ви) — бачить усіх майстрів замість власного кабінету.
 const VENDOR_EMAIL = "sash5385@gmail.com";
@@ -72,6 +73,20 @@ export function LoginScreen() {
   const [password2, setPassword2] = useState("");
   const [info,      setInfo]      = useState("");
   const registering = mode === "register";
+  // Крок «хто входить»: адміністратор чи майстер. Вибір запам'ятовується на пристрої; роль у системі
+  // визначається акаунтом після входу, тут вибір лише задає підпис і відкриває форму.
+  const [loginRole, setLoginRole] = useState(() => { try { const v = localStorage.getItem("juno_login_role"); return v === "admin" || v === "master" ? v : ""; } catch { return ""; } });
+  const pickRole = (r) => { try { localStorage.setItem("juno_login_role", r); } catch { /* сховище недоступне */ } setLoginRole(r); setError(""); setInfo(""); };
+  // Вхід за Face ID / відбитком (passkey): кнопка з'являється, якщо браузер підтримує WebAuthn
+  const [pkAvail, setPkAvail] = useState(false);
+  useEffect(() => { setPkAvail(passkeysSupported()); }, []);
+  const passkeySignIn = async () => {
+    setError(""); setInfo(""); setLoading(true);
+    try { await loginWithPasskey(); }
+    catch (e) { const m = passkeyErrorText(e); if (m) setError(m); }
+    finally { setLoading(false); }
+  };
+  const resetRole = () => { try { localStorage.removeItem("juno_login_role"); } catch { /* сховище недоступне */ } setLoginRole(""); setMode("login"); setError(""); setInfo(""); setPassword2(""); };
 
   const [installPrompt, setInstallPrompt] = useState(null);
   const [installed, setInstalled] = useState(false);
@@ -163,14 +178,44 @@ export function LoginScreen() {
   };
 
   return (
-    <div className="lg-wrap lg-v1">
+    <div className={"lg-wrap lg-v1" + (loginRole ? "" : " lg-pickscreen")}>
       <style>{LOGIN_CSS}</style>
       <div className="lg-bg" aria-hidden="true"><i/><i/><i/></div>
+      {!loginRole ? (
+        <>
+          <div className="lg-sch" aria-hidden="true">
+            <img className="s3" src={import.meta.env.BASE_URL + "login-schedule.jpg"} alt=""/>
+            <img className="s2" src={import.meta.env.BASE_URL + "login-schedule.jpg"} alt=""/>
+            <img className="s1" src={import.meta.env.BASE_URL + "login-schedule.jpg"} alt=""/>
+            <div className="lg-fog"/>
+          </div>
+          <div className="lg-pick">
+            <span className="lg-ring"><img className="lg-logo" src={import.meta.env.BASE_URL + "icon-192.png"} alt="Juno"/></span>
+            <div className="lg-title">Вхід</div>
+            <div className="lg-sub">Оберіть, щоб продовжити</div>
+            <button type="button" className="lg-tile" onClick={() => pickRole("admin")}>
+              <span className="lg-tile-ic lg-ic-a"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="5" rx="2"/><rect x="13" y="11" width="8" height="10" rx="2"/><rect x="3" y="14" width="8" height="7" rx="2"/></svg></span>
+              <span className="lg-tile-tx"><b>Я адміністратор</b><small>Салон, команда, звіти</small></span>
+              <span className="lg-tile-ar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></span>
+            </button>
+            <button type="button" className="lg-tile" onClick={() => pickRole("master")}>
+              <span className="lg-tile-ic lg-ic-m"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8.5 8 20 19M8.5 16 20 5"/></svg></span>
+              <span className="lg-tile-tx"><b>Я майстер</b><small>Розклад і клієнти</small></span>
+              <span className="lg-tile-ar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></span>
+            </button>
+            <div className="lg-switch">
+              Ще немає акаунта?{" "}
+              <button onClick={() => { setMode("register"); setLoginRole("master"); setError(""); setInfo(""); }}>Зареєструватись</button>
+            </div>
+          </div>
+        </>
+      ) : (
       <div className="lg-card">
+        <button type="button" className="lg-back" onClick={resetRole}>Змінити роль</button>
         <div className="lg-head">
           <img className="lg-logo" src={import.meta.env.BASE_URL + "icon-192.png"} alt="Juno"/>
           <div className="lg-title">Juno</div>
-          <div className="lg-sub">{registering ? "Реєстрація майстра · 14 днів безкоштовно" : "Вхід для майстра"}</div>
+          <div className="lg-sub">{registering ? "Реєстрація майстра · 14 днів безкоштовно" : (loginRole === "admin" ? "Вхід для адміністратора" : "Вхід для майстра")}</div>
         </div>
         <div className="lg-body">
           <div className="lg-field">
@@ -193,6 +238,12 @@ export function LoginScreen() {
           <button className="lg-btn" onClick={login} disabled={loading||!email||!password||(registering&&!password2)}>
             {loading ? (registering ? "Реєстрація..." : "Вхід...") : (registering ? "Зареєструватись" : "Увійти")}
           </button>
+          {pkAvail && !registering && (
+            <button className="lg-google" style={{marginTop:10}} onClick={passkeySignIn} disabled={loading}>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 11a7 7 0 0 1 14 0v2"/><path d="M8 11a4 4 0 0 1 8 0v3a10 10 0 0 1-2 6"/><path d="M12 11v4a6 6 0 0 1-1 3"/><path d="M5 14v2a10 10 0 0 0 1 4"/></svg>
+              Увійти за Face ID / відбитком
+            </button>
+          )}
           {IOS_STANDALONE ? (
             <div className="lg-note">Вхід через Google недоступний у встановленому застосунку на iPhone (обмеження iOS). Скористайтесь email і паролем.</div>
           ) : (
@@ -220,6 +271,7 @@ export function LoginScreen() {
           )}
         </div>
       </div>
+      )}
       {bannerEligible && (
         <div style={{
           position:"fixed", left:12, right:12, bottom:"calc(env(safe-area-inset-bottom,0px) + 12px)", zIndex:200,

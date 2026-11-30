@@ -1943,6 +1943,9 @@ async function deleteStudentData(iid, uid) {
   if (Object.keys(qUpd).length) await iRef(iid).update(qUpd);
 }
 
+// Вхід за Face ID / відбитком (WebAuthn passkeys) — див. passkey.js
+exports.passkey = onRequest({ region: "europe-west1", cors: true, invoker: "public" }, (req, res) => require("./passkey").handler(req, res));
+
 exports.deleteAccount = onRequest({ region: "europe-west1", cors: true, timeoutSeconds: 300, memory: "512MiB" }, async (req, res) => {
   if (req.method !== "POST") { res.status(405).json({ error: "method" }); return; }
   try {
@@ -1968,6 +1971,7 @@ exports.deleteAccount = onRequest({ region: "europe-west1", cors: true, timeoutS
       const upd = { [`instructors/${iid}`]: null, [`instructor_index/${iid}`]: null };
       if (slug) upd[`slugs/${slug}`] = null;
       upd[`payment_test/${iid}`] = null;
+      upd[`passkeys/${iid}`] = null;
       await db.ref().update(upd);
       // файли Storage майстра (фото, галерея)
       try { await admin.storage().bucket(BACKUP_BUCKET).deleteFiles({ prefix: `instructors/${iid}/` }); } catch (e) { console.warn("deleteAccount: storage", e.message); }
