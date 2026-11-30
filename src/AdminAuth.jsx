@@ -14,6 +14,7 @@ import { DEMO, DEMO_USER } from "./demo/demoMode.js";
 import { deleteAccountRequest } from "./deleteAccountApi";
 import { FOG_STYLE } from "./uiStyles";
 import { ACCOUNT_SOLO, ACCOUNT_SALON, ownerRow } from "./workspace";
+import { passkeysSupported, loginWithPasskey, passkeyErrorText } from "./passkeys";
 
 // Вендор SaaS (ви) — бачить усіх майстрів замість власного кабінету.
 const VENDOR_EMAIL = "sash5385@gmail.com";
@@ -76,6 +77,15 @@ export function LoginScreen() {
   // визначається акаунтом після входу, тут вибір лише задає підпис і відкриває форму.
   const [loginRole, setLoginRole] = useState(() => { try { const v = localStorage.getItem("juno_login_role"); return v === "admin" || v === "master" ? v : ""; } catch { return ""; } });
   const pickRole = (r) => { try { localStorage.setItem("juno_login_role", r); } catch { /* сховище недоступне */ } setLoginRole(r); setError(""); setInfo(""); };
+  // Вхід за Face ID / відбитком (passkey): кнопка з'являється, якщо браузер підтримує WebAuthn
+  const [pkAvail, setPkAvail] = useState(false);
+  useEffect(() => { setPkAvail(passkeysSupported()); }, []);
+  const passkeySignIn = async () => {
+    setError(""); setInfo(""); setLoading(true);
+    try { await loginWithPasskey(); }
+    catch (e) { const m = passkeyErrorText(e); if (m) setError(m); }
+    finally { setLoading(false); }
+  };
   const resetRole = () => { try { localStorage.removeItem("juno_login_role"); } catch { /* сховище недоступне */ } setLoginRole(""); setMode("login"); setError(""); setInfo(""); setPassword2(""); };
 
   const [installPrompt, setInstallPrompt] = useState(null);
@@ -228,6 +238,12 @@ export function LoginScreen() {
           <button className="lg-btn" onClick={login} disabled={loading||!email||!password||(registering&&!password2)}>
             {loading ? (registering ? "Реєстрація..." : "Вхід...") : (registering ? "Зареєструватись" : "Увійти")}
           </button>
+          {pkAvail && !registering && (
+            <button className="lg-google" style={{marginTop:10}} onClick={passkeySignIn} disabled={loading}>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 11a7 7 0 0 1 14 0v2"/><path d="M8 11a4 4 0 0 1 8 0v3a10 10 0 0 1-2 6"/><path d="M12 11v4a6 6 0 0 1-1 3"/><path d="M5 14v2a10 10 0 0 0 1 4"/></svg>
+              Увійти за Face ID / відбитком
+            </button>
+          )}
           {IOS_STANDALONE ? (
             <div className="lg-note">Вхід через Google недоступний у встановленому застосунку на iPhone (обмеження iOS). Скористайтесь email і паролем.</div>
           ) : (

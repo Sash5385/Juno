@@ -15,6 +15,7 @@ import { createPortal } from "react-dom";
 import { get, set, update, onValue, off } from "firebase/database";
 import { uploadBytes, getDownloadURL, deleteObject } from "firebase/storage";
 import { signOut } from "firebase/auth";
+import PasskeySettings from "../PasskeySettings";
 import { deleteAccountRequest } from "../deleteAccountApi";
 import { UI_SCALES, readUiScale, setUiScale } from "../uiScale.js";
 import { iRef, iStorageRef, iGalleryStorageRef, auth } from "../firebase";
@@ -1955,6 +1956,7 @@ select{color-scheme:dark}
           </div>
         );
       })()}
+      {active === "profile" && <PasskeySettings/>}
       {active === "profile" && (
         <div style={{margin:"10px 14px 0"}}>
           <button onClick={async () => { if (await confirm({ title: "Вийти з акаунта?", okLabel: "Вийти", danger: true, icon: "logout" })) signOut(auth).catch(() => {}); }} style={{
