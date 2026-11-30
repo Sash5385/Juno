@@ -72,6 +72,11 @@ export function LoginScreen() {
   const [password2, setPassword2] = useState("");
   const [info,      setInfo]      = useState("");
   const registering = mode === "register";
+  // Крок «хто входить»: адміністратор чи майстер. Вибір запам'ятовується на пристрої; роль у системі
+  // визначається акаунтом після входу, тут вибір лише задає підпис і відкриває форму.
+  const [loginRole, setLoginRole] = useState(() => { try { const v = localStorage.getItem("juno_login_role"); return v === "admin" || v === "master" ? v : ""; } catch { return ""; } });
+  const pickRole = (r) => { try { localStorage.setItem("juno_login_role", r); } catch { /* сховище недоступне */ } setLoginRole(r); setError(""); setInfo(""); };
+  const resetRole = () => { try { localStorage.removeItem("juno_login_role"); } catch { /* сховище недоступне */ } setLoginRole(""); setMode("login"); setError(""); setInfo(""); setPassword2(""); };
 
   const [installPrompt, setInstallPrompt] = useState(null);
   const [installed, setInstalled] = useState(false);
@@ -163,14 +168,44 @@ export function LoginScreen() {
   };
 
   return (
-    <div className="lg-wrap lg-v1">
+    <div className={"lg-wrap lg-v1" + (loginRole ? "" : " lg-pickscreen")}>
       <style>{LOGIN_CSS}</style>
       <div className="lg-bg" aria-hidden="true"><i/><i/><i/></div>
+      {!loginRole ? (
+        <>
+          <div className="lg-sch" aria-hidden="true">
+            <img className="s3" src={import.meta.env.BASE_URL + "login-schedule.jpg"} alt=""/>
+            <img className="s2" src={import.meta.env.BASE_URL + "login-schedule.jpg"} alt=""/>
+            <img className="s1" src={import.meta.env.BASE_URL + "login-schedule.jpg"} alt=""/>
+            <div className="lg-fog"/>
+          </div>
+          <div className="lg-pick">
+            <span className="lg-ring"><img className="lg-logo" src={import.meta.env.BASE_URL + "icon-192.png"} alt="Juno"/></span>
+            <div className="lg-title">Вхід</div>
+            <div className="lg-sub">Оберіть, щоб продовжити</div>
+            <button type="button" className="lg-tile" onClick={() => pickRole("admin")}>
+              <span className="lg-tile-ic lg-ic-a"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="5" rx="2"/><rect x="13" y="11" width="8" height="10" rx="2"/><rect x="3" y="14" width="8" height="7" rx="2"/></svg></span>
+              <span className="lg-tile-tx"><b>Я адміністратор</b><small>Салон, команда, звіти</small></span>
+              <span className="lg-tile-ar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></span>
+            </button>
+            <button type="button" className="lg-tile" onClick={() => pickRole("master")}>
+              <span className="lg-tile-ic lg-ic-m"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8.5 8 20 19M8.5 16 20 5"/></svg></span>
+              <span className="lg-tile-tx"><b>Я майстер</b><small>Розклад і клієнти</small></span>
+              <span className="lg-tile-ar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></span>
+            </button>
+            <div className="lg-switch">
+              Ще немає акаунта?{" "}
+              <button onClick={() => { setMode("register"); setLoginRole("master"); setError(""); setInfo(""); }}>Зареєструватись</button>
+            </div>
+          </div>
+        </>
+      ) : (
       <div className="lg-card">
+        <button type="button" className="lg-back" onClick={resetRole}>Змінити роль</button>
         <div className="lg-head">
           <img className="lg-logo" src={import.meta.env.BASE_URL + "icon-192.png"} alt="Juno"/>
           <div className="lg-title">Juno</div>
-          <div className="lg-sub">{registering ? "Реєстрація майстра · 14 днів безкоштовно" : "Вхід для майстра"}</div>
+          <div className="lg-sub">{registering ? "Реєстрація майстра · 14 днів безкоштовно" : (loginRole === "admin" ? "Вхід для адміністратора" : "Вхід для майстра")}</div>
         </div>
         <div className="lg-body">
           <div className="lg-field">
@@ -220,6 +255,7 @@ export function LoginScreen() {
           )}
         </div>
       </div>
+      )}
       {bannerEligible && (
         <div style={{
           position:"fixed", left:12, right:12, bottom:"calc(env(safe-area-inset-bottom,0px) + 12px)", zIndex:200,
