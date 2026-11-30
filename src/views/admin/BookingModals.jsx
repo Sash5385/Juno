@@ -589,6 +589,10 @@ function NewBookingModal({ data, onClose, onConfirm, settings, bookings = [] }) 
   const [newTag,     setNewTag]     = useState(null); // ручна мітка: id довільної мітки
   const [students,   setStudents]   = useState([]);
   const [closing,    setClosing]    = useState(false);
+  const [step,       setStep]       = useState(0);     // крок майстра запису
+  const [leaving,    setLeaving]    = useState(false); // анімація зникнення кроку
+  const [calMonth,   setCalMonth]   = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); });
+  const [debtOn,     setDebtOn]     = useState(false);
   const [staffM,     setStaffM]     = useState([]); // салон: склад майстрів (для рядка «Майстер»)
   useEffect(()=>onValue(iRef("staff"), snap => setStaffM(snap.exists() ? normStaff(snap.val(), auth.currentUser?.uid || "") : []), ()=>{}),[]);
   const activeM = staffM.length>1 ? staffM.find(m=>m.id===getActiveMaster()) : null;
@@ -615,6 +619,10 @@ function NewBookingModal({ data, onClose, onConfirm, settings, bookings = [] }) 
       setDebtAmount("");
       setSvcId(null); setDurSel(null);
       setAddonIds([]);
+      setNewTag(null); setDebtOn(false); setUsePkg(true);
+      setStep(0); setLeaving(false);
+      const d0 = new Date(); d0.setDate(d0.getDate() + Math.max(0, data.day ?? 0));
+      setCalMonth(new Date(d0.getFullYear(), d0.getMonth(), 1));
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   },[!!data]);
@@ -623,7 +631,7 @@ function NewBookingModal({ data, onClose, onConfirm, settings, bookings = [] }) 
   useEffect(() => {
     if (!data?.studentId || selStudent) return;
     const s = students.find(x => x.id === data.studentId);
-    if (s) { setSelStudent(s); setPhone(s.phone); setSearch(""); }
+    if (s) { setSelStudent(s); setPhone(s.phone); setSearch(""); setStep(x => x === 0 ? 1 : x); }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data?.studentId, students]);
 
@@ -670,12 +678,6 @@ function NewBookingModal({ data, onClose, onConfirm, settings, bookings = [] }) 
     timeVal < x.startMin + x.durMin && timeVal + dur > x.startMin);
   const readyToConfirm = finalName.length > 1 && !!selSvc && timeVal != null && !durOutside && !durBusy;
   const canConfirm  = readyToConfirm && !!finalPhone;
-  const missingPhone = readyToConfirm && !finalPhone;
-
-  const dayChips = Array.from({length:14},(_,i)=>{
-    const info = getDayInfo(i);
-    return { lbl: i===0?"Сьогодні":i===1?"Завтра":`${info.label} ${info.num}`, info, i };
-  });
 
   const q        = search.toLowerCase().trim();
   const filtered = q ? sortedStudents.filter(s=>s.name.toLowerCase().includes(q)||s.phone.includes(q)) : sortedStudents;
@@ -710,408 +712,380 @@ function NewBookingModal({ data, onClose, onConfirm, settings, bookings = [] }) 
     _close();
   };
 
+  // ── Майстер у 5 кроків: окремі модалки з пружинною анімацією ──
+  const STEPS = [
+    { k:"cl",  t:"Клієнт",          ic:"user" },
+    { k:"d",   t:"Дата",            ic:"calendar" },
+    { k:"t",   t:"Час початку",     ic:"clock" },
+    { k:"svc", t:"Послуга",         ic:"list" },
+    { k:"fin", t:"Мітки та деталі", ic:"tag" },
+  ];
+  const curStep = STEPS[Math.min(step, STEPS.length-1)];
+  const go = (n) => { if (leaving || n === step) return; setLeaving(true); setTimeout(() => { setStep(n); setLeaving(false); }, 200); };
+  const next = () => go(step + 1);
+
+  const today0 = (() => { const t = new Date(); t.setHours(0,0,0,0); return t; })();
+  const ymd = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+  const byDate = {};
+  bookings.forEach(x => {
+    if (x.status === "cancelled" || x.type === "vip-slot" || x.startMin == null || !x.durMin) return;
+    const ds = x.date || (() => { const t = new Date(today0); t.setDate(t.getDate() + (x.day || 0)); return ymd(t); })();
+    (byDate[ds] = byDate[ds] || []).push(x);
+  });
+  const nowM = (() => { const n = new Date(); return n.getHours()*60 + n.getMinutes(); })();
+  const slotState = (ds, m, isToday) => (isToday && m < nowM) ? "past"
+    : (byDate[ds] || []).some(x => m >= x.startMin && m < x.startMin + x.durMin) ? "busy" : "free";
+  const isClosed = (ds) => {
+    const ov = (settings.dateOverrides || []).find(o => o.date === ds);
+    if (ov) return ov.type === "closed";
+    const dow = (new Date(ds + "T12:00:00").getDay() + 6) % 7;
+    const ws = (settings.weekSchedule || [])[dow] || {};
+    return ws.enabled === false || (!ws.start && (settings.weekends || []).includes(dow));
+  };
+  const lunchOn = settings.lunchEnabled ?? true;
+  const lS = (settings.lunchStart ?? 12) * 60, lE = (settings.lunchEnd ?? 13) * 60;
+  const weMin = Math.round(settings.workEnd * 60);
+  const fits = (d) => timeVal != null && timeVal + d <= weMin &&
+    !(byDate[nbDateStr] || []).some(x => timeVal < x.startMin + x.durMin && timeVal + d > x.startMin);
+  const selDate = new Date(today0); selDate.setDate(selDate.getDate() + dateOffset);
+  const dayLbl = `${_DLABELS[(selDate.getDay()+6)%7]}, ${selDate.getDate()} ${_MLABELS[selDate.getMonth()]}`;
+  const MONTHS = ["Січень","Лютий","Березень","Квітень","Травень","Червень","Липень","Серпень","Вересень","Жовтень","Листопад","Грудень"];
+
+  // Стилі: симетричні кнопки на всю ширину
+  const GRID = (cols, gap = 8) => ({ display:"grid", gridTemplateColumns:`repeat(${cols},minmax(0,1fr))`, gap });
+  const BTN = (x = {}) => ({ width:"100%", minWidth:0, minHeight:46, borderRadius:14, border:`1.5px solid ${BORDER}`,
+    background:SURFACE_LO, color:TEXT, fontFamily:"inherit", fontSize:14, fontWeight:700, cursor:"pointer",
+    boxShadow:SHADOW_OUT, display:"flex", alignItems:"center", justifyContent:"center", gap:8, padding:"8px 12px",
+    transition:"transform .1s, background .12s", ...x });
+  const INP = { width:"100%", boxSizing:"border-box", padding:"11px 13px", borderRadius:14, border:`1.5px solid ${BORDER}`,
+    background:SURFACE_LO, color:TEXT, fontSize:14, fontWeight:600, outline:"none", fontFamily:"inherit" };
+  const btnSecondary = BTN({ minHeight:50, color:TEXT_DIM, fontSize:15, fontWeight:800 });
+  const btnPrimary = (on) => BTN({ minHeight:50, border:"none", fontSize:15, fontWeight:800,
+    background:on ? `linear-gradient(160deg,${GREEN},#4ade80)` : SURFACE_LO, color:on ? "#fff" : TEXT_FAINT,
+    boxShadow:on ? `0 6px 20px ${GREEN}55` : SHADOW_OUT, cursor:on ? "pointer" : "default" });
+  const BackBtn = () => <button onClick={() => go(step - 1)} style={btnSecondary}><span>‹</span><span>Назад</span></button>;
+  const NextBtn = ({ on }) => <button disabled={!on} onClick={next} style={btnPrimary(on)}><span>Далі</span><span>›</span></button>;
+
+  const clientOk = isNewStudent ? newName.trim().length > 1 : !!selStudent;
+  const debtTagOn = debtOn || Number(debtAmount) > 0;
+
+  const body = () => {
+    if (curStep.k === "cl") {
+      if (isNewStudent) return (
+        <div style={{display:"flex",flexDirection:"column",gap:8}}>
+          <SL>Новий клієнт</SL>
+          <input type="text" placeholder="Прізвище, ім'я, по батькові" value={newName} onChange={e=>setNewName(e.target.value)} style={INP}/>
+          <PhoneField placeholder="+380..." value={newPhone} onChange={setNewPhone} inputStyle={INP}/>
+        </div>
+      );
+      return (
+        <>
+          <div style={{display:"flex",alignItems:"center",gap:8,padding:"10px 13px",borderRadius:14,background:SURFACE_LO,border:`1.5px solid ${BORDER}`,boxShadow:SHADOW_IN}}>
+            <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke={TEXT_FAINT} strokeWidth="2.5" strokeLinecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+            <input type="text" placeholder="Пошук за ПІБ або телефоном" value={search} onChange={e=>setSearch(e.target.value)}
+              style={{flex:1,minWidth:0,background:"none",border:"none",outline:"none",color:TEXT,fontSize:14,fontWeight:600,fontFamily:"inherit"}}/>
+            {search && <button aria-label="Очистити пошук" onClick={()=>setSearch("")}
+              style={{background:"none",border:"none",cursor:"pointer",color:TEXT_FAINT,fontSize:18,padding:0,lineHeight:1}}>×</button>}
+          </div>
+          <div style={{...GRID(1,6),marginTop:10}}>
+            <button onClick={()=>{setSelStudent({id:"new",name:"",phone:""});setNewName(q.length>1?search.trim():"");setNewPhone("");setSearch("");}}
+              style={BTN({color:GREEN,border:`1.5px solid ${GREEN}55`,background:`${GREEN}14`})}>
+              <span style={{fontSize:18,lineHeight:1}}>+</span><span>{q.length>1 ? `Додати «${search.trim()}»` : "Новий клієнт"}</span>
+            </button>
+            {filtered.map(s => {
+              const on = selStudent?.id === s.id;
+              return (
+                <button key={s.id} onClick={()=>{setSelStudent(s);setPhone(s.phone);setSearch("");next();}}
+                  style={BTN({justifyContent:"space-between",textAlign:"left",...(on && {border:`1.5px solid ${GOLD}`,background:`${GOLD}1f`})})}>
+                  <span style={{overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{s.name}</span>
+                  <span style={{fontSize:12,color:TEXT_FAINT,fontWeight:600,whiteSpace:"nowrap"}}>{s.phone}</span>
+                </button>
+              );
+            })}
+            {q && !filtered.length && <div style={{padding:10,fontSize:12,color:TEXT_FAINT,textAlign:"center"}}>Не знайдено</div>}
+          </div>
+        </>
+      );
+    }
+    if (curStep.k === "d") {
+      const y = calMonth.getFullYear(), mo = calMonth.getMonth();
+      const first = (new Date(y, mo, 1).getDay() + 6) % 7, nd = new Date(y, mo + 1, 0).getDate();
+      const canPrev = y > today0.getFullYear() || (y === today0.getFullYear() && mo > today0.getMonth());
+      const cells = [];
+      for (let i = 0; i < first; i++) cells.push(<div key={"e"+i}/>);
+      for (let d = 1; d <= nd; d++) {
+        const dt = new Date(y, mo, d), ds = ymd(dt), past = dt < today0, isToday = +dt === +today0;
+        const sel = ds === nbDateStr, closed = isClosed(ds);
+        const free = !past && timeItems.some(t => slotState(ds, t.value, isToday) === "free");
+        const wk = (dt.getDay() + 6) % 7 >= 5;
+        cells.push(
+          <button key={ds} disabled={past} onClick={()=>{
+            const off = Math.round((dt - today0) / 864e5);
+            setDateOffset(off);
+            if (timeVal != null && slotState(ds, timeVal, isToday) !== "free") setTimeVal(null);
+            next();
+          }} style={BTN({minHeight:42,padding:0,flexDirection:"column",gap:3,fontSize:14,fontWeight:800,
+            opacity:past?0.22:closed?0.45:1,cursor:past?"default":"pointer",
+            color:sel?"#1a1200":wk?ACCENT:TEXT,
+            ...(sel && {background:`linear-gradient(165deg,${GOLD},#e6a800)`,border:`1.5px solid ${GOLD}`,boxShadow:`0 4px 12px ${GOLD}55`}),
+            ...(isToday && !sel && {border:`1.5px solid ${GOLD}`})})}>
+            <span>{d}</span>
+            <span style={{width:4,height:4,borderRadius:"50%",background:past?"transparent":sel?"#1a1200":free?GREEN:RED}}/>
+          </button>
+        );
+      }
+      return (
+        <>
+          <div style={{display:"grid",gridTemplateColumns:"46px 1fr 46px",gap:8,alignItems:"center",marginBottom:10}}>
+            <button aria-label="Попередній місяць" disabled={!canPrev} onClick={()=>setCalMonth(new Date(y,mo-1,1))} style={BTN({padding:0,fontSize:20,opacity:canPrev?1:0.3})}>‹</button>
+            <div style={{textAlign:"center",fontSize:15,fontWeight:800,color:TEXT}}>{`${MONTHS[mo]} ${y}`}</div>
+            <button aria-label="Наступний місяць" onClick={()=>setCalMonth(new Date(y,mo+1,1))} style={BTN({padding:0,fontSize:20})}>›</button>
+          </div>
+          <div style={GRID(7,5)}>
+            {_DLABELS.map((l,i)=><div key={l} style={{textAlign:"center",fontSize:11,fontWeight:700,color:i>=5?ACCENT:TEXT_FAINT,paddingBottom:2}}>{l}</div>)}
+            {cells}
+          </div>
+          <div style={{display:"flex",justifyContent:"center",gap:14,marginTop:10,fontSize:11,color:TEXT_FAINT}}>
+            <span style={{display:"inline-flex",alignItems:"center",gap:5}}><span style={{width:6,height:6,borderRadius:"50%",background:GREEN}}/><span>є вільний час</span></span>
+            <span style={{display:"inline-flex",alignItems:"center",gap:5}}><span style={{width:6,height:6,borderRadius:"50%",background:RED}}/><span>все зайнято</span></span>
+          </div>
+        </>
+      );
+    }
+    if (curStep.k === "t") {
+      const isToday = dateOffset === 0;
+      const st = timeItems.map(t => ({ ...t, s: slotState(nbDateStr, t.value, isToday) }));
+      const freeCnt = st.filter(t => t.s === "free").length;
+      return (
+        <>
+          <SL>{`${dayLbl} · вільно ${freeCnt}`}</SL>
+          {isClosed(nbDateStr) && <div style={{fontSize:12,color:ACCENT,marginBottom:8}}>Цей день у розкладі вихідний</div>}
+          <div style={GRID(4,6)}>
+            {st.filter(t => t.s !== "past").map(t => {
+              const busy = t.s === "busy", on = t.value === timeVal && !busy;
+              const lunch = lunchOn && t.value >= lS && t.value < lE;
+              return (
+                <button key={t.value} disabled={busy} onClick={()=>{setTimeVal(t.value);next();}} style={BTN({
+                  minHeight:44,padding:0,fontSize:15,fontWeight:800,
+                  ...(busy && {opacity:0.3,textDecoration:"line-through",cursor:"default",boxShadow:"none"}),
+                  ...(lunch && !on && {background:"repeating-linear-gradient(45deg,#1a1b1f,#1a1b1f 6px,#222428 6px,#222428 12px)",color:TEXT_DIM,boxShadow:"none"}),
+                  ...(on && {background:`linear-gradient(160deg,${BLUE},#3b7ae8)`,border:`1.5px solid ${BLUE}`,color:"#fff",boxShadow:`0 0 14px ${BLUE}77`})})}>
+                  {t.label}
+                </button>
+              );
+            })}
+          </div>
+          {!freeCnt && <div style={{fontSize:12,color:TEXT_FAINT,textAlign:"center",marginTop:10}}>Вільного часу немає — оберіть іншу дату</div>}
+        </>
+      );
+    }
+    if (curStep.k === "svc") return (
+      <div style={GRID(1,6)}>
+        {activeServices.map(s => {
+          const on = s.id === svcId, c = colorOf(s.colorId || (s.type==="school"?"green":"yellow")), ok = fits(s.duration);
+          return (
+            <button key={s.id} onClick={()=>{ if (s.id!==svcId) { setSvcId(s.id); setAddonIds([]); } setDurSel(null); next(); }}
+              style={BTN({justifyContent:"space-between",textAlign:"left",borderLeft:`4px solid ${c}`,
+                ...(on && {background:`${c}1a`,border:`1.5px solid ${c}`,borderLeft:`4px solid ${c}`,boxShadow:`0 4px 14px ${c}2a`})})}>
+              <span style={{display:"flex",flexDirection:"column",minWidth:0}}>
+                <span style={{overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{s.name}</span>
+                {!ok && <span style={{fontSize:11,color:RED,fontWeight:600}}>Не вміщається в цей час</span>}
+              </span>
+              <span style={{fontSize:12,fontWeight:700,color:on?c:TEXT_FAINT,whiteSpace:"nowrap"}}>{money(s.price)} · {s.duration} хв</span>
+            </button>
+          );
+        })}
+        {!activeServices.length && <div style={{fontSize:12,color:TEXT_FAINT,textAlign:"center"}}>Немає активних послуг</div>}
+      </div>
+    );
+    // Мітки та деталі
+    const need = [];
+    if (finalName.length <= 1) need.push("клієнта");
+    if (timeVal == null) need.push("час");
+    if (!selSvc) need.push("послугу");
+    const msg = need.length ? `Оберіть ${need.join(", ")}, щоб створити запис`
+      : durOutside ? "Запис виходить за робочий час — оберіть раніший час або коротшу послугу"
+      : durBusy ? "Цей час уже зайнятий — оберіть інший" : null;
+    return (
+      <div style={{display:"flex",flexDirection:"column",gap:12}}>
+        <div>
+          <SL>Мітки</SL>
+          <div style={GRID(2)}>
+            {TAG_PRESETS.filter(t => t.id !== "first").map(tp => {
+              const isDebt = tp.id === "debt";
+              const on = isDebt ? debtTagOn : newTag === tp.id;
+              return (
+                <button key={tp.id} type="button" onClick={()=>{
+                  if (isDebt) { if (debtTagOn) { setDebtOn(false); setDebtAmount(""); } else setDebtOn(true); }
+                  else setNewTag(on ? null : tp.id);
+                }} style={BTN({
+                  ...(on && {border:`1.5px solid ${tp.color}`,background:`color-mix(in srgb,${tp.color} 22%,${SURFACE_LO})`,boxShadow:`0 0 10px color-mix(in srgb,${tp.color} 40%,transparent)`})})}>
+                  <span style={{display:"inline-flex"}}><TagIcon tag={tp} size={14}/></span><span>{tp.label}</span>
+                </button>
+              );
+            })}
+          </div>
+          {debtTagOn && (
+            <input type="number" inputMode="decimal" min="0" autoFocus placeholder={`Сума боргу, ${curSym()}`}
+              value={debtAmount} onChange={e=>setDebtAmount(e.target.value)} style={{...INP,marginTop:8}}/>
+          )}
+        </div>
+
+        {selSvc && isGroupService(selSvc) && (
+          <div style={{padding:"9px 13px",borderRadius:14,background:`${BLUE}14`,border:`1px solid ${BLUE}30`,fontSize:12,color:TEXT_DIM,lineHeight:1.5}}>
+            <MetalIcon name="users" size={18} style={{marginRight:5}}/>Групова послуга, до {capacityOf(selSvc)} місць. Запис приєднається до наявної групи на цей час або створить нову; якщо місць немає — його буде відхилено.
+          </div>
+        )}
+
+        {selSvc && svcAddons.length > 0 && (
+          <div>
+            <SL>Допуслуги</SL>
+            <div style={GRID(2,6)}>
+              {svcAddons.map(a => {
+                const on = addonIds.includes(a.id);
+                return (
+                  <button key={a.id} type="button" onClick={()=>setAddonIds(ids=>on?ids.filter(x=>x!==a.id):[...ids,a.id])}
+                    style={BTN({flexDirection:"column",gap:2,fontSize:13,...(on ? {border:`1.5px solid ${GOLD}`,background:`${GOLD}1f`} : {color:TEXT_DIM})})}>
+                    <span>{a.name}</span>
+                    <span style={{fontSize:11,opacity:0.75,fontWeight:600}}>{`${money(a.price)}${a.minutes>0?` · +${a.minutes} хв`:""}`}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {availPkg && (
+          <button type="button" onClick={()=>setUsePkg(v=>!v)} style={BTN({justifyContent:"flex-start",textAlign:"left",
+            ...(pkgOn && {border:`1.5px solid ${GREEN}`,background:`${GREEN}1a`})})}>
+            <span style={{display:"inline-flex"}}><MetalIcon name="ticket" size={22}/></span>
+            <span style={{flex:1}}>Списати з пакета «{availPkg.name}» <span style={{color:TEXT_DIM,fontWeight:600}}>(лишилось {availPkg.left})</span></span>
+            <span style={{color:pkgOn?GREEN:TEXT_FAINT}}>{pkgOn?"✓":"○"}</span>
+          </button>
+        )}
+
+        {selSvc && (
+          <div>
+            <SL>{"Тривалість, хв"}</SL>
+            <DurPicker value={dur} onChange={v=>setDurSel(v)}/>
+          </div>
+        )}
+
+        {!finalPhone && finalName.length > 1 && (
+          <div>
+            <SL>Телефон клієнта</SL>
+            <PhoneField placeholder="+380..." value={isNewStudent ? newPhone : phone} onChange={isNewStudent ? setNewPhone : setPhone} inputStyle={INP}/>
+          </div>
+        )}
+
+        <input type="text" placeholder="Примітка" value={note} onChange={e=>setNote(e.target.value)} style={INP}/>
+
+        {selSvc && (
+          <div style={{display:"flex",alignItems:"center",gap:10,padding:"10px 13px",borderRadius:14,background:`${GOLD}14`,border:`1px solid ${GOLD}30`}}>
+            <span style={{display:"inline-flex"}}><MetalIcon name="coin" size={22}/></span>
+            <div style={{fontSize:15,fontWeight:800,color:GOLD}}>{money((pkgOn ? 0 : nbPrice) + axTotals.price)}</div>
+            <div style={{fontSize:12,color:TEXT_DIM}}>· {dur} хв</div>
+            {timeVal!=null && <div style={{marginLeft:"auto",fontSize:12,color:TEXT_DIM}}>{`${fmtTime(timeVal)} → ${fmtTime(timeVal + dur)}`}</div>}
+          </div>
+        )}
+
+        {msg && <div style={{fontSize:12,color:need.length ? TEXT_FAINT : ACCENT,textAlign:"center"}}>{msg}</div>}
+      </div>
+    );
+  };
+
+  const footer = () => {
+    if (curStep.k === "cl" && isNewStudent) return <>
+      <button onClick={()=>{setSelStudent(null);setNewName("");setNewPhone("");}} style={btnSecondary}><span>‹</span><span>До списку</span></button>
+      <NextBtn on={clientOk}/>
+    </>;
+    if (curStep.k === "cl") return <>
+      <button onClick={_close} style={btnSecondary}>Скасувати</button>
+      <NextBtn on={clientOk}/>
+    </>;
+    if (curStep.k === "fin") return <>
+      <BackBtn/>
+      <button disabled={!canConfirm} onClick={handleConfirm} style={btnPrimary(canConfirm)}><span>Створити</span><span>✓</span></button>
+    </>;
+    return <><BackBtn/><NextBtn on={curStep.k==="d" || (curStep.k==="t" ? timeVal!=null : !!selSvc)}/></>;
+  };
+
+  // Чіпси з уже обраним — тап повертає на крок
+  const chips = [
+    [0, finalName.length > 1 ? finalName.split(" ").slice(0,2).join(" ") : null],
+    [1, dayLbl],
+    [2, timeVal != null ? fmtTime(timeVal) : null],
+    [3, selSvc?.name],
+  ].filter(([i, v]) => i < step && v);
+
+  const cardAnim = closing || leaving ? `_nb-out 0.2s ease-in forwards` : `_nb-pop 0.55s cubic-bezier(0.34,1.56,0.64,1) both`;
+
   return (
     <>
       <style>{`
-        @keyframes _nb-up{from{transform:translateY(100%)}to{transform:translateY(0)}}
-        @keyframes _nb-down{from{transform:translateY(0);opacity:1}to{transform:translateY(100%);opacity:0}}
+        @keyframes _nb-pop{0%{transform:scale(.5);opacity:0}60%{transform:scale(1.04);opacity:1}80%{transform:scale(.98)}100%{transform:scale(1)}}
+        @keyframes _nb-out{to{transform:scale(.7);opacity:0}}
         @keyframes _nb-bg-in{from{opacity:0}to{opacity:1}}
         @keyframes _nb-bg-out{from{opacity:1}to{opacity:0}}
+        ._nb-card button:not(:disabled):active{transform:scale(.96)}
       `}</style>
       <div onClick={closing ? undefined : _close} style={{
         position:"fixed",inset:0,zIndex:200,
         background:shade(0.55),
-        display:"flex",alignItems:"flex-end",justifyContent:"center",
+        display:"flex",alignItems:"center",justifyContent:"center",
         backdropFilter:"blur(8px)",
         animation: closing ? `_nb-bg-out 0.26s ease-in forwards` : `_nb-bg-in 0.2s ease-out`,
       }}>
-        <div onClick={e=>e.stopPropagation()}
-          onAnimationEnd={closing ? ()=>{ setClosing(false); onClose(); } : undefined}
+        <div key={step} className="_nb-card" onClick={e=>e.stopPropagation()}
+          onAnimationEnd={closing ? (e)=>{ if (e.target !== e.currentTarget) return; setClosing(false); onClose(); } : undefined}
           style={{
             position:"relative",
-            width:"100%",background:BG_DEEP,
-            borderRadius:"24px 24px 0 0",
-            boxShadow:`0 -2px 0 rgba(34,197,94,0.3), 0 -16px 60px ${shade(0.6)}`,
-            maxHeight:"85vh",overflowY:"auto",
-            WebkitOverflowScrolling:"touch",scrollbarWidth:"none",
-            pointerEvents: closing ? "none" : undefined,
-            animation: closing
-              ? `_nb-down 0.26s ease-in forwards`
-              : `_nb-up 0.38s cubic-bezier(0.34,1.56,0.64,1)`,
+            width:"calc(100% - 24px)",maxWidth:440,background:BG_DEEP,
+            borderRadius:24,
+            boxShadow:`0 0 0 1px rgba(34,197,94,0.25), 0 16px 60px ${shade(0.6)}`,
+            maxHeight:"88vh",display:"flex",flexDirection:"column",overflow:"hidden",
+            pointerEvents: closing || leaving ? "none" : undefined,
+            animation: cardAnim,
           }}>
           <button aria-label="Закрити" onClick={_close} style={{
             position:"absolute", top:10, right:12, zIndex:5,
             width:32,padding:0, height:32, borderRadius:"50%", border:"none", cursor:"pointer",
             background:"none", color:"#ef4444",
             display:"flex", alignItems:"center", justifyContent:"center",
-            fontSize:13, fontWeight:800, lineHeight:1,
           }}><MetalIcon name="cross" size={32}/></button>
 
           {/* Header */}
           <div style={{
-            padding:"10px 18px 14px",
+            padding:"14px 18px 12px",flexShrink:0,
             background:"linear-gradient(145deg,rgba(34,197,94,0.12),rgba(22,163,74,0.05))",
             borderBottom:"1px solid rgba(34,197,94,0.15)",
-            borderRadius:"24px 24px 0 0",
           }}>
-            <div style={{width:36,height:4,borderRadius:2,background:"rgba(34,197,94,0.35)",margin:"0 auto 12px"}}/>
             <div style={{padding:"0 36px",textAlign:"center"}}>
-            <div style={{fontSize:17,fontWeight:800,color:TEXT}}><span style={{display:"inline-flex",alignItems:"center",gap:7}}><MetalIcon name="plusCircle" size={28}/>Новий запис</span></div>
-            {activeM && <div style={{marginTop:6,fontSize:12,fontWeight:600,color:TEXT_DIM,display:"flex",alignItems:"center",justifyContent:"center",gap:6,minWidth:0}}>Майстер: <span style={{width:9,height:9,borderRadius:"50%",background:activeM.color,flexShrink:0}}/><span style={{color:TEXT,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{activeM.name}</span></div>}
+              <div style={{fontSize:17,fontWeight:800,color:TEXT}}><span style={{display:"inline-flex",alignItems:"center",gap:7}}><MetalIcon name={curStep.ic} size={28}/>{curStep.t}</span></div>
+              {activeM && <div style={{marginTop:6,fontSize:12,fontWeight:600,color:TEXT_DIM,display:"flex",alignItems:"center",justifyContent:"center",gap:6,minWidth:0}}>Майстер: <span style={{width:9,height:9,borderRadius:"50%",background:activeM.color,flexShrink:0}}/><span style={{color:TEXT,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{activeM.name}</span></div>}
+              <div style={{marginTop:5,fontSize:12,fontWeight:700,color:TEXT_FAINT}}>{`Крок ${step+1} з ${STEPS.length}`}</div>
+            </div>
+            <div style={{display:"flex",gap:5,justifyContent:"center",marginTop:8}}>
+              {STEPS.map((s,i)=><span key={s.k} style={{width:24,height:4,borderRadius:2,background:i<=step?GREEN:ink(0.08),boxShadow:i<=step?`0 0 6px ${GREEN}99`:"none"}}/>)}
             </div>
           </div>
 
-          <div className="win-cols win-gap" style={{padding:"16px 16px 0",gap:16}}>
-
-          {/* КЛІЄНТ */}
-          <div>
-            <SL>Клієнт</SL>
-            {isNewStudent ? (
-              <div style={{display:"flex",flexDirection:"column",gap:7}}>
-                <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",
-                  padding:"7px 12px",borderRadius:10,
-                  background:`${GREEN}18`,border:`1.5px solid ${GREEN}44`}}>
-                  <div style={{fontSize:12,fontWeight:700,color:GREEN}}>Новий клієнт</div>
-                  <button aria-label="Скасувати вибір клієнта" onClick={()=>{setSelStudent(null);setNewName("");setNewPhone("");}}
-                    style={{background:"none",border:"none",cursor:"pointer",color:TEXT_FAINT,fontSize:20,padding:0,lineHeight:1}}>×</button>
-                </div>
-                <input type="text" placeholder="Ім'я та прізвище" value={newName}
-                  onChange={e=>setNewName(e.target.value)}
-                  style={{padding:"10px 12px",borderRadius:10,border:`1.5px solid ${BORDER}`,
-                    background:SURFACE_LO,color:TEXT,fontSize:14,fontWeight:600,outline:"none"}}/>
-                <PhoneField placeholder="+380..." value={newPhone} onChange={setNewPhone} inputStyle={{padding:"10px 12px",borderRadius:10,border:`1.5px solid ${BORDER}`,
-                    background:SURFACE_LO,color:TEXT,fontSize:14,fontWeight:600,outline:"none"}}/>
-              </div>
-            ) : selStudent ? (
-              <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",
-                padding:"10px 13px",borderRadius:13,
-                background:`${GREEN}20`,border:`1.5px solid ${GREEN}50`}}>
-                <div>
-                  <div style={{fontSize:14,fontWeight:800,color:TEXT}}>{selStudent.name}</div>
-                  <div style={{fontSize:11,color:TEXT_DIM,marginTop:1}}>{selStudent.phone}</div>
-                </div>
-                <button aria-label="Скасувати вибір клієнта" onClick={()=>{setSelStudent(null);setPhone("");setSearch("");}}
-                  style={{background:"none",border:"none",cursor:"pointer",color:TEXT_FAINT,fontSize:20,padding:"0 4px",lineHeight:1}}>×</button>
-              </div>
-            ) : (
-              <>
-                <div style={{display:"flex",alignItems:"center",gap:8,
-                  padding:"9px 12px",borderRadius:14,marginBottom:6,
-                  background:SURFACE_LO,border:`1.5px solid ${BORDER}`}}>
-                  <svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke={TEXT_FAINT} strokeWidth="2.5" strokeLinecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-7 8-7s8 3 8 7"/></svg>
-                  <input type="text" placeholder="Пошук за ім'ям..."
-                    value={search} onChange={e=>setSearch(e.target.value)}
-                    style={{flex:1,background:"none",border:"none",outline:"none",color:TEXT,fontSize:14,fontWeight:600}}/>
-                  {search && <button aria-label="Очистити пошук" onClick={()=>setSearch("")}
-                    style={{background:"none",border:"none",cursor:"pointer",color:TEXT_FAINT,fontSize:16,padding:0,lineHeight:1}}>×</button>}
-                </div>
-                <div style={{borderRadius:14,overflow:"hidden",border:`1px solid ${BORDER}`,maxHeight:164,overflowY:"auto"}}>
-                  {!q && (
-                    <div onClick={()=>{setSelStudent({id:"new",name:"",phone:""});setNewName("");setNewPhone("");}}
-                      style={{display:"flex",alignItems:"center",gap:9,padding:"9px 13px",cursor:"pointer",
-                        borderBottom:`1px solid ${BORDER}`,background:BG_DEEP}}>
-                      <div style={{width:20,height:20,borderRadius:10,flexShrink:0,
-                        background:`${GREEN}33`,border:`1.5px solid ${GREEN}55`,
-                        display:"flex",alignItems:"center",justifyContent:"center",
-                        fontSize:14,color:GREEN,fontWeight:800,lineHeight:1}}>+</div>
-                      <div style={{fontSize:13,fontWeight:700,color:GREEN}}>Новий клієнт</div>
-                    </div>
-                  )}
-                  {filtered.map(s=>(
-                    <div key={s.id} onClick={()=>{setSelStudent(s);setPhone(s.phone);setSearch("");}}
-                      style={{display:"flex",alignItems:"center",justifyContent:"space-between",
-                        padding:"9px 13px",cursor:"pointer",borderBottom:`1px solid ${BORDER}`,background:BG_DEEP}}>
-                      <div style={{fontSize:13,fontWeight:700,color:TEXT}}>{s.name}</div>
-                      <div style={{fontSize:11,color:TEXT_FAINT,whiteSpace:"nowrap"}}>{s.phone}</div>
-                    </div>
-                  ))}
-                  {q && !filtered.length && (
-                    <div style={{padding:"11px 13px",fontSize:12,color:TEXT_FAINT,textAlign:"center",background:BG_DEEP}}>Не знайдено</div>
-                  )}
-                  {q.length>1 && !filtered.find(s=>s.name.toLowerCase()===q) && (
-                    <div onClick={()=>{setSelStudent({id:"new",name:"",phone:""});setNewName(search.trim());setNewPhone("");setSearch("");}}
-                      style={{display:"flex",alignItems:"center",gap:9,padding:"9px 13px",cursor:"pointer",background:BG_DEEP}}>
-                      <div style={{width:20,height:20,borderRadius:10,flexShrink:0,
-                        background:`${GREEN}33`,border:`1.5px solid ${GREEN}55`,
-                        display:"flex",alignItems:"center",justifyContent:"center",
-                        fontSize:14,color:GREEN,fontWeight:800,lineHeight:1}}>+</div>
-                      <div style={{fontSize:13,fontWeight:700,color:GREEN}}>Додати «{search.trim()}»</div>
-                    </div>
-                  )}
-                </div>
-              </>
-            )}
-          </div>
-
-          {/* ДАТА */}
-          <div>
-            <SL>Дата</SL>
-            <div style={{display:"grid",gridTemplateColumns:"repeat(7,minmax(0,1fr))",gap:5}}>
-              {dayChips.map(({info,i})=>{
-                const active = i===dateOffset;
-                return (
-                  <button key={i} onClick={()=>setDateOffset(i)} style={{
-                    minWidth:0,padding:"6px 0",borderRadius:10,border:"none",cursor:"pointer",textAlign:"center",
-                    background:active?`linear-gradient(165deg,${GOLD},#e6a800)`:SURFACE_LO,
-                    color:active?"#1a1200":info.wk?ACCENT:TEXT_DIM,
-                    fontSize:10,fontWeight:active?800:600,lineHeight:1.2,
-                    boxShadow:active?`0 4px 12px ${GOLD}55`:SHADOW_OUT,
-                    transition:"all .12s",
-                  }}>
-                    <div>{info.label}</div>
-                    <div style={{fontSize:15,fontWeight:800,marginTop:1}}>{info.num}</div>
-                    <div style={{width:4,height:4,borderRadius:"50%",margin:"2px auto 0",background:i===0?(active?"#1a1200":GOLD):"transparent"}}/>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* ЧАС — таймлайн дня у стилі розкладу: зайняті записи неоновими картками кольору послуги,
-              обід смугастий, тап по вільному місцю обирає початок (з кроком timeStep) */}
-          <div>
-            <SL>Час початку</SL>
-            {(() => {
-              const ws = Math.round(settings.workStart*60), we = Math.round(settings.workEnd*60);
-              const PX = 0.8; // px на хвилину (48px на годину)
-              const H = Math.max(0, (we - ws) * PX);
-              const dayB = bookings.filter(x => x.status !== "cancelled" && x.type !== "vip-slot" && x.startMin != null && x.durMin &&
-                (x.date || (() => { const t = new Date(); t.setHours(0,0,0,0); t.setDate(t.getDate() + (x.day || 0)); return `${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,'0')}-${String(t.getDate()).padStart(2,'0')}`; })()) === nbDateStr);
-              const lunchOn = settings.lunchEnabled ?? true;
-              const lS = (settings.lunchStart ?? 12) * 60, lE = (settings.lunchEnd ?? 13) * 60;
-              const nowMin = dateOffset === 0 ? (() => { const n = new Date(); return n.getHours()*60 + n.getMinutes(); })() : -1;
-              const svcC = (id) => { const sv = settings.services.find(x => x.id === id); return colorOf(sv?.colorId || (sv?.type==="school"?"green":"yellow")); };
-              const selC = selSvc ? svcC(selSvc.id) : GOLD;
-              const bad = durBusy || durOutside || (timeVal != null && (timeVal + dur > we || dayB.some(x => timeVal < x.startMin + x.durMin && timeVal + dur > x.startMin)));
-              const pick = (e) => {
-                const y = e.clientY - e.currentTarget.getBoundingClientRect().top;
-                const m = ws + Math.floor(y / PX / timeStep) * timeStep;
-                if (m < ws || m >= we || m < nowMin) return;
-                if (dayB.some(x => m >= x.startMin && m < x.startMin + x.durMin)) return;
-                setTimeVal(m);
-              };
-              const hours = []; for (let m = Math.ceil(ws/60)*60; m <= we; m += 60) hours.push(m);
-              const card = (top, h, c, extra) => ({
-                position:"absolute", left:0, right:0, top:top+1, height:Math.max(10, h-2), borderRadius:10,
-                background:`color-mix(in srgb, ${c} 22%, transparent)`, border:`1px solid ${c}`,
-                boxShadow:`0 0 9px color-mix(in srgb, ${c} 45%, transparent), inset 0 0 8px color-mix(in srgb, ${c} 14%, transparent)`,
-                display:"flex", alignItems:"center", gap:6, padding:"0 9px", overflow:"hidden",
-                fontSize:11, fontWeight:700, color:TEXT, whiteSpace:"nowrap", pointerEvents:"none", ...extra,
-              });
-              return (
-                <div style={{display:"grid",gridTemplateColumns:"40px 1fr",gap:8}}>
-                  <div style={{position:"relative",height:H}}>
-                    {hours.map(m => (
-                      <div key={m} style={{position:"absolute",top:(m-ws)*PX-6,right:0,fontSize:10,fontWeight:700,color:TEXT_FAINT}}>{fmtTime(m)}</div>
-                    ))}
-                  </div>
-                  <div onClick={pick} style={{position:"relative",height:H,cursor:"pointer",borderRadius:12,background:SURFACE_LO,boxShadow:SHADOW_IN,
-                    backgroundImage:`repeating-linear-gradient(to bottom, ${ink(0.06)} 0 1px, transparent 1px ${60*PX}px)`}}>
-                    {nowMin > ws && (
-                      <div style={{position:"absolute",left:0,right:0,top:0,height:(Math.min(nowMin,we)-ws)*PX,borderRadius:"12px 12px 0 0",background:shade(0.35),pointerEvents:"none"}}/>
-                    )}
-                    {lunchOn && lE > ws && lS < we && (
-                      <div style={card((Math.max(lS,ws)-ws)*PX,(Math.min(lE,we)-Math.max(lS,ws))*PX,FAINT,{
-                        background:"repeating-linear-gradient(45deg,#1a1b1f,#1a1b1f 6px,#222428 6px,#222428 12px)",
-                        border:`1px solid ${ink(0.08)}`,boxShadow:"none",justifyContent:"center",color:TEXT_FAINT,fontSize:10,letterSpacing:1,textTransform:"uppercase"})}>обід</div>
-                    )}
-                    {dayB.map(x => (
-                      <div key={x.id} style={card((x.startMin-ws)*PX, x.durMin*PX, svcC(x.serviceId))}>
-                        <span style={{color:TEXT_DIM}}>{fmtTime(x.startMin)}</span>
-                        <span style={{overflow:"hidden",textOverflow:"ellipsis"}}>{x.name || x.studentName || ""}</span>
-                      </div>
-                    ))}
-                    {timeVal != null && timeVal >= ws && timeVal < we && (
-                      <div style={card((timeVal-ws)*PX, Math.min(dur, we-timeVal)*PX, bad ? RED : selC,{zIndex:2,
-                        background:`color-mix(in srgb, ${bad ? RED : selC} 38%, transparent)`,borderWidth:2,justifyContent:"center",fontSize:12,fontWeight:800})}>
-                        {`${fmtTime(timeVal)} → ${fmtTime(timeVal + dur)}`}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              );
-            })()}
-          </div>
-
-          {/* ПОСЛУГА */}
-          <div>
-            <SL>Послуга</SL>
-            <div style={{display:"flex",flexDirection:"column",gap:6}}>
-              {activeServices.map(s=>{
-                const active = s.id===svcId;
-                const c = colorOf(s.colorId || (s.type==="school"?"green":"yellow"));
-                return (
-                  <button key={s.id} onClick={()=>{ if (s.id!==svcId) { setSvcId(s.id); setAddonIds([]); } setDurSel(null); }} style={{
-                    display:"flex",alignItems:"center",justifyContent:"space-between",
-                    padding:"10px 13px",borderRadius:14,cursor:"pointer",
-                    background:active?`${c}1a`:SURFACE_LO,
-                    border:active?`1.5px solid ${c}55`:`1.5px solid transparent`,
-                    boxShadow:active?`0 4px 14px ${c}2a`:SHADOW_OUT,
-                    transition:"all .12s",
-                  }}>
-                    <div style={{display:"flex",alignItems:"center",gap:9}}>
-                      <div style={{width:9,height:9,borderRadius:"50%",background:c,flexShrink:0}}/>
-                      <div style={{fontSize:13,fontWeight:active?800:600,color:active?TEXT:TEXT_DIM,textAlign:"left"}}>{s.name}</div>
-                    </div>
-                    <div style={{fontSize:12,fontWeight:700,color:active?c:TEXT_FAINT,whiteSpace:"nowrap"}}>
-                      {money(s.price)} · {s.duration} хв
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {selSvc && isGroupService(selSvc) && (
-            <div style={{padding:"9px 13px",borderRadius:14,background:`${BLUE}14`,border:`1px solid ${BLUE}30`,fontSize:12,color:TEXT_DIM,lineHeight:1.5}}>
-              <MetalIcon name="users" size={18} style={{marginRight:5}}/>Групова послуга, до {capacityOf(selSvc)} місць. Запис приєднається до наявної групи на цей час або створить нову; якщо місць немає — його буде відхилено.
+          {chips.length > 0 && (
+            <div style={{display:"flex",flexWrap:"wrap",gap:6,justifyContent:"center",padding:"10px 14px 0",flexShrink:0}}>
+              {chips.map(([i,v]) => (
+                <button key={i} onClick={()=>go(i)} style={{padding:"4px 10px",borderRadius:12,border:`1px solid ${BORDER}`,background:SURFACE,boxShadow:SHADOW_OUT,
+                  color:TEXT,fontSize:12,fontWeight:700,cursor:"pointer",fontFamily:"inherit",maxWidth:"100%",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{v}</button>
+              ))}
             </div>
           )}
 
-          {/* ДОПУСЛУГИ — якщо в послуги вони є */}
-          {selSvc && svcAddons.length > 0 && (
-            <div>
-              <SL>Допуслуги</SL>
-              <div style={{display:"flex",flexWrap:"wrap",gap:6}}>
-                {svcAddons.map(a=>{
-                  const on = addonIds.includes(a.id);
-                  return (
-                    <button key={a.id} type="button" onClick={()=>setAddonIds(ids=>on?ids.filter(x=>x!==a.id):[...ids,a.id])} style={{
-                      padding:"8px 11px",borderRadius:10,cursor:"pointer",fontFamily:"inherit",textAlign:"left",
-                      border: on ? `1.5px solid ${GOLD}` : `1.5px solid ${BORDER}`,
-                      background: on ? `${GOLD}1f` : SURFACE_LO,
-                      color: on ? TEXT : TEXT_DIM, fontSize:12, fontWeight:on?800:600,
-                    }}>
-                      {on?"✓ ":"+ "}{a.name}
-                      <span style={{opacity:0.75,fontWeight:600}}> · {money(a.price)}{a.minutes>0?` · +${a.minutes} хв`:""}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          {/* ПАКЕТ клієнта */}
-          {availPkg && (
-            <button type="button" onClick={()=>setUsePkg(v=>!v)} style={{
-              display:"flex",alignItems:"center",gap:10,textAlign:"left",padding:"10px 13px",borderRadius:14,cursor:"pointer",fontFamily:"inherit",
-              border: pkgOn ? `1.5px solid ${GREEN}` : `1.5px solid ${BORDER}`,
-              background: pkgOn ? `${GREEN}1a` : SURFACE_LO, color:TEXT,fontSize:13,fontWeight:700,
-            }}>
-              <span style={{display:"inline-flex"}}><MetalIcon name="ticket" size={22}/></span>
-              <span style={{flex:1}}>Списати з пакета «{availPkg.name}» <span style={{color:TEXT_DIM,fontWeight:600}}>(лишилось {availPkg.left})</span></span>
-              <span style={{color:pkgOn?GREEN:TEXT_FAINT}}>{pkgOn?"✓":"○"}</span>
-            </button>
-          )}
-
-          {/* ТРИВАЛІСТЬ */}
-          {selSvc && (
-            <div>
-              <SL>{"Тривалість, хв"}</SL>
-              <DurPicker value={dur} onChange={v=>setDurSel(v)}/>
-            </div>
-          )}
-
-          {/* ЦІНА PREVIEW */}
-          {selSvc && (
-            <div style={{
-              display:"flex",alignItems:"center",gap:10,
-              padding:"10px 13px",borderRadius:14,
-              background:`${GOLD}14`,border:`1px solid ${GOLD}30`,
-            }}>
-              <span style={{display:"inline-flex"}}><MetalIcon name="coin" size={22}/></span>
-              <div style={{fontSize:15,fontWeight:800,color:GOLD}}>{money((pkgOn ? 0 : nbPrice) + axTotals.price)}</div>
-              <div style={{fontSize:12,color:TEXT_DIM}}>· {dur} хв</div>
-              {timeVal!=null && (
-                <div style={{marginLeft:"auto",fontSize:12,color:TEXT_DIM}}>
-                  {fmtTime(timeVal)} → {fmtTime(timeVal + dur)}
-                </div>
-              )}
-            </div>
-          )}
-
-          {(durBusy || durOutside) && (
-            <div style={{fontSize:12,color:"#ef4444",textAlign:"center",marginTop:-8}}>
-              {durBusy ? "Час зайнятий" : "Поза робочим часом"}
-            </div>
-          )}
-
-          {/* ПРИМІТКА */}
-          <input
-            type="text"
-            placeholder="Примітка"
-            value={note}
-            onChange={e=>setNote(e.target.value)}
-            style={{
-              padding:"10px 13px",borderRadius:14,
-              border:`1.5px solid ${BORDER}`,
-              background:SURFACE_LO,color:TEXT,fontSize:13,outline:"none",
-            }}
-          />
-
-          {/* СУМА БОРГУ — якщо вказано, запис автоматично отримає мітку "Борг" */}
-          <input
-            type="number"
-            inputMode="decimal"
-            min="0"
-            placeholder={`Сума боргу, ${curSym()}`}
-            value={debtAmount}
-            onChange={e=>setDebtAmount(e.target.value)}
-            style={{
-              padding:"10px 13px",borderRadius:14,
-              border:`1.5px solid ${BORDER}`,
-              background:SURFACE_LO,color:TEXT,fontSize:13,outline:"none",
-            }}
-          />
-
-          {/* МІТКА — вручну: Перевірка / Важливо ("1-й запис" ставиться сама, борг — сумою вище) */}
-          <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
-            {TAG_PRESETS.filter(t => !AUTO_TAG_IDS.includes(t.id)).map(tp => {
-              const on = newTag === tp.id;
-              return (
-                <button key={tp.id} type="button" onClick={()=>setNewTag(on ? null : tp.id)} style={{
-                  flex:1,display:"flex",alignItems:"center",justifyContent:"center",gap:6,
-                  padding:"10px 6px",borderRadius:14,cursor:"pointer",fontFamily:"inherit",
-                  border: on ? `1.5px solid ${tp.color}` : `1.5px solid ${BORDER}`,
-                  background: on ? `color-mix(in srgb,${tp.color} 22%,${SURFACE_LO})` : SURFACE_LO,
-                  color:TEXT,fontSize:13,fontWeight:700,
-                }}><span style={{display:"inline-flex"}}><TagIcon tag={tp} size={14}/></span>{tp.label}</button>
-              );
-            })}
+          <div style={{flex:1,minHeight:0,overflowY:"auto",WebkitOverflowScrolling:"touch",scrollbarWidth:"none",padding:"14px 14px 4px"}}>
+            {body()}
           </div>
 
-          {(() => {
-            // Чому «Створити» неактивна — кажемо прямо, чого бракує
-            const need = [];
-            if (finalName.length <= 1) need.push("клієнта");
-            if (!selSvc) need.push("послугу");
-            if (timeVal == null) need.push("час");
-            const msg = need.length ? `Оберіть ${need.join(", ")}, щоб створити запис`
-              : durOutside ? "Запис виходить за робочий час — оберіть раніший час або коротшу послугу"
-              : durBusy ? "Цей час уже зайнятий — оберіть інший"
-              : missingPhone ? "Вкажіть телефон клієнта, щоб зберегти запис" : null;
-            return msg && (
-              <div style={{fontSize:12,color:need.length ? TEXT_FAINT : ACCENT,textAlign:"center",marginTop:-4}}>{msg}</div>
-            );
-          })()}
-
-          {/* Кнопка підтвердження */}
-          <div className="modal-footer" style={{gap:10,marginBottom:20,breakInside:"avoid"}}>
-          <button onClick={_close} style={{
-            padding:"14px 8px",borderRadius:14,border:`1.5px solid ${BORDER}`,cursor:"pointer",fontFamily:"inherit",
-            background:SURFACE_LO,color:TEXT_DIM,fontSize:15,fontWeight:800,
-          }}>Скасувати</button>
-          <button disabled={!canConfirm} onClick={handleConfirm} style={{
-            padding:"14px 8px",borderRadius:14,border:"none",cursor:"pointer",fontFamily:"inherit",
-            background:canConfirm?`linear-gradient(160deg,${GREEN},#4ade80)`:SURFACE_LO,
-            color:canConfirm?"#fff":TEXT_FAINT,
-            fontSize:15,fontWeight:800,letterSpacing:0.2,
-            boxShadow:canConfirm?`0 6px 20px ${GREEN}55`:SHADOW_OUT,
-            transition:"all .2s",
-          }}>Створити</button>
+          <div style={{...GRID(2),padding:"12px 14px 14px",flexShrink:0}}>
+            {footer()}
           </div>
-
-        </div>
         </div>
       </div>
     </>
