@@ -3069,9 +3069,10 @@ function ScheduleView({ settings, setSettings, onSlotClick, bookings, setBooking
                         </div>
                       );
                     })()}
+                    {!isBlock && !isPersonal && isPending && <div className="slot-pending-pulse"/>}
                     {/* Сам слот */}
                     <div
-                      className={`slot-base ${(isBlock||isPersonal)?"":"slot-colored"} ${!isBlock&&!isPersonal&&isPending?"slot-pending-ring":""} ${!isBlock&&!isPersonal&&holdId===b.id?"slot-holding":""} ${!isBlock&&!isPersonal&&shineId===b.id&&!isDimmed?"shine-active":""}`}
+                      className={`slot-base ${(isBlock||isPersonal)?"":"slot-colored"} ${!isBlock&&!isPersonal&&holdId===b.id?"slot-holding":""} ${!isBlock&&!isPersonal&&shineId===b.id&&!isDimmed?"shine-active":""}`}
                       onPointerDown={e=>{
                         if (isLockedPast || gi?.rep) {
                           // Заблокований минулий запис (і групова картка: групу не тягнемо — учасників переносять поодинці) — редагування/перенесення заборонено,
@@ -3309,13 +3310,22 @@ function ScheduleView({ settings, setSettings, onSlotClick, bookings, setBooking
                           background:"radial-gradient(circle at 100% 100%, rgba(255,255,255,0.98) 0%, rgba(255,244,190,0.7) 30%, rgba(255,244,190,0) 72%)",
                           pointerEvents:"none",
                         }}/>
-                        <div className="note-corner-glow" style={{
+                        <div style={{
                           position:"absolute", bottom:0, right:0, zIndex:4,
                           width:0, height:0,
                           borderStyle:"solid", borderWidth:"0 0 9px 9px",
                           borderColor:"transparent transparent #f7c948 transparent",
                           borderBottomRightRadius:8,
                           filter:`drop-shadow(-1px -1px 2px ${shade(0.35)})`,
+                          pointerEvents:"none",
+                        }}/>
+                        <div className="note-corner-glow" style={{
+                          position:"absolute", bottom:0, right:0, zIndex:4,
+                          width:0, height:0,
+                          borderStyle:"solid", borderWidth:"0 0 9px 9px",
+                          borderColor:"transparent transparent #f7c948 transparent",
+                          borderBottomRightRadius:8,
+                          filter:"drop-shadow(0 0 2px rgba(247,201,72,1)) drop-shadow(0 0 4.5px rgba(247,201,72,0.9)) drop-shadow(0 0 8px rgba(247,201,72,0.7))",
                           pointerEvents:"none",
                         }}/>
                         </>
