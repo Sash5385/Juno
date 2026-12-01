@@ -1294,7 +1294,7 @@ select{color-scheme:dark}
       );
 
       case "tags": {
-        const tags = normalizeTags(settings.tags);
+        const tags = normalizeTags(settings.tags, true);
         const setTagList = (list) => upd("tags", list);
         const patch = (id, p) => setTagList(tags.map(t => t.id === id ? { ...t, ...p } : t));
         return (

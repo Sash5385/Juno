@@ -958,7 +958,7 @@ function NewBookingModal({ data, onClose, onConfirm, settings, bookings = [] }) 
         <div>
           <SL>Мітки</SL>
           <div style={GRID(2)}>
-            {TAG_PRESETS.filter(t => t.id !== "first").map(tp => {
+            {(tl => tl.map((tp, ti) => {
               const isDebt = tp.id === "debt";
               const on = isDebt ? debtTagOn : newTag === tp.id;
               return (
@@ -966,11 +966,12 @@ function NewBookingModal({ data, onClose, onConfirm, settings, bookings = [] }) 
                   if (isDebt) { if (debtTagOn) { setDebtOn(false); setDebtAmount(""); } else setDebtOn(true); }
                   else setNewTag(on ? null : tp.id);
                 }} style={BTN({
+                  ...(ti === tl.length - 1 && tl.length % 2 === 1 && {gridColumn:"1 / -1"}), // непарна остання — на всю ширину, щоб був симетричний ряд
                   ...(on && {border:`1.5px solid ${tp.color}`,background:`color-mix(in srgb,${tp.color} 22%,${SURFACE_LO})`,boxShadow:`0 0 10px color-mix(in srgb,${tp.color} 40%,transparent)`})})}>
                   <span style={{display:"inline-flex"}}><TagIcon tag={tp} size={14}/></span><span>{tp.label}</span>
                 </button>
               );
-            })}
+            }))(TAG_PRESETS.filter(t => t.id !== "first"))}
           </div>
           {debtTagOn && (
             <input type="number" inputMode="decimal" min="0" autoFocus placeholder={`Сума боргу, ${curSym()}`}
@@ -988,11 +989,11 @@ function NewBookingModal({ data, onClose, onConfirm, settings, bookings = [] }) 
           <div>
             <SL>Допуслуги</SL>
             <div style={GRID(2,6)}>
-              {svcAddons.map(a => {
+              {svcAddons.map((a, ai) => {
                 const on = addonIds.includes(a.id);
                 return (
                   <button key={a.id} type="button" onClick={()=>setAddonIds(ids=>on?ids.filter(x=>x!==a.id):[...ids,a.id])}
-                    style={BTN({flexDirection:"column",gap:2,fontSize:13,...(on ? {border:`1.5px solid ${GOLD}`,background:`${GOLD}1f`} : {color:TEXT_DIM})})}>
+                    style={BTN({flexDirection:"column",gap:2,fontSize:13,...(ai === svcAddons.length - 1 && svcAddons.length % 2 === 1 && {gridColumn:"1 / -1"}),...(on ? {border:`1.5px solid ${GOLD}`,background:`${GOLD}1f`} : {color:TEXT_DIM})})}>
                     <span>{a.name}</span>
                     <span style={{fontSize:11,opacity:0.75,fontWeight:600}}>{`${money(a.price)}${a.minutes>0?` · +${a.minutes} хв`:""}`}</span>
                   </button>
