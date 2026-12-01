@@ -3003,6 +3003,32 @@ function ScheduleView({ settings, setSettings, onSlotClick, bookings, setBooking
                 const showTime = !_hasTag || _tagRoomy;
                 const timeTop = _hasTag ? _timeTagTop : 2;
                 const textTop = _tagRoomy ? _textTopTagged : 11;
+                // Верхній ряд значків (кружечок к-сті, корона, бейдж черги на низьких картках, час) — один flex-ряд замість
+                // окремих absolute: те, що не влізає в ширину картки, відкидається за пріоритетом (корона → час → черга → кружечок),
+                // тож значки НІКОЛИ не накладаються. Стрічка-мітка в куті забирає праворуч свою частку (_ribbonRight).
+                const _plain = !isBlock && !isVipSlot && !isPersonal;
+                const _timeW = Math.ceil(_timeFs * 3.3);
+                const _queueTop = _plain && queueCount > 0 && height >= 14 && height < 28; // на низькій картці бейдж черги не вміщається знизу
+                const _rowAW = (COL_W - 2) - 2 - (_isRibbon ? _ribbonRight : 3);
+                const _rowWant = [
+                  ["crown", _plain && !!b.isVipOnly && height >= 14, 11],
+                  ["time",  _plain && height >= 14 && showTime, _timeW],
+                  ["queue", _queueTop, 10 + 4.5 * String(queueCount).length + 6],
+                  ["count", _plain && cumulativeHoursMap[b.id] != null && height >= 20, 10],
+                ];
+                const _rowShow = {}; let _rowUsed = 0;
+                _rowWant.forEach(([k, want, w]) => { if (want && _rowUsed + w + (_rowUsed ? 2 : 0) <= _rowAW) { _rowShow[k] = true; _rowUsed += w + (_rowUsed ? 2 : 0); } });
+                const _noteOk = _plain && height >= 14 && (_isRibbon ? height >= 32 : (height >= 22 || !_rowShow.time)); // кутик нотатки внизу праворуч не лізе під час/стрічку
+                const _queueBadge = (extra) => (
+                  <div data-help="queue" style={{
+                    background:`${shade(0.55)}`, borderRadius:5,
+                    padding:"1px 4px", display:"flex", alignItems:"center", gap:2,
+                    pointerEvents:"none", ...extra,
+                  }}>
+                    <svg width="7" height="7" viewBox="0 0 24 24" fill={GOLD}><circle cx="12" cy="7" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>
+                    <span style={{fontSize:7, fontWeight:800, color:GOLD, lineHeight:1}}>{queueCount}</span>
+                  </div>
+                );
                 return (
                   /* Обгортка — overflow:visible щоб значок не обрізався */
                   <div key={b.id} className="cal-slot-wrap" style={{
@@ -3181,7 +3207,7 @@ function ScheduleView({ settings, setSettings, onSlotClick, bookings, setBooking
                         ];
                         // Верхні 9px зарезервовані під час старту запису (праворуч зверху) —
                         // інакше прізвище/ім'я могли заходити під нього при малому зумі.
-                        const availH = height - textTop - 4 - (queueCount > 0 ? 11 : 0); // знизу-ліворуч — бейдж черги
+                        const availH = height - textTop - 4 - (queueCount > 0 && height >= 28 ? 11 : 0); // знизу-ліворуч — бейдж черги
                         const availW = COL_W - 8;
                         const maxLinesByH = Math.max(1, Math.floor(availH / 10));
                         const maxLinesByW = COL_W < 44 ? 2 : COL_W < 58 ? 3 : 4;
@@ -3208,7 +3234,7 @@ function ScheduleView({ settings, setSettings, onSlotClick, bookings, setBooking
                         const fs = Math.min(11, fsByW, fsByH, _shortMode ? Math.max(7, Math.floor(availW / (Math.max(...lines.map(l => String(l.text).length), 8) * 0.6))) : 99);
                         return (
                           <div style={{
-                            position:"absolute", top:textTop, left:2, right:2, bottom: queueCount > 0 ? 13 : 2,
+                            position:"absolute", top:textTop, left:2, right:2, bottom: queueCount > 0 && height >= 28 ? 13 : 2,
                             display:"flex", flexDirection:"column", justifyContent:"center",
                             alignItems:"center", gap:1,
                             overflow:"hidden", zIndex:2,
@@ -3227,38 +3253,35 @@ function ScheduleView({ settings, setSettings, onSlotClick, bookings, setBooking
                           </div>
                         );
                       })()}
-                      {/* № запису — кумулятивні години клієнта на момент цього запису */}
-                      {!isBlock && !isVipSlot && !isPersonal && cumulativeHoursMap[b.id] != null && height >= 20 && (
+                      {/* Верхній ряд значків: кружечок к-сті записів · корона VIP · бейдж черги (низькі картки) · час початку.
+                          Усе в одному flex-ряді — накладання неможливе; що не влізло — відкинуто (див. _rowShow). */}
+                      {(_rowShow.count || _rowShow.crown || _rowShow.queue || _rowShow.time) && (
                         <div style={{
-                          position:"absolute", top:2, left:2, zIndex:4,
-                          width:10, height:10, borderRadius:"50%",
-                          background:"rgba(20,20,24,0.85)", color:"rgba(255,255,255,0.75)",
-                          border:"1px solid rgba(255,255,255,0.2)",
-                          fontSize:6, fontWeight:900, lineHeight:1,
-                          display:"flex", alignItems:"center", justifyContent:"center",
-                          pointerEvents:"none",
-                        }}>{cumulativeHoursMap[b.id]}</div>
-                      )}
-                      {/* Час початку запису — праворуч зверху. Опущено нижче, якщо на картці
-                          є мітка (бейдж-пігулка), щоб час не перекривався нею. */}
-                      {!isBlock && !isVipSlot && !isPersonal && height >= 14 && showTime && (
-                        <div style={{
-                          position:"absolute", top:timeTop, right:_isRibbon ? _ribbonRight : 3, zIndex:4,
-                          fontSize:_timeFs,
-                          fontWeight:800, lineHeight:1, color: neonCal && !isLight ? "rgba(255,255,255,0.92)" : "rgba(0,0,0,0.8)",
-                          pointerEvents:"none",
-                          textShadow: neonCal && !isLight ? "none" : "0 0 3px rgba(255,255,255,0.9), 0 0 1px rgba(255,255,255,0.9)",
-                        }}>{b.time || fmtTime(b.startMin)}</div>
-                      )}
-                      {/* VIP crown badge for regular bookings marked as VIP — ліворуч зверху,
-                          трохи правіше кружечка з к-стю записів, щоб не перекривались */}
-                      {b.isVipOnly && !isVipSlot && height >= 14 && (
-                        <div data-help="crown" style={{
-                          position:"absolute", top:1, left: cumulativeHoursMap[b.id] != null && height >= 20 ? 13 : 2, zIndex:4,
-                          fontSize:Math.min(11, Math.max(7, height/7)),
-                          lineHeight:1, pointerEvents:"none",
-                          filter:`drop-shadow(0 1px 3px ${shade(0.7)})`,
-                        }}><MetalIcon name="crown" size={14}/></div>
+                          position:"absolute", top:0, left:2, right:_isRibbon ? _ribbonRight : 3, height:11, zIndex:4,
+                          display:"flex", alignItems:"center", gap:2, pointerEvents:"none", overflow:"hidden",
+                        }}>
+                          {_rowShow.count && (
+                            <div style={{
+                              width:10, height:10, borderRadius:"50%", flexShrink:0,
+                              background:"rgba(20,20,24,0.85)", color:"rgba(255,255,255,0.75)",
+                              border:"1px solid rgba(255,255,255,0.2)", boxSizing:"border-box",
+                              fontSize:6, fontWeight:900, lineHeight:1,
+                              display:"flex", alignItems:"center", justifyContent:"center",
+                            }}>{cumulativeHoursMap[b.id]}</div>
+                          )}
+                          {_rowShow.crown && (
+                            <div data-help="crown" style={{flexShrink:0, lineHeight:0, filter:`drop-shadow(0 1px 3px ${shade(0.7)})`}}><MetalIcon name="crown" size={11}/></div>
+                          )}
+                          {_rowShow.queue && _queueBadge({flexShrink:0})}
+                          {_rowShow.time && (
+                            <div style={{
+                              marginLeft:"auto", flexShrink:0,
+                              fontSize:_timeFs,
+                              fontWeight:800, lineHeight:1, color: neonCal && !isLight ? "rgba(255,255,255,0.92)" : "rgba(0,0,0,0.8)",
+                              textShadow: neonCal && !isLight ? "none" : "0 0 3px rgba(255,255,255,0.9), 0 0 1px rgba(255,255,255,0.9)",
+                            }}>{b.time || fmtTime(b.startMin)}</div>
+                          )}
+                        </div>
                       )}
                       {/* Бейдж будильника — показує, що на подію виставлено нагадування */}
                       {isPersonal && b.reminderHours && height >= 14 && (
@@ -3269,22 +3292,12 @@ function ScheduleView({ settings, setSettings, onSlotClick, bookings, setBooking
                           pointerEvents:"none",
                         }}><MetalIcon name="bell" size={14}/></div>
                       )}
-                      {/* Queue badge */}
-                      {queueCount > 0 && !isBlock && !isVipSlot && height >= 14 && (
-                        <div data-help="queue" style={{
-                          position:"absolute", bottom:3, left:3, zIndex:4,
-                          background:`${shade(0.55)}`, borderRadius:5,
-                          padding:"1px 4px", display:"flex", alignItems:"center", gap:2,
-                          pointerEvents:"none",
-                        }}>
-                          <svg width="7" height="7" viewBox="0 0 24 24" fill={GOLD}><circle cx="12" cy="7" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>
-                          <span style={{fontSize:7, fontWeight:800, color:GOLD, lineHeight:1}}>{queueCount}</span>
-                        </div>
-                      )}
+                      {/* Queue badge — знизу-ліворуч (на низьких картках живе у верхньому ряду) */}
+                      {queueCount > 0 && _plain && height >= 28 && _queueBadge({position:"absolute", bottom:3, left:3, zIndex:4})}
                       {/* Кутик "є нотатка від клієнта" — низ-право, єдиний вільний
                           кут картки (верхній зайнятий часом/лічильником/короною,
                           нижньо-лівий — бейджем черги) */}
-                      {b.studentNote && !isBlock && !isVipSlot && !isPersonal && height >= 14 && (
+                      {b.studentNote && _noteOk && (
                         <>
                         <div className="note-corner-halo" style={{
                           position:"absolute", bottom:0, right:0, zIndex:3, width:24, height:24,
