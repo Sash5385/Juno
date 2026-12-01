@@ -931,9 +931,10 @@ function NewBookingModal({ data, onClose, onConfirm, settings, bookings = [] }) 
           const on = s.id === svcId, c = colorOf(s.colorId || (s.type==="school"?"green":"yellow")), ok = fits(s.duration);
           return (
             <button key={s.id} onClick={()=>{ if (s.id!==svcId) { setSvcId(s.id); setAddonIds([]); } setDurSel(null); next(); }}
-              style={BTN({justifyContent:"space-between",textAlign:"left",borderLeft:`4px solid ${c}`,
-                ...(on && {background:`${c}1a`,border:`1.5px solid ${c}`,borderLeft:`4px solid ${c}`,boxShadow:`0 4px 14px ${c}2a`})})}>
-              <span style={{display:"flex",flexDirection:"column",minWidth:0}}>
+              style={BTN({justifyContent:"space-between",textAlign:"left",
+                ...(on && {background:`${c}1a`,border:`1.5px solid ${c}`,boxShadow:`0 4px 14px ${c}2a`})})}>
+              <span style={{width:9,height:9,borderRadius:"50%",background:c,flexShrink:0}}/>
+              <span style={{display:"flex",flexDirection:"column",minWidth:0,flex:1}}>
                 <span style={{overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{s.name}</span>
                 {!ok && <span style={{fontSize:11,color:RED,fontWeight:600}}>Не вміщається в цей час</span>}
               </span>
