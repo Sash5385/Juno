@@ -3232,9 +3232,22 @@ function ScheduleView({ settings, setSettings, onSlotClick, bookings, setBooking
                         // Коротке ім'я («Ф. Шевченко», ~11 символів) — шрифт під ширину, щоб влазило без «…»
                         const _shortMode = (settings.slotShortName && COL_W < 70) || (settings.slotSmart && maxLines < allLines.length && maxLines <= 2);
                         const fs = Math.min(11, fsByW, fsByH, _shortMode ? Math.max(7, Math.floor(availW / (Math.max(...lines.map(l => String(l.text).length), 8) * 0.6))) : 99);
+                        // Обхід кутових значків: рядок, який зайшов би під стрічку-мітку (зверху праворуч) або під кутик нотатки
+                        // (знизу праворуч), отримує правий відступ рівно на глибину перетину — текст не лізе під значки.
+                        const _cardH = height - 2, _cardW = COL_W - 2, _botRes = queueCount > 0 && height >= 28 ? 13 : 2;
+                        const _lhPx = fs * 1.2, _hTot = lines.length * _lhPx + (lines.length - 1);
+                        const _slack = Math.max(0, (_cardH - textTop - _botRes - _hTot) / 2);
+                        const _ribC = Math.min(18, Math.max(10, Math.min(_cardW, Math.max(4, _cardH)) * 0.2)), _ribBh = Math.round(Math.max(6, _tagFs - 1) * 1.2 + 3);
+                        const _padFor = (i) => {
+                          const yTop = textTop + _slack + i * (_lhPx + 1), yBot = yTop + _lhPx;
+                          let pad = 0;
+                          if (_isRibbon) pad = Math.max(pad, (_cardW - 2) - (yTop + _cardW - _ribC * Math.SQRT2 - _ribBh * Math.SQRT1_2 - 1.5));
+                          if (b.studentNote && _noteOk && yBot > _cardH - 9) pad = Math.max(pad, 9 - (_cardH - yBot) - 1);
+                          return Math.min(Math.max(0, Math.ceil(pad)), Math.max(0, _cardW - 2 - 14));
+                        };
                         return (
                           <div style={{
-                            position:"absolute", top:textTop, left:2, right:2, bottom: queueCount > 0 && height >= 28 ? 13 : 2,
+                            position:"absolute", top:textTop, left:2, right:2, bottom: _botRes,
                             display:"flex", flexDirection:"column", justifyContent:"center",
                             alignItems:"center", gap:1,
                             overflow:"hidden", zIndex:2,
@@ -3244,7 +3257,7 @@ function ScheduleView({ settings, setSettings, onSlotClick, bookings, setBooking
                                 fontSize: fs, fontWeight: ln.w, color: ln.c,
                                 lineHeight: 1.2, textAlign:"center",
                                 whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis",
-                                width:"100%",
+                                width:"100%", boxSizing:"border-box", paddingRight:_padFor(i),
                                 // Надбавка (GOLD) інакше зливається з жовтим кольором слоту —
                                 // темна обводка тримає контраст на будь-якому фоні картки.
                                 textShadow: ln.shadow ? "0 0 3px rgba(0,0,0,0.85), 0 1px 2px rgba(0,0,0,0.7)" : "none",

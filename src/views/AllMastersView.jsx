@@ -200,10 +200,18 @@ export default function AllMastersView({ bookings, staff, settings, onPick, onVi
                             {COL_W >= 130 && <span style={{ flexShrink: 0, fontSize: Math.min(9.5, Math.max(7.5, h - 14)), fontWeight: 800, color: "rgba(255,255,255,0.85)" }}>{b.time || fmt(b.startMin)}</span>}
                           </span>
                         ) : <>
-                        {!blocked && visitNo[b.id] != null && h >= 20 && (
-                          <span style={{ position: "absolute", top: 3, left: 3, width: 13, height: 13, borderRadius: "50%", background: "rgba(20,20,24,0.85)", color: "rgba(255,255,255,0.8)", border: "1px solid rgba(255,255,255,0.2)", fontSize: 7.5, fontWeight: 900, display: "flex", alignItems: "center", justifyContent: "center" }}>{visitNo[b.id]}</span>
-                        )}
-                        {!blocked && <span style={{ position: "absolute", top: 3, right: 4, fontSize: 9.5, fontWeight: 800, color: "rgba(255,255,255,0.92)" }}>{b.time || fmt(b.startMin)}</span>}
+                        {/* Верхній ряд: № візиту ліворуч · час праворуч. Єдиний flex-ряд: якщо обидва не влазять у вузьку колонку —
+                            кружечок відкидається (час важливіший), тож значки не накладаються. */}
+                        {!blocked && (() => {
+                          const rowW = (COL_W - 6) - 7, timeW = 29, noW = 11;
+                          const showNo = visitNo[b.id] != null && h >= 20 && noW + 2 + timeW <= rowW;
+                          return (
+                            <span style={{ position: "absolute", top: 2, left: 3, right: 4, height: 11, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 2, pointerEvents: "none", overflow: "hidden" }}>
+                              {showNo ? <span style={{ flexShrink: 0, width: 11, height: 11, boxSizing: "border-box", borderRadius: "50%", background: "rgba(20,20,24,0.85)", color: "rgba(255,255,255,0.8)", border: "1px solid rgba(255,255,255,0.2)", fontSize: 7, fontWeight: 900, display: "flex", alignItems: "center", justifyContent: "center" }}>{visitNo[b.id]}</span> : <span />}
+                              <span style={{ flexShrink: 0, fontSize: 9.5, fontWeight: 800, lineHeight: 1, color: "rgba(255,255,255,0.92)" }}>{b.time || fmt(b.startMin)}</span>
+                            </span>
+                          );
+                        })()}
                         <span style={{ position: "absolute", top: 13, left: 3, right: 3, bottom: 2, display: "flex", flexDirection: "column", justifyContent: "center", alignItems: "center", gap: 1, overflow: "hidden" }}>
                           {blocked ? <span style={{ fontSize: 10, fontWeight: 700, color: DIM }}>Блок</span> : lines.slice(0, maxLines).map(([t, w, col], i) => (
                             <span key={i} style={{ fontSize: fs, fontWeight: w, color: col, lineHeight: 1.2, width: "100%", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{t}</span>
