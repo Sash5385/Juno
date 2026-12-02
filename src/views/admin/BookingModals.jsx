@@ -217,9 +217,11 @@ function BookingModal({ booking, onClose, onAction, settings, bookings, onViewSt
           onAnimationEnd={closing ? ()=>{ setClosing(false); onClose(); } : undefined}
           style={{
             position:"relative",
-            width:"100%",background:BG_DEEP,
-            borderRadius:"24px 24px 0 0",
-            boxShadow:`0 -2px 0 ${c}66, 0 -16px 60px ${shade(0.6)}`,
+            width:"calc(100% - 20px)",margin:"0 10px calc(12px + env(safe-area-inset-bottom,0px))",
+            background:`linear-gradient(180deg,color-mix(in srgb,${c} 24%,transparent),transparent 150px),color-mix(in srgb,${BG_DEEP} 62%,transparent)`,
+            backdropFilter:"blur(22px)",WebkitBackdropFilter:"blur(22px)",
+            border:"1px solid rgba(255,255,255,0.2)",borderRadius:30,
+            boxShadow:"inset 0 1px 0 rgba(255,255,255,0.22), 0 10px 34px rgba(0,0,0,0.45)",
             maxHeight:"85vh",overflowY:"auto",
             WebkitOverflowScrolling:"touch",scrollbarWidth:"none",
             pointerEvents: closing ? "none" : undefined,
@@ -235,33 +237,30 @@ function BookingModal({ booking, onClose, onAction, settings, bookings, onViewSt
             fontSize:13, fontWeight:800, lineHeight:1,
           }}><MetalIcon name="cross" size={32}/></button>
 
-          {/* Header: handle + student info */}
-          <div style={{
-            padding:"10px 16px 14px",
-            background:`linear-gradient(145deg,${c}22,${c}0d)`,
-            borderBottom:`1px solid ${c}28`,
-            borderRadius:"24px 24px 0 0",
-          }}>
-            <div style={{width:36,height:4,borderRadius:2,background:`${c}66`,margin:"0 auto 12px"}}/>
+          {/* Стрічка з номером запису — у лівому куті картки */}
+          {lessonNumber != null && (
+            <div aria-hidden="true" style={{
+              position:"absolute",left:-36,top:22,width:140,transform:"rotate(-38deg)",textAlign:"center",
+              padding:"4px 0",fontSize:11,fontWeight:800,color:"#fff",zIndex:4,pointerEvents:"none",
+              background:`linear-gradient(90deg,${BLUE},color-mix(in srgb,${BLUE} 70%,#000))`,boxShadow:"0 3px 8px rgba(0,0,0,0.4)",
+            }}>{`${lessonNumber}-й запис`}</div>
+          )}
+
+          {/* Header: student info */}
+          <div style={{padding:"16px 16px 10px"}}>
             <div style={{display:"flex",flexDirection:"column",alignItems:"center",gap:6,padding:"0 36px",textAlign:"center"}}>{/* по центру; праворуч — кнопка ✕ */}
               <div style={{
-                width:40,height:40,borderRadius:12,flexShrink:0,
-                background:`linear-gradient(145deg,${c},color-mix(in srgb,${c} 55%,#000))`,
-                boxShadow:`0 0 0 2px ${c}44`,
+                width:54,height:54,borderRadius:16,flexShrink:0,
+                background:`linear-gradient(145deg,color-mix(in srgb,${c} 70%,#fff),${c} 50%,color-mix(in srgb,${c} 60%,#000))`,
+                boxShadow:"inset 0 1px 0 rgba(255,255,255,0.45), 0 6px 16px rgba(0,0,0,0.35)",
                 display:"flex",alignItems:"center",justifyContent:"center",
-                fontSize:15,fontWeight:900,color:"#fff",
+                fontSize:18,fontWeight:900,color:"#fff",
               }}>{ini}</div>
               <div style={{minWidth:0,maxWidth:"100%"}}>
                 <div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:6,flexWrap:"wrap"}}>
-                  <div style={{fontSize:16,fontWeight:800,color:TEXT,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",maxWidth:"100%"}}>{booking.name}</div>
-                  {lessonNumber != null && (
-                    <span style={{
-                      fontSize:11,fontWeight:800,padding:"2px 7px",borderRadius:99,flexShrink:0,
-                      background:`${BLUE}1f`,color:BLUE,
-                    }}>{isSalon(settings) ? null : <MetalIcon name="user" size={16} style={{marginRight:4}}/>}{`${lessonNumber}-й запис`}</span>
-                  )}
+                  <div style={{fontSize:18,fontWeight:800,color:TEXT,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",maxWidth:"100%"}}>{booking.name}</div>
                 </div>
-                <div style={{fontSize:11.5,color:c,fontWeight:700,marginTop:2}}>{typeLabel}</div>
+                <div style={{fontSize:13,color:c,fontWeight:800,marginTop:2}}>{typeLabel}</div>
               </div>
             </div>
           </div>
@@ -271,23 +270,27 @@ function BookingModal({ booking, onClose, onAction, settings, bookings, onViewSt
           <div style={{padding:"10px 10px 4px",display:"grid",gridTemplateColumns:"repeat(4,minmax(0,1fr))",gap:6}}>
             <button onClick={() => onAction("call", booking)} style={{
               display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",gap:4,minWidth:0,
-              padding:"9px 2px",borderRadius:14,border:"none",cursor:"pointer",fontFamily:"inherit",
-              background:`${GREEN}1f`,color:GREEN,fontSize:11.5,fontWeight:800,
+              padding:"10px 2px",borderRadius:14,cursor:"pointer",fontFamily:"inherit",
+              border:`1px solid color-mix(in srgb,${GREEN} 38%,transparent)`,boxShadow:"inset 0 1px 0 rgba(255,255,255,0.12)",
+              background:`color-mix(in srgb,${GREEN} 16%,rgba(255,255,255,0.04))`,color:GREEN,fontSize:11.5,fontWeight:800,
             }}>{IcoPhone} Дзвонити</button>
             <button onClick={() => onAction("chat", booking)} style={{
               display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",gap:4,minWidth:0,
-              padding:"9px 2px",borderRadius:14,border:"none",cursor:"pointer",fontFamily:"inherit",
-              background:`rgba(${GLOW},0.1)`,color:BLUE,fontSize:11.5,fontWeight:800,
+              padding:"10px 2px",borderRadius:14,cursor:"pointer",fontFamily:"inherit",
+              border:`1px solid color-mix(in srgb,${BLUE} 38%,transparent)`,boxShadow:"inset 0 1px 0 rgba(255,255,255,0.12)",
+              background:`color-mix(in srgb,${BLUE} 16%,rgba(255,255,255,0.04))`,color:BLUE,fontSize:11.5,fontWeight:800,
             }}>{IcoChat} Чат</button>
             <button onClick={() => onViewStudent?.(booking.userId, false)} style={{
               display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",gap:4,minWidth:0,
-              padding:"9px 2px",borderRadius:14,border:"none",cursor:"pointer",fontFamily:"inherit",
-              background:`${PURPLE}1f`,color:PURPLE,fontSize:11.5,fontWeight:800,
+              padding:"10px 2px",borderRadius:14,cursor:"pointer",fontFamily:"inherit",
+              border:`1px solid color-mix(in srgb,${PURPLE} 38%,transparent)`,boxShadow:"inset 0 1px 0 rgba(255,255,255,0.12)",
+              background:`color-mix(in srgb,${PURPLE} 16%,rgba(255,255,255,0.04))`,color:PURPLE,fontSize:11.5,fontWeight:800,
             }}>{IcoProfile} Профіль</button>
             <button onClick={() => onViewStudent?.(booking.userId, true)} style={{
               display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",gap:4,minWidth:0,
-              padding:"9px 2px",borderRadius:14,border:"none",cursor:"pointer",fontFamily:"inherit",
-              background:`${GOLD}1f`,color:GOLD,fontSize:11.5,fontWeight:800,
+              padding:"10px 2px",borderRadius:14,cursor:"pointer",fontFamily:"inherit",
+              border:`1px solid color-mix(in srgb,${GOLD} 38%,transparent)`,boxShadow:"inset 0 1px 0 rgba(255,255,255,0.12)",
+              background:`color-mix(in srgb,${GOLD} 16%,rgba(255,255,255,0.04))`,color:GOLD,fontSize:11.5,fontWeight:800,
             }}>{IcoHistory} Історія</button>
           </div>
 
@@ -301,22 +304,37 @@ function BookingModal({ booking, onClose, onAction, settings, bookings, onViewSt
               <div style={{fontSize:13,color:TEXT,lineHeight:1.4,whiteSpace:"pre-wrap",wordBreak:"break-word"}}>{booking.studentNote}</div>
             </div>
           )}
-          <div style={{
-            margin:"12px 14px 0",padding:"12px 14px",borderRadius:16,
-            background:`linear-gradient(155deg,color-mix(in srgb,${BLUE} 40%,${BG_DEEP}) 0%,${BG_DEEP} 100%)`,
-            border:`1px solid color-mix(in srgb,${BLUE} 38%,transparent)`,
-          }}>
+          <div style={{margin:"10px 14px 0",display:"flex",flexDirection:"column",gap:8}}>
+            {/* Info grid */}
+            <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:8}}>
+              {[
+                { label:"Дата",  val:`${day.num} ${day.month}`, sub:day.label },
+                { label:"Час",   val:`${fmtTime(booking.startMin)}`, sub:`–${fmtTime(booking.startMin+durMinDisplay)}` },
+                { label:"Ціна",  val:`${money(price)}`, sub: mergeInfo ? `${mergeInfo.count} записи, ${durMinDisplay} хв` : booking.surcharge && discountAmtDisplay ? `+${money(booking.surcharge)} / −${money(discountAmtDisplay)}` : booking.surcharge ? `+${money(booking.surcharge)}` : discountAmtDisplay ? `−${money(discountAmtDisplay)} знижка` : (svc ? `${svc.duration} хв` : "—"), gold: !!booking.surcharge && !mergeInfo },
+              ].map(({ label, val, sub, gold }, i) => { const tc = [BLUE, PURPLE, GREEN][i]; return (
+                <div key={i} style={{
+                  padding:"12px 4px",borderRadius:14,minWidth:0,
+                  display:"flex",flexDirection:"column",alignItems:"center",textAlign:"center",
+                  background:`color-mix(in srgb,${tc} 16%,rgba(255,255,255,0.04))`,
+                  border:`1px solid color-mix(in srgb,${tc} 38%,transparent)`,boxShadow:"inset 0 1px 0 rgba(255,255,255,0.12)",
+                }}>
+                  <div style={{fontSize:11,fontWeight:800,letterSpacing:1,color:tc,textTransform:"uppercase",marginBottom:4}}>{label}</div>
+                  <div style={{fontSize:20,fontWeight:900,color: gold ? GOLD : TEXT,lineHeight:1.1}}>{val}</div>
+                  <div style={{fontSize:11,color: gold ? `${GOLD}cc` : DIM,marginTop:3,fontWeight:700}}>{sub}</div>
+                </div>
+              ); })}
+            </div>
             {!editOpen && !isPastLocked && (
               <button onClick={openEdit} style={{
-                width:"100%",padding:"10px",borderRadius:14,border:"none",cursor:"pointer",fontFamily:"inherit",
-                background:"rgba(0,0,0,0.22)",color:"#fff",fontSize:13,fontWeight:800,
-                display:"flex",alignItems:"center",justifyContent:"center",gap:7,marginBottom:12,
+                width:"100%",padding:"10px",borderRadius:14,cursor:"pointer",fontFamily:"inherit",
+                background:"rgba(255,255,255,0.08)",border:"1px solid rgba(255,255,255,0.2)",boxShadow:"inset 0 1px 0 rgba(255,255,255,0.18)",color:TEXT,fontSize:13,fontWeight:800,
+                display:"flex",alignItems:"center",justifyContent:"center",gap:7,
               }}><MetalIcon name="edit" size={16}/>Редагувати ціну і час</button>
             )}
 
             {/* Edit sheet: ціна/тривалість */}
             {editOpen && (
-              <div style={{marginBottom:12}}>
+              <div style={{padding:12,borderRadius:16,background:"rgba(255,255,255,0.06)",border:"1px solid rgba(255,255,255,0.16)"}}>
                 <div style={{textAlign:"center",fontSize:11,fontWeight:700,color:GOLD,marginBottom:10}}>
                   Разом за день: {money(otherDayTotal + (parseInt(draftPrice,10)||0))}
                 </div>
@@ -350,24 +368,6 @@ function BookingModal({ booking, onClose, onAction, settings, bookings, onViewSt
               </div>
             )}
 
-            {/* Info grid */}
-            <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr"}}>
-              {[
-                { label:"Дата",  val:`${day.num} ${day.month}`, sub:day.label },
-                { label:"Час",   val:`${fmtTime(booking.startMin)}`, sub:`–${fmtTime(booking.startMin+durMinDisplay)}` },
-                { label:"Ціна",  val:`${money(price)}`, sub: mergeInfo ? `${mergeInfo.count} записи, ${durMinDisplay} хв` : booking.surcharge && discountAmtDisplay ? `+${money(booking.surcharge)} / −${money(discountAmtDisplay)}` : booking.surcharge ? `+${money(booking.surcharge)}` : discountAmtDisplay ? `−${money(discountAmtDisplay)} знижка` : (svc ? `${svc.duration} хв` : "—"), gold: !!booking.surcharge && !mergeInfo },
-              ].map(({ label, val, sub, gold }, i) => (
-                <div key={i} style={{
-                  padding:"4px 6px",
-                  display:"flex",flexDirection:"column",alignItems:"center",textAlign:"center",
-                  borderRight: i < 2 ? "1px solid rgba(255,255,255,0.18)" : "none",
-                }}>
-                  <div style={{fontSize:11,fontWeight:700,letterSpacing:1,color:DIM,textTransform:"uppercase",marginBottom:5}}>{label}</div>
-                  <div style={{fontSize:15,fontWeight:900,color: gold ? GOLD : "#fff",lineHeight:1}}>{val}</div>
-                  <div style={{fontSize:11,color: gold ? `${GOLD}cc` : "rgba(255,255,255,.65)",marginTop:3,fontWeight:600}}>{sub}</div>
-                </div>
-              ))}
-            </div>
           </div>
 
           {/* Група: учасники (тап — відкрити окремий запис учасника) */}
@@ -410,11 +410,11 @@ function BookingModal({ booking, onClose, onAction, settings, bookings, onViewSt
             const isAuto = !booking.tagManual && !booking.tag && !!autoTag;
             return (
               <div style={{
-                margin:"10px 14px",padding:"12px 14px",borderRadius:16,
-                background:`linear-gradient(155deg,color-mix(in srgb,${GOLD} 38%,${BG_DEEP}) 0%,${BG_DEEP} 100%)`,
-                border:`1px solid color-mix(in srgb,${GOLD} 36%,transparent)`,
+                margin:"10px 14px",padding:"9px 12px",borderRadius:14,
+                background:`color-mix(in srgb,${GOLD} 10%,rgba(255,255,255,0.03))`,
+                border:`1px solid color-mix(in srgb,${GOLD} 35%,transparent)`,
               }}>
-                <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:6}}>
+                <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:(displayTag || tagPickerOpen) ? 6 : 0}}>
                   <div style={{fontSize:11,fontWeight:700,letterSpacing:1,color:"rgba(255,255,255,.8)",textTransform:"uppercase"}}>
                     <MetalIcon name="tag" size={16} style={{marginRight:5}}/>Мітка {isAuto && <span style={{color:"rgba(255,255,255,.6)",textTransform:"none",letterSpacing:0}}>(авто)</span>}
                   </div>
@@ -472,9 +472,6 @@ function BookingModal({ booking, onClose, onAction, settings, bookings, onViewSt
                     ))}
                   </div>
                 )}
-                <div style={{marginTop:8,fontSize:11,lineHeight:1.4,color:"rgba(255,255,255,.55)"}}>
-                  Видно на картці в розкладі. «1-й запис» ставиться сам.
-                </div>
               </div>
             );
           })()}
@@ -534,7 +531,7 @@ function BookingModal({ booking, onClose, onAction, settings, bookings, onViewSt
           {!isPastLocked && (
             <button onClick={() => { onAction("cancel", booking); _close(); }} style={{
               width:"100%",padding:"12px 10px",borderRadius:14,cursor:"pointer",fontFamily:"inherit",
-              border:"1px solid rgba(239,68,68,0.35)",background:"rgba(239,68,68,0.10)",
+              border:"1px solid rgba(239,68,68,0.38)",background:"rgba(239,68,68,0.12)",boxShadow:"inset 0 1px 0 rgba(255,255,255,0.12)",
               color:"#fca5a5",fontSize:13,fontWeight:800,
             }}>Скасувати запис</button>
           )}
