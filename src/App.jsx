@@ -441,9 +441,9 @@ function TopBar({ tab, onChange, settings, setSettings, allCount = 0 }) {
 
   return (
     <div style={{position:"sticky",top:0,zIndex:20}}>
-      <style>{`.tb-metal{flex:1 1 0;min-width:0;width:100%;height:36px;border-radius:12px;cursor:pointer;font-family:inherit;color:${theme.TEXT};display:flex;align-items:center;justify-content:center;gap:6px;padding:0 6px;
-        background:linear-gradient(160deg,rgba(255,255,255,0.20),rgba(255,255,255,0.05) 55%,rgba(0,0,0,0.12));border:1px solid rgba(255,255,255,0.22);
-        box-shadow:inset 0 1px 0 rgba(255,255,255,0.35),0 2px 6px rgba(0,0,0,0.35)}
+      <style>{`.tb-metal{flex:1 1 0;min-width:0;width:100%;height:36px;border-radius:10px;cursor:pointer;font-family:inherit;color:${theme.TEXT};display:flex;align-items:center;justify-content:center;gap:6px;padding:0 6px;
+        background:${theme.SURFACE};border:none;
+        box-shadow:${theme.SO}}
         .tb-metal:active{transform:scale(0.97)}
         @media (max-width:360px){.tb-metal{gap:4px;padding:0 3px}.tb-metal .tb-arrow{display:none}.tb-metal span{font-size:10.5px!important;letter-spacing:-0.2px}}`}</style>
       <div style={{
