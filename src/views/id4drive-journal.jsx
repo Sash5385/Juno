@@ -309,7 +309,6 @@ export default function JournalView({ onViewStudent, navTo } = {}) {
   const bySection   = section === "all" ? byPeriod : byPeriod.filter(e => section === "admin" ? e.by === "admin" : e.by !== "admin");
   const filtered    = typeFilter === "all" ? bySection : bySection.filter(e => e.type === typeFilter);
   const groups      = buildDayGroups(filtered.slice(0, shown));
-  const _chip       = { flexShrink:0,minHeight:32,padding:"4px 12px",borderRadius:16,cursor:"pointer",fontFamily:"inherit",fontSize:12,fontWeight:700,whiteSpace:"nowrap" };
   useEffect(() => { setShown(50); }, [period, section, typeFilter, masterFilter, q]);
 
   return (
@@ -327,19 +326,19 @@ export default function JournalView({ onViewStudent, navTo } = {}) {
         <input value={q} onChange={e=>setQ(e.target.value)} placeholder="Пошук клієнта…" style={{flex:1,minWidth:0,background:"transparent",border:"none",outline:"none",color:theme.TEXT,fontSize:14,fontFamily:"inherit",padding:"9px 0"}}/>
         {q && <button aria-label="Очистити пошук" onClick={()=>setQ("")} style={{background:"none",border:"none",color:DIM,fontSize:16,cursor:"pointer",minWidth:28,minHeight:28}}>×</button>}
       </div>
-      <div style={{display:"flex",gap:6,overflowX:"auto",marginBottom:8,paddingBottom:2}}>
-        {[["today","Сьогодні"],["7","7 днів"],["30","30 днів"],["all","Усе"]].map(([k,l]) => {
-          const on = period === k;
-          return <button key={k} onClick={()=>setPeriod(k)} style={{..._chip,background:on?ACCENT:SURFACE,color:on?"#fff":theme.TEXT,border:`1px solid ${on?ACCENT:BORDER}`}}>{l}</button>;
-        })}
-      </div>
-      {/* Хто зробив дію */}
-      <div style={{display:"flex",background:SURFACE,borderRadius:12,padding:3,border:`1px solid ${BORDER}`,marginBottom:8}}>
-        {[["all","Усі дії"],["client","Клієнти"],["admin","Майстер"]].map(([k,l]) => {
-          const on = section === k;
-          return <button key={k} onClick={()=>setSection(k)} style={{flex:1,minHeight:34,borderRadius:9,border:"none",cursor:"pointer",fontFamily:"inherit",fontSize:12,fontWeight:700,background:on?SURF_HI:"transparent",color:on?theme.TEXT:DIM}}>{l}</button>;
-        })}
-      </div>
+      {/* Період і автор дії — два однакові сегменти на всю ширину */}
+      {[
+        [[["today","Сьогодні"],["7","7 днів"],["30","30 днів"],["all","Усе"]], period, setPeriod],
+        [[["all","Усі дії"],["client","Клієнти"],["admin","Майстер"]], section, setSection],
+      ].map(([opts, val, set], gi) => (
+        <div key={gi} role="group" style={{display:"grid",gridTemplateColumns:`repeat(${opts.length},minmax(0,1fr))`,gap:3,background:SURFACE,borderRadius:14,padding:3,border:`1px solid ${BORDER}`,marginBottom:8}}>
+          {opts.map(([k,l]) => {
+            const on = val === k;
+            return <button key={k} onClick={()=>set(k)} aria-pressed={on} style={{minHeight:36,borderRadius:11,border:"none",cursor:"pointer",fontFamily:"inherit",fontSize:12,fontWeight:700,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis",padding:"0 4px",
+              background:on?(gi?SURF_HI:ACCENT):"transparent",color:on?(gi?theme.TEXT:"#fff"):DIM,boxShadow:on?"0 2px 8px rgba(0,0,0,.3)":"none"}}>{l}</button>;
+          })}
+        </div>
+      ))}
 
       {/* Салон: фільтр по майстру */}
       {isSalonJ && (
