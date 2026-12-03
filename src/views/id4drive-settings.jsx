@@ -19,7 +19,7 @@ import PasskeySettings from "../PasskeySettings";
 import { skipAutoPasskeyOnce } from "../passkeys";
 import { deleteAccountRequest } from "../deleteAccountApi";
 import { UI_SCALES, readUiScale, setUiScale } from "../uiScale.js";
-import { TAB_IDS, NAV_PRIMARY_MAX, navPrimaryOf, navVisibleOf } from "../navTabs";
+import { TAB_IDS, NAV_PRIMARY_MAX, navPrimaryOf, navVisibleOf, navPlusOf } from "../navTabs";
 import { iRef, iStorageRef, iGalleryStorageRef, auth } from "../firebase";
 import { LangContext } from "../App";
 import { ThemeContext } from "../theme.js";
@@ -305,13 +305,20 @@ function NavBarEditor({ settings, setSettings }) {
   const move = (i, d) => { const o = [...order]; const j = i + d; if (j < 0 || j >= o.length) return; [o[i], o[j]] = [o[j], o[i]]; save(o, shown, prim); };
   const toggleShow = id => { if (id === "settings") return; const sh = new Set(shown); sh.has(id) ? sh.delete(id) : sh.add(id); save(order, sh, prim); };
   const togglePrim = id => { if (!shown.has(id)) return; const on = prim.includes(id); if (!on && prim.length >= NAV_PRIMARY_MAX) return; save(order, shown, on ? prim.filter(x => x !== id) : [...prim, id]); };
-  const reset = () => setSettings(s => ({ ...s, navCustom: null, navTabs: TAB_IDS.map(t => t.id).filter(id => id !== "queue"), navPrimary: null }));
+  const reset = () => setSettings(s => ({ ...s, navCustom: null, navPlus: null, navTabs: TAB_IDS.map(t => t.id).filter(id => id !== "queue"), navPrimary: null }));
   const phone = order.filter(id => shown.has(id) && prim.includes(id)).map(id => tl(TAB_IDS.find(t => t.id === id).lk));
   const btn = (dis) => ({ width:30,height:30,borderRadius:8,border:`1px solid ${BORDER}`,background:"rgba(255,255,255,0.05)",color:dis?FAINT:TEXT,cursor:dis?"default":"pointer",fontSize:14,fontFamily:"inherit",padding:0,flexShrink:0,opacity:dis?0.4:1 });
   return (
     <div>
       <Hint style={{marginBottom:8}}>Кнопка з телефоном — вкладка на нижній панелі телефона (до трьох). Решта видимих вкладок — у «Ще». На ПК видно всі видимі вкладки в цьому порядку.</Hint>
-      <div style={{fontSize:12,color:DIM,marginBottom:10}}>Телефон: <b style={{color:TEXT}}>{[...phone.slice(0,2), "+", ...phone.slice(2), "Ще"].join(" · ")}</b></div>
+      <RowBlock color={BLUE} label="Кнопка «+»" hint="Що відкриває кругла кнопка посередині панелі телефона">
+        <div style={{display:"flex",gap:6}}>
+          {[["booking","Новий запис"],["student","Новий клієнт"],["off","Сховати"]].map(([id,lb])=>(
+            <Chip equal key={id} label={lb} active={navPlusOf(settings)===id} onClick={()=>setSettings(s=>({...s,navPlus:id}))}/>
+          ))}
+        </div>
+      </RowBlock>
+      <div style={{fontSize:12,color:DIM,margin:"10px 0"}}>Телефон: <b style={{color:TEXT}}>{[...phone.slice(0,2), ...(navPlusOf(settings)==="off"?[]:["+"]), ...phone.slice(2), "Ще"].join(" · ")}</b></div>
       {order.map((id, i) => {
         const t = TAB_IDS.find(x => x.id === id); const on = shown.has(id); const pr = prim.includes(id);
         const prDis = !on || (!pr && prim.length >= NAV_PRIMARY_MAX);

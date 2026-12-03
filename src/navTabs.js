@@ -29,3 +29,6 @@ export function navVisibleOf(settings) {
   if (!settings.navCustom) return TAB_IDS.filter(t => ids.includes(t.id));
   return [...new Set(ids)].map(id => TAB_IDS.find(t => t.id === id));
 }
+// Кнопка «+» на панелі телефона: booking (новий запис) | student (новий клієнт) | off (сховати)
+export const NAV_PLUS_MODES = ["booking", "student", "off"];
+export const navPlusOf = settings => NAV_PLUS_MODES.includes(settings?.navPlus) ? settings.navPlus : "booking";

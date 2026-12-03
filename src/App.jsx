@@ -49,7 +49,7 @@ const Loader = () => (
 );
 
 import { setCurrency } from "./currency";
-import { TAB_IDS, navPrimaryOf, navVisibleOf } from "./navTabs";
+import { TAB_IDS, navPrimaryOf, navVisibleOf, navPlusOf } from "./navTabs";
 import { BG, BG_DEEP, SURFACE, SURF_HI, SURF_LO, BORDER, TEXT, DIM, FAINT, ACCENT, ACC_HI, GREEN, BLUE, GOLD, SO } from "./theme.js";
 
 // ─── CSS ────────────────────────────────────────────────────────
@@ -238,8 +238,15 @@ function BottomNav({ active, onChange, settings, chatUnread, journalUnread }) {
         <span style={{fontSize:11,fontWeight:700,whiteSpace:"nowrap",maxWidth:"100%",overflow:"hidden",textOverflow:"ellipsis",color:on?"#7fb2ff":"rgba(255,255,255,0.6)"}}>{label}</span>
       </button>
     );
+    const plusMode = navPlusOf(settings);
     const newBooking = () => {
       setMoreOpen(false);
+      if (plusMode === "student") {
+        window.__junoPendingNewStudent = Date.now();
+        if (active !== "students") onChange("students");
+        window.dispatchEvent(new CustomEvent("juno:newStudent"));
+        return;
+      }
       window.__junoPendingNew = Date.now();
       if (active !== "schedule") onChange("schedule");
       window.dispatchEvent(new CustomEvent("juno:newBooking"));
@@ -270,9 +277,9 @@ function BottomNav({ active, onChange, settings, chatUnread, journalUnread }) {
           background:"rgba(20,23,36,0.85)",border:"1px solid rgba(255,255,255,0.12)",backdropFilter:"blur(16px)",WebkitBackdropFilter:"blur(16px)"}}>
           {prim.slice(0,2).map(t => <Item key={t.id} label={tl(t.lk)} on={active===t.id} badge={badgeOf(t.id)}
             onClick={()=>{ setMoreOpen(false); onChange(t.id); }} icon={TabIcons[t.id]?.(36, active===t.id)}/>)}
-          <button onClick={newBooking} aria-label="Новий запис" style={{flex:"1 1 0",minWidth:0,background:"transparent",border:"none",cursor:"pointer",display:"flex",justifyContent:"center",padding:0,marginTop:-18}}>
+          {plusMode !== "off" && <button onClick={newBooking} aria-label={plusMode === "student" ? "Новий клієнт" : "Новий запис"} style={{flex:"1 1 0",minWidth:0,background:"transparent",border:"none",cursor:"pointer",display:"flex",justifyContent:"center",padding:0,marginTop:-18}}>
             <MetalIcon name="plus" size={54} color="#2563eb" style={{boxShadow:"0 6px 16px rgba(0,0,0,0.5),0 0 0 3px rgba(20,23,36,0.9),inset 0 1px 0 #fff,inset 0 -2px 3px rgba(0,0,0,0.2)"}}/>
-          </button>
+          </button>}
           {prim.slice(2).map(t => <Item key={t.id} label={tl(t.lk)} on={active===t.id} badge={badgeOf(t.id)}
             onClick={()=>{ setMoreOpen(false); onChange(t.id); }} icon={TabIcons[t.id]?.(36, active===t.id)}/>)}
           {rest.length > 0 && <Item label="Ще" on={restActive || moreOpen} badge={restBadge} onClick={()=>setMoreOpen(o=>!o)}
@@ -1000,6 +1007,7 @@ function AdminApp({ adminUser, ws, onWs }) {
         navTabs:         settings.navTabs         ?? [],
         navPrimary:      settings.navPrimary      ?? null,
         navCustom:       settings.navCustom       ?? null,
+        navPlus:         settings.navPlus         ?? null,
         autoReminders:   settings.autoReminders   ?? [],
         autoWelcome:     settings.autoWelcome,
         autoConfirm:     settings.autoConfirm,
@@ -1088,7 +1096,7 @@ function AdminApp({ adminUser, ws, onWs }) {
     () => (msTarget && masterMs?.id === msTarget && masterMs.v ? applyMasterSettings(settings, masterMs.v) : settings),
     [settings, msTarget, masterMs]);
   // Майстер салону бачить лише розклад, клієнтів і свій профіль
-  const navSettings = ws ? { ...settings, navTabs: MASTER_TABS, navPrimary: null } : settings;
+  const navSettings = ws ? { ...settings, navTabs: MASTER_TABS, navPrimary: null, navPlus: null } : settings;
   const inMasterScope = b => !salonOn || masterOf(b, ownerIid) === masterId;
   const scheduleBookings = salonOn ? bookings.filter(inMasterScope) : bookings;
   // Розклад бачить лише записи свого майстра, тож його setBookings не має «видаляти» чужі: зливаємо результат із рештою,
