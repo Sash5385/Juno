@@ -3740,6 +3740,7 @@ function ScheduleView({ settings, setSettings, onSlotClick, bookings, setBooking
         <div onClick={_anyClose ? undefined : ()=>{ if (Date.now() - overlayOpenedAtRef.current < 700) return; _closeLtm(); }} style={{
           position:"fixed",inset:0,zIndex:200,
           background:`${shade(0.55)}`,
+          backdropFilter:"blur(6px)", WebkitBackdropFilter:"blur(6px)",
           display:"flex",alignItems:"flex-end",
           animation: _anyClose ? `_ltm-bg-out 0.38s ease-in forwards` : `_ltm-bg-in 0.2s ease-out`,
         }}>
@@ -3748,9 +3749,11 @@ function ScheduleView({ settings, setSettings, onSlotClick, bookings, setBooking
             style={{
               position:"relative",
               width:"100%",
-              background:`linear-gradient(180deg,${SURFACE},${BG_DEEP})`,
+              // непрозорий фон: SURFACE у темній темі напівпрозорий, і розклад проступав крізь шторку
+              background:`linear-gradient(180deg,${SURFACE},${BG_DEEP}),${BG_DEEP}`,
               borderRadius:"20px 20px 0 0",
               padding:"10px 16px 32px",
+              maxHeight:"100dvh", overflowY:"auto", WebkitOverflowScrolling:"touch", overscrollBehavior:"contain", boxSizing:"border-box",
               boxShadow:`0 -8px 40px ${shade(0.6)},inset 0 1px 0 ${glow(0.08)}`,
               border:`1px solid ${BORDER}`,borderBottom:"none",
               pointerEvents: _anyClose ? "none" : undefined,
