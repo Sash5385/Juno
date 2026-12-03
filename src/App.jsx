@@ -49,6 +49,7 @@ const Loader = () => (
 );
 
 import { setCurrency } from "./currency";
+import { TAB_IDS, navPrimaryOf, navVisibleOf } from "./navTabs";
 import { BG, BG_DEEP, SURFACE, SURF_HI, SURF_LO, BORDER, TEXT, DIM, FAINT, ACCENT, ACC_HI, GREEN, BLUE, GOLD, SO } from "./theme.js";
 
 // ─── CSS ────────────────────────────────────────────────────────
@@ -168,18 +169,6 @@ const tabIcon = (id) => (s, active) => {
 const TabIcons = Object.fromEntries(Object.keys(TAB_ICON).map(id => [id, tabIcon(id)]));
 
 // ─── TABS CONFIG ─────────────────────────────────────────────────
-const TAB_IDS = [
-  { id:"schedule",  lk:"nav.schedule",  badge:null },
-  { id:"journal",   lk:"nav.journal",   badge:null },
-  { id:"students",  lk:"nav.students",  badge:null },
-  { id:"bookings",  lk:"nav.bookings",  badge:null },
-  { id:"queue",     lk:"nav.queue",     badge:null },
-  { id:"services",  lk:"nav.services",  badge:null },
-  { id:"chats",     lk:"nav.chats",     badge:null },
-  { id:"templates", lk:"nav.templates", badge:null },
-  { id:"stats",     lk:"nav.stats",     badge:null },
-  { id:"settings",  lk:"nav.settings",  badge:null },
-];
 
 const TAB_TITLES = {
   schedule:"Розклад", bookings:"Букінги", queue:"Черга", students:"Клієнти",
@@ -218,7 +207,7 @@ function BottomNav({ active, onChange, settings, chatUnread, journalUnread }) {
   const lang = useContext(LangContext);
   const tl = createT(lang);
   const bdg = FOG_STYLE.theme; // бейдж у стилі «Туман» і на вкладці «Розклад»
-  const visible = TAB_IDS.filter(t => settings?.navTabs?.includes(t.id) ?? true);
+  const visible = navVisibleOf(settings);
   // На широких екранах (ПК/планшет) показуємо підписи вкладок поруч з іконкою
   const [wide, setWide] = useState(() => window.innerWidth >= 900);
   useEffect(() => { const f = () => setWide(window.innerWidth >= 900); window.addEventListener("resize", f); return () => window.removeEventListener("resize", f); }, []);
@@ -231,8 +220,8 @@ function BottomNav({ active, onChange, settings, chatUnread, journalUnread }) {
   // Телефон (варіант C): Записи · Клієнти · [+] · Чати · Ще. Решта видимих вкладок — у шторці «Ще».
   const [moreOpen, setMoreOpen] = useState(false);
   if (!wide) {
-    const PRIMARY = ["schedule", "students", "chats"];
-    const prim = PRIMARY.map(id => visible.find(t => t.id === id)).filter(Boolean);
+    const PRIMARY = visible.map(t => t.id).filter(id => navPrimaryOf(settings).includes(id)).slice(0, 3);
+    const prim = PRIMARY.map(id => visible.find(t => t.id === id));
     const rest = visible.filter(t => !PRIMARY.includes(t.id));
     const badgeOf = id => id === 'chats' ? chatUnread : id === 'journal' ? journalUnread : 0;
     const restBadge = rest.reduce((n, t) => n + (badgeOf(t.id) || 0), 0);
@@ -1009,6 +998,8 @@ function AdminApp({ adminUser, ws, onWs }) {
         stickyTime:      settings.stickyTime      ?? "both",
         notifLocation:   settings.notifLocation   ?? "topbar",
         navTabs:         settings.navTabs         ?? [],
+        navPrimary:      settings.navPrimary      ?? null,
+        navCustom:       settings.navCustom       ?? null,
         autoReminders:   settings.autoReminders   ?? [],
         autoWelcome:     settings.autoWelcome,
         autoConfirm:     settings.autoConfirm,
@@ -1097,7 +1088,7 @@ function AdminApp({ adminUser, ws, onWs }) {
     () => (msTarget && masterMs?.id === msTarget && masterMs.v ? applyMasterSettings(settings, masterMs.v) : settings),
     [settings, msTarget, masterMs]);
   // Майстер салону бачить лише розклад, клієнтів і свій профіль
-  const navSettings = ws ? { ...settings, navTabs: MASTER_TABS } : settings;
+  const navSettings = ws ? { ...settings, navTabs: MASTER_TABS, navPrimary: null } : settings;
   const inMasterScope = b => !salonOn || masterOf(b, ownerIid) === masterId;
   const scheduleBookings = salonOn ? bookings.filter(inMasterScope) : bookings;
   // Розклад бачить лише записи свого майстра, тож його setBookings не має «видаляти» чужі: зливаємо результат із рештою,

@@ -1,0 +1,31 @@
+// Вкладки нижньої панелі адмінки (спільне для App.jsx і налаштувань «Вигляд»)
+export const TAB_IDS = [
+  { id:"schedule",  lk:"nav.schedule",  badge:null },
+  { id:"journal",   lk:"nav.journal",   badge:null },
+  { id:"students",  lk:"nav.students",  badge:null },
+  { id:"bookings",  lk:"nav.bookings",  badge:null },
+  { id:"queue",     lk:"nav.queue",     badge:null },
+  { id:"services",  lk:"nav.services",  badge:null },
+  { id:"chats",     lk:"nav.chats",     badge:null },
+  { id:"templates", lk:"nav.templates", badge:null },
+  { id:"stats",     lk:"nav.stats",     badge:null },
+  { id:"settings",  lk:"nav.settings",  badge:null },
+];
+// Телефон: 3 вкладки на панелі (між ними — «+», праворуч — «Ще»)
+export const NAV_PRIMARY_MAX = 3;
+export const NAV_PRIMARY_DEFAULT = ["schedule", "students", "chats"];
+const known = id => TAB_IDS.some(t => t.id === id);
+export function navPrimaryOf(settings) {
+  const p = Array.isArray(settings?.navPrimary) ? settings.navPrimary.filter(known).slice(0, NAV_PRIMARY_MAX) : null;
+  return p && p.length ? p : NAV_PRIMARY_DEFAULT;
+}
+// ПК: видимі вкладки у порядку navTabs; «Налаштування» завжди лишаються (інакше їх не повернути)
+export function navVisibleOf(settings) {
+  const nt = settings?.navTabs;
+  if (!Array.isArray(nt)) return TAB_IDS;
+  const ids = nt.filter(known);
+  if (!ids.includes("settings")) ids.push("settings");
+  // Власний порядок — лише після налаштування в «Вигляді» (navCustom), інакше — стандартний
+  if (!settings.navCustom) return TAB_IDS.filter(t => ids.includes(t.id));
+  return [...new Set(ids)].map(id => TAB_IDS.find(t => t.id === id));
+}
