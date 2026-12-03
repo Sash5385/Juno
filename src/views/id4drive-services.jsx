@@ -57,15 +57,15 @@ const makeIc = () => ({
 // ─── SLOT PREVIEW ────────────────────────────────────────────────
 function SlotPreview({ svc, height=80 }) {
   const theme = useContext(ThemeContext);
-  const { glow, shade } = useFX();
+  const { shade } = useFX();
   const PALETTE = makePalette(theme);
   const c = PALETTE.find(p=>p.id===svc.colorId)?.color || theme.GREEN;
   return (
     <div className="slot-preview" style={{
       height,padding:"8px 10px",
-      background:`linear-gradient(155deg,color-mix(in srgb,${c} 45%,transparent) 0%,color-mix(in srgb,${c} 16%,transparent) 100%)`,
-      border:`1px solid color-mix(in srgb,${c} 55%,transparent)`,
-      boxShadow:`-2px 5px 14px ${shade(0.5)},inset 1px 1px 0 ${glow(0.18)},inset -1px -1px 0 ${shade(0.25)}`,
+      background:`linear-gradient(180deg,color-mix(in srgb,${c} 50%,transparent) 0%,color-mix(in srgb,${c} 18%,transparent) 100%)`,
+      border:`1px solid color-mix(in srgb,${c} 65%,transparent)`,
+      boxShadow:`inset 0 -2px 0 ${shade(0.2)},0 10px 20px -8px color-mix(in srgb,${c} 70%,transparent)`,
       display:"flex",flexDirection:"column",justifyContent:"space-between",
     }}>
       <div style={{fontSize:12,fontWeight:800,color:"#fff",textShadow:`0 1px 2px ${shade(0.5)}`,position:"relative",zIndex:3}}>{svc.name}</div>
@@ -456,8 +456,7 @@ function ServicesBody() {
   const theme = useContext(ThemeContext);
   const css = `
 .slot-preview{position:relative;overflow:hidden;border-radius:14px}
-.slot-preview::before{content:'';position:absolute;pointer-events:none;top:2px;right:8%;width:50%;height:35%;background:radial-gradient(ellipse at top right,rgba(255,255,255,0.22) 0%,transparent 65%);border-radius:50%;filter:blur(1px);z-index:2}
-.slot-preview::after{content:'';position:absolute;pointer-events:none;bottom:0;left:0;right:0;height:30%;background:linear-gradient(to bottom,transparent,rgba(0,0,0,0.18));border-radius:0 0 14px 14px;z-index:2}
+.slot-preview::before{content:'';position:absolute;pointer-events:none;top:3px;left:7%;right:7%;height:44%;max-height:26px;border-radius:12px 12px 45% 45%;background:linear-gradient(180deg,rgba(255,255,255,0.45),rgba(255,255,255,0));z-index:2}
 .drag-item{transition:transform .15s,box-shadow .15s;touch-action:none}
 .drag-item.dragging{opacity:0.85;z-index:50;transform:scale(1.02)}
 @keyframes fade-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
