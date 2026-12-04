@@ -162,3 +162,7 @@ code {
 /* Вертикальний список блоків із проміжком; на ПК разом із .win-cols — колонки */
 .win-gap{display:flex;flex-direction:column;gap:10px}
 @media (min-width:900px){ .win-cols.win-gap{display:block} .win-cols.win-gap>*{margin-bottom:10px} }
+
+/* Нативні списки (select): адмінка завжди темна — без цього Android показував білий фон із білим текстом */
+select { color-scheme: dark; }
+select option, select optgroup { background-color: #141a26; color: #e8edf6; }
