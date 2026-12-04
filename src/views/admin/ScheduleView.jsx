@@ -982,10 +982,13 @@ function ScheduleView({ settings, setSettings, onSlotClick, bookings, setBooking
     const headerOffsetReal = timeCol
       ? timeCol.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop
       : (2 + HEADER_H + 10);
-    const BOTTOM_BUFFER = 56; // місце під плашку суми дня знизу + запас на неточність вимірювання
+    // Знизу: внутрішній відступ контейнера + плашка суми дня (≈22px з marginTop) + 4px запасу.
+    // Раніше був фіксований запас 56px без урахування padding — знизу лишалась порожня смуга.
+    const padB = parseFloat(getComputedStyle(el).paddingBottom) || 0;
+    const BOTTOM_BUFFER = padB + 26;
     const usableH = Math.max(200, el.clientHeight - headerOffsetReal - BOTTOM_BUFFER);
     const autoPxPerMinBase = availGridH / totalMin; // той самий множник, що й у реальному PX_PER_MIN
-    let targetHpx = Math.max(30, Math.round(usableH / (n * autoPxPerMinBase))); // нижня межа 30 (а не 60) — довгий день теж вміщується
+    let targetHpx = Math.max(30, Math.floor(usableH / (n * autoPxPerMinBase))); // floor — щоб не вилазило за край // нижня межа 30 (а не 60) — довгий день теж вміщується
     // Тест «Авто за найкоротшим записом»: найкоротший запис дня — не нижче 44px (ім'я + час), решта — скролом.
     if (settings.slotMinH && Number.isFinite(minDur)) targetHpx = Math.min(160, Math.max(targetHpx, Math.ceil(44 / (minDur * autoPxPerMinBase))));
     // Мета "Авто" — бачити ВСІ записи одразу, без ручного скролу (не просто
@@ -999,6 +1002,20 @@ function ScheduleView({ settings, setSettings, onSlotClick, bookings, setBooking
     });
   };
   useEffect(() => { runAutoHeightRef.current(); }, [settings.autoHourHeight, settings.slotMinH]);
+  // Змінилась висота контейнера розкладу (адресний рядок, банер оновлення, поворот) — перерахувати «Авто»
+  useEffect(() => {
+    const el = gridRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    let lastH = el.clientHeight, t = 0;
+    const ro = new ResizeObserver(() => {
+      const h = el.clientHeight;
+      if (Math.abs(h - lastH) < 2) return;
+      lastH = h; clearTimeout(t);
+      t = setTimeout(() => runAutoHeightRef.current?.(), 120);
+    });
+    ro.observe(el);
+    return () => { ro.disconnect(); clearTimeout(t); };
+  }, []);
   // Span видимих днів змінився відносно останнього розрахунку (нові записи/слоти) — перерахувати.
   useEffect(() => {
     if (!settings.autoHourHeight) return;

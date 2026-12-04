@@ -1,4 +1,4 @@
-import { useState, useEffect, useContext, useMemo, lazy, Suspense } from "react";
+import { useState, useEffect, useLayoutEffect, useRef, useContext, useMemo, lazy, Suspense } from "react";
 import { createPortal } from "react-dom";
 import { MetalIcon } from "../MetalIcon";
 import { ThemeContext } from "../theme.js";
@@ -92,7 +92,30 @@ export default function AllMastersView({ bookings, staff, settings, onPick, onVi
   // «N годин» — скільки годин вміщається на екрані (Авто — весь діапазон записів); «N діб» — скільки колонок майстрів на екрані
   const wantHours = settings.autoHourHeight ? Math.max(6, Math.min(16, hours.length)) : Math.max(1, ((Number(settings.workEnd) || 18) - (Number(settings.workStart) || 9)) * 60 / (Number(settings.hourHeightPx) || 60));
   const END_PAD = 10; // запас знизу: остання картка не обрізається заокругленням колонки
-  const HOUR_H = Math.max(26, Math.round(Math.max(240, win.h - 335) / wantHours)); // 335 — шапка, навігація і підсумок дня
+  // Висота під години: реально виміряна (висота контейнера мінус шапка/підсумок), до першого виміру — оцінка win.h - 335
+  const boxRef = useRef(null), gridRef = useRef(null);
+  const [fitH, setFitH] = useState(0);
+  const HOUR_H = Math.max(26, Math.floor((fitH > 0 ? fitH : Math.max(240, win.h - 335)) / wantHours));
+  useLayoutEffect(() => {
+    const box = boxRef.current, grid = gridRef.current;
+    if (!box || !grid) return;
+    const measure = () => {
+      // Низ вмісту — найнижчий дочірній елемент у потоці (модалки/fixed не рахуємо)
+      let bottom = 0;
+      for (const ch of box.children) { const ps = getComputedStyle(ch).position; if (ps === "fixed" || ps === "absolute") continue; bottom = Math.max(bottom, ch.getBoundingClientRect().bottom); }
+      if (!bottom) return;
+      const bTop = box.getBoundingClientRect().top - box.scrollTop;
+      const contentH = bottom - bTop + (parseFloat(getComputedStyle(box).paddingBottom) || 0);
+      const overhead = contentH - grid.offsetHeight + END_PAD;  // усе, крім самих годин
+      const next = Math.max(240, Math.floor(box.clientHeight - overhead - 2));
+      setFitH(prev => (Math.abs(prev - next) > 1 ? next : prev));
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(box);
+    return () => ro.disconnect();
+  });
   // Скільки майстрів на екрані: вибір 1–5 (запам'ятовується на пристрої); без вибору — телефон 1, інакше «N діб» зверху.
   // Гортання вбік прилипає до колонки.
   const phone = win.w < 480;
@@ -105,7 +128,7 @@ export default function AllMastersView({ bookings, staff, settings, onPick, onVi
 
   return (
     // Вкладка розкладу не прокручується (overflow hidden) — свій скрол, щоб підказка внизу не ховалась під нижнім меню
-    <div style={{ color: TEXT, display: "flex", flexDirection: "column", gap: 10, height: "100%", overflowY: "auto", paddingBottom: 12, boxSizing: "border-box" }}>
+    <div ref={boxRef} style={{ color: TEXT, display: "flex", flexDirection: "column", gap: 10, height: "100%", overflowY: "auto", paddingBottom: 12, boxSizing: "border-box" }}>
       {keyPortalEl && createPortal(
         <button className="tb-metal" onClick={() => setCalOpen(true)} title="Місячний календар" aria-label="Місячний календар">
           <MetalIcon name="calendar" size={22} />
@@ -132,7 +155,7 @@ export default function AllMastersView({ bookings, staff, settings, onPick, onVi
           {/* Вісь часу: години великим, :30 — дрібно; поточний час — червона плашка */}
           <div style={{ width: AXIS_W, flexShrink: 0 }}>
             <div style={{ height: 46 }} />
-            <div style={{ position: "relative", height: hours.length * HOUR_H + END_PAD }}>
+            <div ref={gridRef} style={{ position: "relative", height: hours.length * HOUR_H + END_PAD }}>
               {hours.map((h, i) => (
                 <div key={h}>
                   <div style={{ position: "absolute", top: i * HOUR_H - 7, right: 6, fontSize: 12, fontWeight: 800, color: TEXT, opacity: 0.85 }}>{`${Math.floor(h / 60)}:00`}</div>
