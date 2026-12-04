@@ -133,6 +133,13 @@ body, html, #root { margin:0; padding:0; }
   background: linear-gradient(180deg, rgba(255,255,255,0.42), rgba(255,255,255,0));
 }
 .cal-neon .slot-colored::after { display: none; }
+/* Стиль плиток «Плоский»: заливка кольором з прозорістю, чітка кольорова рамка, без глянцю */
+.cal-neon.tile-flat .slot-colored, .tile-flat .cal-neon .slot-colored {
+  background: color-mix(in srgb, var(--c) 34%, #2b3048);
+  border: 1.5px solid color-mix(in srgb, var(--c) 85%, #fff);
+  box-shadow: 0 4px 10px -6px rgba(0,0,0,0.5);
+}
+.cal-neon.tile-flat .slot-colored::before, .tile-flat .cal-neon .slot-colored::before { display: none; }
 @keyframes pulse-ring {
   0%   { opacity: 0.9; transform: scale(0.99); }
   60%  { opacity: 0;   transform: scale(1.03); }

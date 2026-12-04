@@ -1653,6 +1653,24 @@ select{color-scheme:dark}
             </div>
             <Toggle color={svColor(settings.autoStudentColors !== false)} on={settings.autoStudentColors !== false} onChange={v=>upd("autoStudentColors",v)}/>
           </div>
+          <div style={{borderRadius:14,padding:"12px 14px",marginTop:5,background:`linear-gradient(145deg,${SURF_HI},${SURFACE})`,boxShadow:SO}}>
+            <div style={{fontSize:14,fontWeight:600,color:TEXT}}>Стиль плиток записів</div>
+            <div style={{fontSize:11.5,color:DIM,marginTop:2}}>Плоский — заливка кольором і чітка рамка; Гель — глянцевий напівпрозорий.</div>
+            <div style={{display:"flex",gap:6,marginTop:8}}>
+              {[["flat","Плоский"],["gel","Гель"]].map(([v,l])=>{ const on=(settings.tileStyle||"flat")===v; return (
+                <button key={v} onClick={()=>upd("tileStyle",v)} style={{flex:1,minWidth:0,padding:"8px 6px",borderRadius:10,border:`1px solid ${on?ACCENT:"rgba(255,255,255,0.12)"}`,background:on?`color-mix(in srgb, ${ACCENT} 22%, transparent)`:"transparent",color:on?TEXT:DIM,fontFamily:"inherit",fontSize:12.5,fontWeight:700,cursor:"pointer"}}>{l}</button>
+              ); })}
+            </div>
+          </div>
+          <div style={{borderRadius:14,padding:"12px 14px",marginTop:5,background:`linear-gradient(145deg,${SURF_HI},${SURFACE})`,boxShadow:SO}}>
+            <div style={{fontSize:14,fontWeight:600,color:TEXT}}>Колір плиток</div>
+            <div style={{fontSize:11.5,color:DIM,marginTop:2}}>Від клієнта — у кожного клієнта свій колір; від майстра — колір майстра салону (для одного майстра — колір клієнта).</div>
+            <div style={{display:"flex",gap:6,marginTop:8}}>
+              {[["client","Клієнта"],["master","Майстра"]].map(([v,l])=>{ const on=(settings.tileColor||"client")===v; return (
+                <button key={v} onClick={()=>upd("tileColor",v)} style={{flex:1,minWidth:0,padding:"8px 6px",borderRadius:10,border:`1px solid ${on?ACCENT:"rgba(255,255,255,0.12)"}`,background:on?`color-mix(in srgb, ${ACCENT} 22%, transparent)`:"transparent",color:on?TEXT:DIM,fontFamily:"inherit",fontSize:12.5,fontWeight:700,cursor:"pointer"}}>{l}</button>
+              ); })}
+            </div>
+          </div>
         </div>
       );
 

@@ -144,7 +144,7 @@ export default function AllMastersView({ bookings, staff, settings, onPick, onVi
               )}
             </div>
           </div>
-          <div className="cal-neon am-scroll" style={{ flex: 1, minWidth: 0, overflowX: "auto", WebkitOverflowScrolling: "touch", scrollSnapType: "x mandatory", scrollbarWidth: "none" }}>
+          <div className={`cal-neon am-scroll${settings.tileStyle === "gel" ? "" : " tile-flat"}`} style={{ flex: 1, minWidth: 0, overflowX: "auto", WebkitOverflowScrolling: "touch", scrollSnapType: "x mandatory", scrollbarWidth: "none" }}>
           <div style={{ display: "flex", minWidth: staff.length * COL_W }}>
           {staff.map((m) => {
             const list = byMaster.get(m.id) || [];
@@ -173,7 +173,7 @@ export default function AllMastersView({ bookings, staff, settings, onPick, onVi
                     const top = ((b.startMin - from) / 60) * HOUR_H + 1;
                     const h = Math.max(22, (b.durMin / 60) * HOUR_H - 2);
                     const blocked = b.type === "block";
-                    const c = colorOfB(b);
+                    const c = settings.tileColor === "master" && m.color ? m.color : colorOfB(b);
                     const price = blocked ? 0 : computeBookingPrice(b, services);
                     const [fName, ...rest] = String(b.name || "").split(" ");
                     const lName = rest.join(" ");

@@ -163,7 +163,7 @@ function LessonRatePanel({ b, cx, cy, title, onSave, onClose }) {
     </div>, document.body);
 }
 
-function ScheduleView({ settings, setSettings, onSlotClick, bookings, setBookings, activeDragIds, navTo, slotExistsRef, openSlotsRef, jumpTarget, setJumpTarget, onViewStudent }) {
+function ScheduleView({ settings, setSettings, onSlotClick, bookings, setBookings, activeDragIds, navTo, slotExistsRef, openSlotsRef, jumpTarget, setJumpTarget, onViewStudent, masterColor }) {
   const { BG, BG_DEEP, SURFACE, SURF_HI, SURF_LO, BORDER, TEXT, DIM, FAINT, ACCENT, ACC_HI, BLUE, GREEN, RED, SO, SI, STRIPE_A, STRIPE_B, GLOW, SHADE, INK } = useContext(ThemeContext);
   const isLight = BG !== "#1c1d21";
   const neonCal = true; // «Неонове сяйво» завжди увімкнено
@@ -1956,7 +1956,8 @@ function ScheduleView({ settings, setSettings, onSlotClick, bookings, setBooking
     const key = b.userId || b.phone || b.name || b.id;
     return studentColorMap[key] || STUDENT_PALETTE[0];
   };
-  const slotColor = (b) => studentColor(b);
+  // Колір плитки: клієнта (за замовчуванням) або майстра — налаштування «Колір плиток»
+  const slotColor = (b) => (settings.tileColor === "master" && masterColor) ? masterColor : studentColor(b);
 
 
   const [confirmDlg, confirmNode] = useConfirm();
@@ -2327,7 +2328,7 @@ function ScheduleView({ settings, setSettings, onSlotClick, bookings, setBooking
             }
           }}
           onContextMenu={e=>e.preventDefault()}
-          className="schedule-scroll cal-neon"
+          className={`schedule-scroll cal-neon${settings.tileStyle === "gel" ? "" : " tile-flat"}`}
           style={{flex:1, overflowX:"auto", overflowY:"auto", touchAction:"pan-x pan-y", WebkitOverflowScrolling:"touch", userSelect:"none", WebkitUserSelect:"none", scrollbarWidth:"none", willChange:"scroll-position"}}
         >
           <div ref={gridWrapRef} style={{display:"flex", paddingTop:2}}>
