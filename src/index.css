@@ -17,7 +17,7 @@
 
   font: 18px/145% var(--sans);
   letter-spacing: 0.18px;
-  color-scheme: light dark;
+  color-scheme: dark; /* адмінка завжди темна: нативні поля дати/часу й списки — теж темні */
   color: var(--text);
   background: linear-gradient(180deg, #e8b0cc 0%, #f5a565 55%, #f8b83e 100%);
   font-synthesis: none;
