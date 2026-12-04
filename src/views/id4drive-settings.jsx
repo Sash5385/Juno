@@ -1653,6 +1653,13 @@ select{color-scheme:dark}
             </div>
             <Toggle color={svColor(settings.autoStudentColors !== false)} on={settings.autoStudentColors !== false} onChange={v=>upd("autoStudentColors",v)}/>
           </div>
+          <div style={{borderRadius:14,padding:"12px 14px",marginTop:5,background:`linear-gradient(145deg,${SURF_HI},${SURFACE})`,boxShadow:SO,display:"flex",alignItems:"center",justifyContent:"space-between",gap:10}}>
+            <div style={{minWidth:0}}>
+              <div style={{fontSize:14,fontWeight:600,color:TEXT}}>Порядковий номер запису</div>
+              <div style={{fontSize:11.5,color:DIM,marginTop:2}}>Кружечок з номером візиту клієнта на плитці запису</div>
+            </div>
+            <Toggle color={svColor(settings.showVisitNo === true)} on={settings.showVisitNo === true} onChange={v=>upd("showVisitNo",v)}/>
+          </div>
           <div style={{borderRadius:14,padding:"12px 14px",marginTop:5,background:`linear-gradient(145deg,${SURF_HI},${SURFACE})`,boxShadow:SO}}>
             <div style={{fontSize:14,fontWeight:600,color:TEXT}}>Вид плиток</div>
             <div style={{fontSize:11.5,color:DIM,marginTop:2}}>Гель — глянцевий напівпрозорий (за замовчуванням); Плоский — заливка кольором, чітка рамка, текст зліва.</div>

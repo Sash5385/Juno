@@ -3031,7 +3031,7 @@ function ScheduleView({ settings, setSettings, onSlotClick, bookings, setBooking
                   ["crown", _plain && !!b.isVipOnly && height >= 14, 11],
                   ["time",  _plain && height >= 14 && showTime, _timeW],
                   ["queue", _queueTop, 10 + 4.5 * String(queueCount).length + 6],
-                  ["count", _plain && cumulativeHoursMap[b.id] != null && height >= 20, 10],
+                  ["count", _plain && settings.showVisitNo === true && cumulativeHoursMap[b.id] != null && height >= 20, 10],
                 ];
                 const _rowShow = {}; let _rowUsed = 0;
                 _rowWant.forEach(([k, want, w]) => { if (want && _rowUsed + w + (_rowUsed ? 2 : 0) <= _rowAW) { _rowShow[k] = true; _rowUsed += w + (_rowUsed ? 2 : 0); } });
