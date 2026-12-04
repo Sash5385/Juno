@@ -9,6 +9,7 @@ import { useAllCols, allColsEffective } from "../allCols";
 import { makeGlobalCSS, computeBookingPrice, STUDENT_PALETTE } from "./admin/shared.jsx";
 import { MANUAL_DEFAULT_COLOR } from "../studentColors";
 import { money } from "../currency";
+import { serviceColorOf } from "../svcPalette";
 
 const MonthCalendarSheet = lazy(() => import("./id4drive-admin-v5").then(m => ({ default: m.MonthCalendarSheet })));
 
@@ -22,7 +23,8 @@ const SKIP = new Set(["vip-slot", "personal"]);
 
 
 export default function AllMastersView({ bookings, staff, settings, onPick, onViewStudent }) {
-  const { TEXT, DIM, FAINT, SURFACE, SURF_HI, SURF_LO, BORDER, ACCENT, GREEN, GLOW, SHADE, INK } = useContext(ThemeContext);
+  const theme = useContext(ThemeContext);
+  const { TEXT, DIM, FAINT, SURFACE, SURF_HI, SURF_LO, BORDER, ACCENT, GREEN, GLOW, SHADE, INK } = theme;
   // Поточний час (червона лінія), оновлюється щохвилини
   const [nowMin, setNowMin] = useState(() => { const n = new Date(); return n.getHours() * 60 + n.getMinutes(); });
   useEffect(() => { const t = setInterval(() => { const n = new Date(); setNowMin(n.getHours() * 60 + n.getMinutes()); }, 60000); return () => clearInterval(t); }, []);
@@ -173,7 +175,7 @@ export default function AllMastersView({ bookings, staff, settings, onPick, onVi
                     const top = ((b.startMin - from) / 60) * HOUR_H + 1;
                     const h = Math.max(22, (b.durMin / 60) * HOUR_H - 2);
                     const blocked = b.type === "block";
-                    const c = settings.tileColor === "master" && m.color ? m.color : colorOfB(b);
+                    const c = settings.tileColor === "master" && m.color ? m.color : (settings.tileColor === "service" && serviceColorOf(b, services, theme)) || colorOfB(b);
                     const price = blocked ? 0 : computeBookingPrice(b, services);
                     const [fName, ...rest] = String(b.name || "").split(" ");
                     const lName = rest.join(" ");
@@ -212,7 +214,7 @@ export default function AllMastersView({ bookings, staff, settings, onPick, onVi
                             </span>
                           );
                         })()}
-                        <span style={{ position: "absolute", top: 13, left: 3, right: 3, bottom: 2, display: "flex", flexDirection: "column", justifyContent: "center", alignItems: "center", gap: 1, overflow: "hidden" }}>
+                        <span style={{ position: "absolute", top: 13, left: 3, right: 3, bottom: 2, display: "flex", flexDirection: "column", justifyContent: "center", alignItems: settings.tileStyle === "gel" ? "center" : "flex-start", textAlign: settings.tileStyle === "gel" ? "center" : "left", gap: 1, overflow: "hidden" }}>
                           {blocked ? <span style={{ fontSize: 10, fontWeight: 700, color: DIM }}>Блок</span> : lines.slice(0, maxLines).map(([t, w, col], i) => (
                             <span key={i} style={{ fontSize: fs, fontWeight: w, color: col, lineHeight: 1.2, width: "100%", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{t}</span>
                           ))}

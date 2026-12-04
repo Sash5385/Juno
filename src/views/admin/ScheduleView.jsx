@@ -6,6 +6,7 @@ import { update, get, onValue, off, remove } from "firebase/database";
 import { iRef, slotRoot, newBookingMasterFields } from "../../firebase";
 import { bufferOf } from "../../addons";
 import { ThemeContext, GOLD } from "../../theme.js";
+import { serviceColorOf } from "../../svcPalette";
 import { useFX } from "../../ui";
 import { useConfirm } from "../../ConfirmModal";
 import { FOG_STYLE } from "../../uiStyles";
@@ -1957,7 +1958,9 @@ function ScheduleView({ settings, setSettings, onSlotClick, bookings, setBooking
     return studentColorMap[key] || STUDENT_PALETTE[0];
   };
   // Колір плитки: клієнта (за замовчуванням) або майстра — налаштування «Колір плиток»
-  const slotColor = (b) => (settings.tileColor === "master" && masterColor) ? masterColor : studentColor(b);
+  const _theme = useContext(ThemeContext);
+  const slotColor = (b) => (settings.tileColor === "master" && masterColor) ? masterColor
+    : (settings.tileColor === "service" && serviceColorOf(b, settings.services, _theme)) || studentColor(b);
 
 
   const [confirmDlg, confirmNode] = useConfirm();
@@ -3285,13 +3288,14 @@ function ScheduleView({ settings, setSettings, onSlotClick, bookings, setBooking
                           <div style={{
                             position:"absolute", top:textTop, left:2, right:2, bottom: _botRes,
                             display:"flex", flexDirection:"column", justifyContent:"center",
-                            alignItems:"center", gap:1,
+                            alignItems: settings.tileStyle === "gel" ? "center" : "flex-start", gap:1,
+                            paddingLeft: settings.tileStyle === "gel" ? 0 : 3,
                             overflow:"hidden", zIndex:2,
                           }}>
                             {lines.map((ln, i) => (
                               <div key={i} style={{
                                 fontSize: fs, fontWeight: ln.w, color: ln.c,
-                                lineHeight: 1.2, textAlign:"center",
+                                lineHeight: 1.2, textAlign: settings.tileStyle === "gel" ? "center" : "left",
                                 whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis",
                                 width:"100%", boxSizing:"border-box", paddingRight:_padFor(i),
                                 // Надбавка (GOLD) інакше зливається з жовтим кольором слоту —

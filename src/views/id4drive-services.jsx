@@ -10,18 +10,8 @@ import ServicesFog from "./ServicesFog";
 import { rawAddons, normAddons, bufferOf, ADDON_MINUTES, BUFFER_OPTIONS, MAX_ADDONS } from "../addons";
 import { cur, money } from "../currency";
 
-export const makePalette = ({GREEN, GOLD, BLUE, PURPLE, ACCENT, TEAL}) => [
-  { id:"green",   name:"Зелений",    color:GREEN  },
-  { id:"yellow",  name:"Жовтий",     color:GOLD   },
-  { id:"blue",    name:"Синій",      color:BLUE   },
-  { id:"purple",  name:"Фіолетовий", color:PURPLE },
-  { id:"red",     name:"Червоний",   color:ACCENT },
-  { id:"teal",    name:"Бірюзовий",  color:TEAL   },
-  { id:"pink",    name:"Рожевий",    color:"#f472b6" },
-  { id:"orange",  name:"Оранжевий",  color:"#fb923c" },
-  { id:"indigo",  name:"Індиго",     color:"#818cf8" },
-  { id:"lime",    name:"Лайм",       color:"#a3e635" },
-];
+export { makePalette } from "../svcPalette";
+import { makePalette } from "../svcPalette";
 
 const makeCategories = ({TEXT, PURPLE, BLUE, TEAL}) => ({
   "cat-all": { name:"Всі клієнти", color:TEXT   },
