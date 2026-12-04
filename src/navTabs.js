@@ -17,6 +17,15 @@ export const TAB_ICON = {
   schedule:["calendar","#2563eb"], bookings:["list","#059669"], students:["users","#7c3aed"], services:["tag","#ea580c"], chats:["chat","#047857"],
   templates:["note","#d97706"], stats:["chart","#6d28d9"], settings:["gear","#334155"], queue:["list","#7c3aed"], journal:["clipboard","#0891b2"],
 };
+// Колір акценту панелі: [основний, світлий, підпис, середній]
+export const NAV_ACCENTS = {
+  blue:   ["#2563eb", "#93c5fd", "#7fb2ff", "#60a5fa"],
+  violet: ["#7c3aed", "#c4b5fd", "#b9a4ff", "#a78bfa"],
+  teal:   ["#0d9488", "#5eead4", "#5fe0cf", "#2dd4bf"],
+  orange: ["#ea580c", "#fdba74", "#ffb27a", "#fb923c"],
+  pink:   ["#db2777", "#f9a8d4", "#ff9fcf", "#f472b6"],
+};
+export const navAccentOf = s => NAV_ACCENTS[s?.navAccent] || NAV_ACCENTS.blue;
 // Телефон: 3 вкладки на панелі (між ними — «+», праворуч — «Ще»)
 export const NAV_PRIMARY_MAX = 3;
 export const NAV_PRIMARY_DEFAULT = ["schedule", "students", "chats"];
@@ -41,7 +50,7 @@ export const navPlusOf = settings => NAV_PLUS_MODES.includes(settings?.navPlus) 
 
 // Налаштування панелі лише для цього пристрою (localStorage) — перекривають спільні з акаунта
 const NAV_LOCAL_KEY = "juno_nav_local";
-const NAV_KEYS = ["navTabs", "navPrimary", "navCustom", "navPlus"];
+const NAV_KEYS = ["navTabs", "navPrimary", "navCustom", "navPlus", "navAccent"];
 export const pickNav = s => Object.fromEntries(NAV_KEYS.map(k => [k, s?.[k] ?? null]));
 export function readNavLocal() {
   try { const v = JSON.parse(localStorage.getItem(NAV_LOCAL_KEY) || "null"); return v && typeof v === "object" ? v : null; } catch { return null; }

@@ -19,7 +19,7 @@ import PasskeySettings from "../PasskeySettings";
 import { skipAutoPasskeyOnce } from "../passkeys";
 import { deleteAccountRequest } from "../deleteAccountApi";
 import { UI_SCALES, readUiScale, setUiScale } from "../uiScale.js";
-import { TAB_IDS, TAB_ICON, NAV_PRIMARY_MAX, navPrimaryOf, navVisibleOf, navPlusOf, useNavLocal, writeNavLocal, pickNav } from "../navTabs";
+import { TAB_IDS, TAB_ICON, NAV_PRIMARY_MAX, navPrimaryOf, navVisibleOf, navPlusOf, NAV_ACCENTS, navAccentOf, useNavLocal, writeNavLocal, pickNav } from "../navTabs";
 import { iRef, iStorageRef, iGalleryStorageRef, auth } from "../firebase";
 import { LangContext } from "../App";
 import { ThemeContext } from "../theme.js";
@@ -310,7 +310,7 @@ function NavBarEditor({ settings: accSettings, setSettings: setAccSettings }) {
   const move = (i, d) => { const o = [...order]; const j = i + d; if (j < 0 || j >= o.length) return; [o[i], o[j]] = [o[j], o[i]]; save(o, shown, prim); };
   const toggleShow = id => { if (id === "settings") return; const sh = new Set(shown); sh.has(id) ? sh.delete(id) : sh.add(id); save(order, sh, prim); };
   const togglePrim = id => { if (!shown.has(id)) return; const on = prim.includes(id); if (!on && prim.length >= NAV_PRIMARY_MAX) return; save(order, shown, on ? prim.filter(x => x !== id) : [...prim, id]); };
-  const reset = () => setSettings(s => ({ ...s, navCustom: null, navPlus: null, navTabs: TAB_IDS.map(t => t.id).filter(id => id !== "queue"), navPrimary: null }));
+  const reset = () => setSettings(s => ({ ...s, navCustom: null, navPlus: null, navAccent: null, navTabs: TAB_IDS.map(t => t.id).filter(id => id !== "queue"), navPrimary: null }));
   const phone = order.filter(id => shown.has(id) && prim.includes(id)).map(id => tl(TAB_IDS.find(t => t.id === id).lk));
   const btn = (dis) => ({ width:30,height:30,borderRadius:8,border:`1px solid ${BORDER}`,background:"rgba(255,255,255,0.05)",color:dis?FAINT:TEXT,cursor:dis?"default":"pointer",fontSize:14,fontFamily:"inherit",padding:0,flexShrink:0,opacity:dis?0.4:1 });
   return (
@@ -320,6 +320,16 @@ function NavBarEditor({ settings: accSettings, setSettings: setAccSettings }) {
       </Row>
       <div style={{height:8}}/>
       <Hint style={{marginBottom:8}}>Кнопка з телефоном — вкладка на нижній панелі телефона (до трьох). Решта видимих вкладок — у «Ще». На ПК видно всі видимі вкладки в цьому порядку.</Hint>
+      <RowBlock color={navAccentOf(settings)[0]} label="Колір панелі" hint="Активна вкладка, кнопка «+» і «Ще»">
+        <div style={{display:"flex",gap:10,flexWrap:"wrap"}}>
+          {Object.entries(NAV_ACCENTS).map(([id,[c,hi]]) => {
+            const on = navAccentOf(settings) === NAV_ACCENTS[id];
+            return <button key={id} aria-label={{blue:"Синій",violet:"Фіолетовий",teal:"Бірюзовий",orange:"Помаранчевий",pink:"Рожевий"}[id]} aria-pressed={on} onClick={()=>setSettings(s=>({...s,navAccent:id}))}
+              style={{width:34,height:34,borderRadius:"50%",cursor:"pointer",padding:0,background:`linear-gradient(145deg,${hi},${c})`,
+                border:on?"2px solid #fff":"2px solid transparent",boxShadow:on?`0 0 0 2px ${c},0 0 12px ${c}99`:"0 2px 6px rgba(0,0,0,0.35)"}}/>;
+          })}
+        </div>
+      </RowBlock>
       <RowBlock color={BLUE} label="Кнопка «+»" hint="Що відкриває кругла кнопка посередині панелі телефона. Довге натискання — меню всіх дій">
         <div style={{display:"flex",gap:6}}>
           {[["booking","Новий запис"],["student","Новий клієнт"],["off","Сховати"]].map(([id,lb])=>(

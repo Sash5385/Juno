@@ -49,7 +49,7 @@ const Loader = () => (
 );
 
 import { setCurrency } from "./currency";
-import { TAB_IDS, TAB_ICON, navPrimaryOf, navVisibleOf, navPlusOf, useNavLocal } from "./navTabs";
+import { TAB_IDS, TAB_ICON, navAccentOf, navPrimaryOf, navVisibleOf, navPlusOf, useNavLocal } from "./navTabs";
 import { BG, BG_DEEP, SURFACE, SURF_HI, SURF_LO, BORDER, TEXT, DIM, FAINT, ACCENT, ACC_HI, GREEN, BLUE, GOLD, SO } from "./theme.js";
 
 // ─── CSS ────────────────────────────────────────────────────────
@@ -213,7 +213,8 @@ function BottomNav({ active, onChange, settings: accSettings, chatUnread, journa
   // «Плитки» (стиль Туман): окрема скляна плитка на кожну вкладку, активна — градієнтна плитка. Підписи сховані (title/aria-label лишаються).
   const tileBg = "rgba(255,255,255,0.07)";
   const tileBorder = "rgba(255,255,255,0.14)";
-  const activeGrad = "linear-gradient(145deg,#93c5fd,#60a5fa)";
+  const [acc, accHi, accTx, accMid] = navAccentOf(settings); // колір акценту панелі (Налаштування → Нижня панель)
+  const activeGrad = `linear-gradient(145deg,${accHi},${accMid})`;
 
   // Телефон (варіант C): Записи · Клієнти · [+] · Чати · Ще. Решта видимих вкладок — у шторці «Ще».
   const [moreOpen, setMoreOpen] = useState(false);
@@ -240,7 +241,7 @@ function BottomNav({ active, onChange, settings: accSettings, chatUnread, journa
           {dots.map((c, i) => <span key={i} style={{width:7,height:7,borderRadius:"50%",background:c,boxShadow:`0 0 0 1.5px rgba(20,23,36,0.9),0 0 6px ${c}`}}/>)}
         </div>}
         {icon}
-        <span style={{fontSize:11,fontWeight:700,whiteSpace:"nowrap",maxWidth:"100%",overflow:"hidden",textOverflow:"ellipsis",color:on?"#7fb2ff":"rgba(255,255,255,0.6)"}}>{label}</span>
+        <span style={{fontSize:11,fontWeight:700,whiteSpace:"nowrap",maxWidth:"100%",overflow:"hidden",textOverflow:"ellipsis",color:on?accTx:"rgba(255,255,255,0.6)"}}>{label}</span>
       </button>
     );
     const plusMode = navPlusOf(settings);
@@ -295,8 +296,8 @@ function BottomNav({ active, onChange, settings: accSettings, chatUnread, journa
               {rest.map(t => (
                 <button key={t.id} onClick={()=>{ setMoreOpen(false); onChange(t.id); }} style={{position:"relative",display:"flex",flexDirection:"column",alignItems:"center",gap:6,
                   padding:"10px 4px",borderRadius:14,cursor:"pointer",fontFamily:"inherit",fontSize:12,fontWeight:700,color:"#eef0f7",
-                  background: t.id===active ? "rgba(96,165,250,0.18)" : "rgba(255,255,255,0.05)",
-                  border:`1px solid ${t.id===active ? "rgba(96,165,250,0.55)" : "rgba(255,255,255,0.08)"}`}}>
+                  background: t.id===active ? `color-mix(in srgb,${acc} 20%,transparent)` : "rgba(255,255,255,0.05)",
+                  border:`1px solid ${t.id===active ? `color-mix(in srgb,${acc} 60%,transparent)` : "rgba(255,255,255,0.08)"}`}}>
                   <Badge n={badgeOf(t.id)}/>
                   {TabIcons[t.id]?.(40, t.id===active)}
                   <span style={{maxWidth:"100%",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{tl(t.lk)}</span>
@@ -314,13 +315,13 @@ function BottomNav({ active, onChange, settings: accSettings, chatUnread, journa
           {prim.slice(0,2).map(t => <Item key={t.id} label={tl(t.lk)} on={active===t.id} badge={badgeOf(t.id)}
             onClick={()=>{ setMoreOpen(false); onChange(t.id); }} icon={TabIcons[t.id]?.(36, active===t.id)}/>)}
           {plusMode !== "off" && <button onClick={newBooking} aria-label={plusMode === "student" ? "Новий клієнт" : "Новий запис"} onPointerDown={lpStart} onPointerUp={lpCancel} onPointerLeave={lpCancel} onPointerCancel={lpCancel} onContextMenu={e=>e.preventDefault()} style={{WebkitTouchCallout:"none",userSelect:"none",flex:"1 1 0",minWidth:0,background:"transparent",border:"none",cursor:"pointer",display:"flex",justifyContent:"center",padding:0,marginTop:-18}}>
-            <MetalIcon name={plusMode === "student" ? "user" : "plus"} size={54} color="#2563eb" style={{boxShadow:"0 6px 16px rgba(0,0,0,0.5),0 0 0 3px rgba(20,23,36,0.9),inset 0 1px 0 #fff,inset 0 -2px 3px rgba(0,0,0,0.2)"}}/>
+            <MetalIcon name={plusMode === "student" ? "user" : "plus"} size={54} color={acc} style={{boxShadow:"0 6px 16px rgba(0,0,0,0.5),0 0 0 3px rgba(20,23,36,0.9),inset 0 1px 0 #fff,inset 0 -2px 3px rgba(0,0,0,0.2)"}}/>
           </button>}
           {prim.slice(2).map(t => <Item key={t.id} label={tl(t.lk)} on={active===t.id} badge={badgeOf(t.id)}
             onClick={()=>{ setMoreOpen(false); onChange(t.id); }} icon={TabIcons[t.id]?.(36, active===t.id)}/>)}
           {rest.length > 0 && <Item label="Ще" on={restActive || moreOpen} badge={restBadge} dots={restDots} onClick={()=>setMoreOpen(o=>!o)}
-            icon={<MetalIcon name="more" size={36} color={restActive||moreOpen ? "#2563eb" : "color-mix(in srgb,#475569 60%,#6b7280)"}
-              style={restActive||moreOpen ? {boxShadow:"0 0 0 2px #2563eb,0 0 12px #2563eb99,0 3px 7px rgba(0,0,0,0.45),inset 0 1px 0 #fff"} : undefined}/>}/>}
+            icon={<MetalIcon name="more" size={36} color={restActive||moreOpen ? acc : "color-mix(in srgb,#475569 60%,#6b7280)"}
+              style={restActive||moreOpen ? {boxShadow:`0 0 0 2px ${acc},0 0 12px ${acc}99,0 3px 7px rgba(0,0,0,0.45),inset 0 1px 0 #fff`} : undefined}/>}/>}
         </div>
       </div>
     );
@@ -347,7 +348,7 @@ function BottomNav({ active, onChange, settings: accSettings, chatUnread, journa
             background: isActive ? activeGrad : tileBg,
             border:`1px solid ${isActive ? "transparent" : tileBorder}`,
             backdropFilter:"blur(16px)", WebkitBackdropFilter:"blur(16px)",
-            boxShadow: isActive ? "0 6px 14px rgba(96,165,250,0.4)" : "none",
+            boxShadow: isActive ? `0 6px 14px ${accMid}66` : "none",
             cursor:"pointer",borderRadius:14,
             display:"flex",alignItems:"center",justifyContent:"center",
             position:"relative",
@@ -1044,6 +1045,7 @@ function AdminApp({ adminUser, ws, onWs }) {
         navPrimary:      settings.navPrimary      ?? null,
         navCustom:       settings.navCustom       ?? null,
         navPlus:         settings.navPlus         ?? null,
+        navAccent:       settings.navAccent       ?? null,
         autoReminders:   settings.autoReminders   ?? [],
         autoWelcome:     settings.autoWelcome,
         autoConfirm:     settings.autoConfirm,
@@ -1132,7 +1134,7 @@ function AdminApp({ adminUser, ws, onWs }) {
     () => (msTarget && masterMs?.id === msTarget && masterMs.v ? applyMasterSettings(settings, masterMs.v) : settings),
     [settings, msTarget, masterMs]);
   // Майстер салону бачить лише розклад, клієнтів і свій профіль
-  const navSettings = ws ? { ...settings, navTabs: MASTER_TABS, navPrimary: null, navPlus: null } : settings;
+  const navSettings = ws ? { ...settings, navTabs: MASTER_TABS, navPrimary: null, navPlus: null, navAccent: null } : settings;
   const inMasterScope = b => !salonOn || masterOf(b, ownerIid) === masterId;
   const scheduleBookings = salonOn ? bookings.filter(inMasterScope) : bookings;
   // Розклад бачить лише записи свого майстра, тож його setBookings не має «видаляти» чужі: зливаємо результат із рештою,
