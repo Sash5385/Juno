@@ -1,4 +1,4 @@
-import { useState, useEffect, useContext, useMemo, lazy, Suspense } from "react";
+import { useState, useEffect, useLayoutEffect, useRef, useContext, useMemo, lazy, Suspense } from "react";
 import { createPortal } from "react-dom";
 import { MetalIcon } from "../MetalIcon";
 import { ThemeContext } from "../theme.js";
@@ -94,20 +94,37 @@ export default function AllMastersView({ bookings, staff, settings, onPick, onVi
   // «N годин» — скільки годин вміщається на екрані (Авто — весь діапазон записів); «N діб» — скільки колонок майстрів на екрані
   const wantHours = settings.autoHourHeight ? Math.max(6, Math.min(16, hours.length)) : Math.max(1, ((Number(settings.workEnd) || 18) - (Number(settings.workStart) || 9)) * 60 / (Number(settings.hourHeightPx) || 60));
   const END_PAD = 10; // запас знизу: остання картка не обрізається заокругленням колонки
-  const HOUR_H = Math.max(26, Math.round(Math.max(240, win.h - 335) / wantHours)); // 335 — шапка, навігація і підсумок дня
+  // Реальні розміри: висота під сітку = висота вкладки мінус усе над сіткою; ширина — видима ширина горизонтального скролу.
+  // (Раніше бралися «на око» від розміру вікна — знизу лишалась порожнеча, а збоку визирала зайва колонка.)
+  const rootRef = useRef(null), rowRef = useRef(null), scrollRef = useRef(null);
+  const [box, setBox] = useState(null);
+  useLayoutEffect(() => {
+    const root = rootRef.current, row = rowRef.current, sc = scrollRef.current;
+    if (!root || !row || !sc) return undefined;
+    const measure = () => {
+      const top = row.getBoundingClientRect().top - root.getBoundingClientRect().top + root.scrollTop;
+      const h = root.clientHeight - top - 12, w = sc.clientWidth;
+      setBox(p => (p && p.h === h && p.w === w ? p : { h, w }));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(root); ro.observe(sc);
+    return () => ro.disconnect();
+  }, []);
+  const HOUR_H = Math.max(26, Math.round((box ? Math.max(240, box.h - 46 - END_PAD - 24) : Math.max(240, win.h - 335)) / wantHours)); // 46 — шапка колонки, 24 — підсумок дня
   // Скільки майстрів на екрані: вибір 1–5 (запам'ятовується на пристрої); без вибору — телефон 1, інакше «N діб» зверху.
   // Гортання вбік прилипає до колонки.
   const phone = win.w < 480;
   const colPick = useAllCols(); // вибирається кнопками «N майстр.» у верхній панелі
   const cols = allColsEffective(colPick, staff.length, settings.daysShown, phone);
-  const COL_W = Math.max(44, Math.floor((win.w - 36 - AXIS_W) / cols));
+  const COL_W = Math.max(44, Math.floor((box?.w || (win.w - 36 - AXIS_W)) / cols));
   const total = all.length;
   const isToday = day === ymd(new Date());
   const label = date.toLocaleDateString("uk-UA", { weekday: "long", day: "numeric", month: "long" });
 
   return (
     // Вкладка розкладу не прокручується (overflow hidden) — свій скрол, щоб підказка внизу не ховалась під нижнім меню
-    <div style={{ color: TEXT, display: "flex", flexDirection: "column", gap: 10, height: "100%", overflowY: "auto", paddingBottom: 12, boxSizing: "border-box" }}>
+    <div ref={rootRef} style={{ color: TEXT, display: "flex", flexDirection: "column", gap: 10, height: "100%", overflowY: "auto", paddingBottom: 12, boxSizing: "border-box" }}>
       {keyPortalEl && createPortal(
         <button className="tb-metal" onClick={() => setCalOpen(true)} title="Місячний календар" aria-label="Місячний календар">
           <MetalIcon name="calendar" size={22} />
@@ -130,7 +147,7 @@ export default function AllMastersView({ bookings, staff, settings, onPick, onVi
 
       <style>{makeGlobalCSS(SURF_LO, ACCENT, GLOW, SHADE, INK) + ".am-scroll::-webkit-scrollbar{display:none}"}</style>
       {/* Вісь часу — окремо від горизонтального скролу (як в індивідуальному розкладі): прозора, картки під неї не заїжджають */}
-      <div style={{ display: "flex", alignItems: "flex-start" }}>
+      <div ref={rowRef} style={{ display: "flex", alignItems: "flex-start" }}>
           {/* Вісь часу: години великим, :30 — дрібно; поточний час — червона плашка */}
           <div style={{ width: AXIS_W, flexShrink: 0 }}>
             <div style={{ height: 46 }} />
@@ -146,7 +163,7 @@ export default function AllMastersView({ bookings, staff, settings, onPick, onVi
               )}
             </div>
           </div>
-          <div className={`cal-neon am-scroll${settings.tileStyle === "flat" ? " tile-flat" : ""}`} style={{ flex: 1, minWidth: 0, overflowX: "auto", WebkitOverflowScrolling: "touch", scrollSnapType: "x mandatory", scrollbarWidth: "none" }}>
+          <div ref={scrollRef} className={`cal-neon am-scroll${settings.tileStyle === "flat" ? " tile-flat" : ""}`} style={{ flex: 1, minWidth: 0, overflowX: "auto", WebkitOverflowScrolling: "touch", scrollSnapType: "x mandatory", scrollbarWidth: "none" }}>
           <div style={{ display: "flex", minWidth: staff.length * COL_W }}>
           {staff.map((m) => {
             const list = byMaster.get(m.id) || [];
@@ -192,7 +209,7 @@ export default function AllMastersView({ bookings, staff, settings, onPick, onVi
                     return (
                       <button key={b.id} onClick={() => (!blocked && b.userId && onViewStudent ? onViewStudent(b.userId) : onPick(m.id))} title={`${fmt(b.startMin)}–${fmt(b.startMin + b.durMin)}`}
                         className={blocked ? "slot-base" : "slot-base slot-colored"}
-                        style={{ "--c": c, position: "absolute", left: 3, right: 3, top, height: h, padding: 0, textAlign: "center", cursor: "pointer", fontFamily: "inherit", zIndex: 2, touchAction: "pan-x pan-y",
+                        style={{ "--c": c, position: "absolute", left: 1, right: 1, top, height: h, padding: 0, textAlign: "center", cursor: "pointer", fontFamily: "inherit", zIndex: 2, touchAction: "pan-x pan-y",
                           ...(blocked ? { background: "repeating-linear-gradient(45deg,rgba(148,163,184,.12),rgba(148,163,184,.12) 6px,rgba(148,163,184,.22) 6px,rgba(148,163,184,.22) 12px)", border: `1px solid ${BORDER}` } : {}) }}>
                         {/* Низька картка (малий масштаб, напр. «14 годин»): усе в один рядок — № · ім'я · час */}
                         {!blocked && h < 36 ? (
