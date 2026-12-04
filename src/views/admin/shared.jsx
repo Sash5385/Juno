@@ -121,12 +121,18 @@ body, html, #root { margin:0; padding:0; }
 /* Розклад у стилі «Неонове сяйво» (завжди увімкнено) */
 .cal-neon .cal-slot-wrap { border-radius: 12px !important; } /* підкладка BG_DEEP лишається непрозорою, щоб плашка суми дня не просвічувала крізь картку */
 .cal-neon .slot-base { border-radius: 12px; }
+/* Слот «Скло + Гель» (як у клієнті): напівпрозорий корпус + глянцевий блик зверху */
 .cal-neon .slot-colored {
-  background: color-mix(in srgb, var(--c) 22%, transparent);
-  border: 1px solid var(--c);
-  box-shadow: 0 0 9px color-mix(in srgb, var(--c) 45%, transparent), inset 0 0 8px color-mix(in srgb, var(--c) 14%, transparent);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--c) 50%, transparent), color-mix(in srgb, var(--c) 18%, transparent));
+  border: 1px solid color-mix(in srgb, var(--c) 65%, transparent);
+  box-shadow: inset 0 -2px 0 rgba(0,0,0,0.2), 0 8px 16px -8px color-mix(in srgb, var(--c) 70%, transparent);
 }
-.cal-neon .slot-colored::before, .cal-neon .slot-colored::after { display: none; }
+.cal-neon .slot-colored::before {
+  top: 2px; left: 6%; right: 6%; width: auto; height: 44%; max-height: 22px;
+  border-radius: 10px 10px 45% 45%; filter: none;
+  background: linear-gradient(180deg, rgba(255,255,255,0.42), rgba(255,255,255,0));
+}
+.cal-neon .slot-colored::after { display: none; }
 @keyframes pulse-ring {
   0%   { opacity: 0.9; transform: scale(0.99); }
   60%  { opacity: 0;   transform: scale(1.03); }

@@ -136,7 +136,7 @@ function Conversation({ contact, messages, onSend, isBroadcast, unreadForStudent
       {quick && (
         <div style={{display:"flex",gap:6,padding:"6px 10px",overflowX:"auto",borderTop:`1px solid ${borderCol}`}}>
           {QUICK.map((q,i)=>(
-            <button key={i} onClick={()=>{setText(q);setQuick(false);taRef.current?.focus();}} style={{
+            <button key={i} className="clay" onClick={()=>{setText(q);setQuick(false);taRef.current?.focus();}} style={{
               background:`linear-gradient(145deg,${SURF_HI},${SURFACE})`,border:"none",borderRadius:8,
               padding:"5px 10px",cursor:"pointer",color:DIM,fontSize:11,fontWeight:600,
               whiteSpace:"nowrap",boxShadow:SO,fontFamily:"inherit",
@@ -147,12 +147,12 @@ function Conversation({ contact, messages, onSend, isBroadcast, unreadForStudent
 
       <div style={{padding:"8px 10px calc(8px + env(safe-area-inset-bottom, 0px))",borderTop:`1px solid ${borderCol}`,background:SURF_LO,display:"flex",alignItems:"flex-end",gap:7}}>
         <button onClick={()=>setQuick(v=>!v)} aria-label="Швидкі відповіді" style={{background:"none",border:"none",cursor:"pointer",color:quick?GOLD:FAINT,fontSize:16,width:32,height:32,padding:0,flexShrink:0}}><MetalIcon name="bolt" size={24}/></button>
-        <div style={{flex:1,background:BG_DEEP,borderRadius:10,boxShadow:SI,padding:"8px 12px",display:"flex",alignItems:"flex-end",gap:8}}>
+        <div className="clay-in" style={{flex:1,background:BG_DEEP,borderRadius:10,boxShadow:SI,padding:"8px 12px",display:"flex",alignItems:"flex-end",gap:8}}>
           <textarea ref={taRef} className="msg-input" value={text} onChange={e=>setText(e.target.value)}
             onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();send();}}}
             placeholder={isBroadcast?"Повідомлення всім клієнтам…":"Повідомлення…"} rows={1}/>
-          <button onClick={send} disabled={!text.trim()} aria-label="Надіслати" style={{
-            width:36,height:36,borderRadius:8,border:"none",flexShrink:0,
+          <button onClick={send} className={text.trim()?"clay on":"clay"} disabled={!text.trim()} aria-label="Надіслати" style={{
+            width:36,height:36,borderRadius:"50%",border:"none",flexShrink:0,
             cursor:text.trim()?"pointer":"default",
             background:text.trim()?sendBg:`linear-gradient(145deg,${SURF_HI},${SURFACE})`,
             display:"flex",alignItems:"center",justifyContent:"center",
@@ -208,6 +208,14 @@ export default function ChatsView({ bookings = [], onViewStudent, navTo } = {}) 
 .msg-in{animation:msg-in .15s ease both}
 @keyframes del-shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
 .del-confirm{animation:del-shake .25s ease}
+/* «Клей»: м'які опуклі бульбашки й кнопки у відкритому чаті */
+.chat-clay .bubble-in,.chat-clay .bubble-out,.chat-clay .bubble-broadcast{border-radius:20px}
+.chat-clay .bubble-in{box-shadow:inset -3px -4px 8px rgba(0,0,0,.35),inset 3px 3px 7px rgba(255,255,255,.08),0 6px 12px -4px rgba(0,0,0,.5)}
+.chat-clay .bubble-out{background:${ACCENT};box-shadow:inset -3px -4px 8px rgba(0,0,0,.3),inset 3px 3px 7px rgba(255,255,255,.35),0 8px 14px -6px color-mix(in srgb,${ACCENT} 70%,transparent)}
+.chat-clay .bubble-broadcast{box-shadow:inset -3px -4px 8px rgba(0,0,0,.3),inset 3px 3px 7px rgba(255,255,255,.18)}
+.chat-clay .clay{border-color:transparent!important;box-shadow:inset -2px -3px 6px rgba(0,0,0,.35),inset 2px 2px 5px rgba(255,255,255,.08)!important}
+.chat-clay .clay.on{box-shadow:inset -2px -3px 6px rgba(0,0,0,.3),inset 2px 2px 5px rgba(255,255,255,.35)!important}
+.chat-clay .clay-in{box-shadow:inset 3px 3px 7px rgba(0,0,0,.4),inset -2px -2px 5px rgba(255,255,255,.05)!important;border-radius:19px!important}
 `;
 
   const [contacts,      setContacts]      = useState([]);
@@ -584,7 +592,7 @@ export default function ChatsView({ bookings = [], onViewStudent, navTo } = {}) 
           const narrowHdr = window.innerWidth < 380; // вузький екран: без аватарки й телефону в шапці — місце для імені
           const act = { width:narrowHdr?32:36,height:narrowHdr?32:36,borderRadius:12,border:`1px solid ${BORDER}`,background:SURFACE,display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",flexShrink:0,padding:0,textDecoration:"none" };
           return (
-            <div role="dialog" aria-label={isB ? "Розсилка" : (c.name || c.phone)} style={{position:"fixed",inset:0,zIndex:1500,display:"flex",flexDirection:"column",background:BG || BG_DEEP}}>
+            <div role="dialog" className="chat-clay" aria-label={isB ? "Розсилка" : (c.name || c.phone)} style={{position:"fixed",inset:0,zIndex:1500,display:"flex",flexDirection:"column",background:BG || BG_DEEP}}>
               <div style={{display:"flex",alignItems:"center",gap:8,padding:"calc(8px + env(safe-area-inset-top, 0px)) 10px 8px",borderBottom:`1px solid ${BORDER}`,background:SURFACE}}>
                 <button onClick={closeChat} aria-label="Назад" style={{...act,border:"none",background:"transparent",fontSize:22,color:TEXT}}>‹</button>
                 {narrowHdr ? null : isB ? <Ava name="Розсилка" hue={270} size={34} isBroadcast/> : <Ava name={c.name} hue={c.hue} size={34}/>}
@@ -594,9 +602,9 @@ export default function ChatsView({ bookings = [], onViewStudent, navTo } = {}) 
                     {isB ? `Отримають ${klientiv(contacts.length)}` : (c.phone || "")}
                   </div>}
                 </div>
-                {!isB && onViewStudent && <button aria-label="Картка клієнта" onClick={()=>{closeChat();setTimeout(()=>onViewStudent(c.id),0);}} style={act}><MetalIcon name="user" size={22}/></button>}
-                {!isB && navTo && <button aria-label="Записати" onClick={()=>{window.__junoPendingStudent=c.id;window.__junoPendingNew=Date.now();closeChat();setTimeout(()=>{navTo("schedule");window.dispatchEvent(new CustomEvent("juno:newBooking"));},0);}} style={act}><MetalIcon name="calendar" size={22}/></button>}
-                {!isB && phone && <a href={`tel:${phone}`} aria-label="Подзвонити" style={act}><MetalIcon name="phone" size={22}/></a>}
+                {!isB && onViewStudent && <button className="clay" aria-label="Картка клієнта" onClick={()=>{closeChat();setTimeout(()=>onViewStudent(c.id),0);}} style={act}><MetalIcon name="user" size={22}/></button>}
+                {!isB && navTo && <button className="clay" aria-label="Записати" onClick={()=>{window.__junoPendingStudent=c.id;window.__junoPendingNew=Date.now();closeChat();setTimeout(()=>{navTo("schedule");window.dispatchEvent(new CustomEvent("juno:newBooking"));},0);}} style={act}><MetalIcon name="calendar" size={22}/></button>}
+                {!isB && phone && <a href={`tel:${phone}`} className="clay" aria-label="Подзвонити" style={act}><MetalIcon name="phone" size={22}/></a>}
                 {!isB && !isMaster && (
                   <div style={{position:"relative",flexShrink:0}}>
                     <button aria-label="Ще дії" aria-expanded={menuOpen} onClick={()=>setMenuOpen(v=>!v)} style={{...act,width:30,border:"none",background:"transparent",color:TEXT,fontSize:20,fontWeight:800}}>⋮</button>
@@ -619,7 +627,7 @@ export default function ChatsView({ bookings = [], onViewStudent, navTo } = {}) 
                   {cThreads.map(t => {
                     const on = t === tk, n = unreadOf(c.id, t);
                     return (
-                      <button key={t||"salon"} onClick={()=>pickThread(c.id, t)} style={{
+                      <button key={t||"salon"} className={on?"clay on":"clay"} onClick={()=>pickThread(c.id, t)} style={{
                         flexShrink:0,minHeight:30,padding:"3px 11px",borderRadius:15,cursor:"pointer",fontFamily:"inherit",fontSize:12,fontWeight:700,whiteSpace:"nowrap",
                         background:on?ACCENT:"rgba(255,255,255,0.12)",color:on?(BTN_TX||"#fff"):"#fff",border:"1px solid rgba(255,255,255,0.25)"}}>
                         {threadName(t)}{n > 0 ? ` · ${n}` : ""}
