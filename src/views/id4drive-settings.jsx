@@ -19,7 +19,7 @@ import PasskeySettings from "../PasskeySettings";
 import { skipAutoPasskeyOnce } from "../passkeys";
 import { deleteAccountRequest } from "../deleteAccountApi";
 import { UI_SCALES, readUiScale, setUiScale } from "../uiScale.js";
-import { TAB_IDS, NAV_PRIMARY_MAX, navPrimaryOf, navVisibleOf, navPlusOf, useNavLocal, writeNavLocal, pickNav } from "../navTabs";
+import { TAB_IDS, TAB_ICON, NAV_PRIMARY_MAX, navPrimaryOf, navVisibleOf, navPlusOf, useNavLocal, writeNavLocal, pickNav } from "../navTabs";
 import { iRef, iStorageRef, iGalleryStorageRef, auth } from "../firebase";
 import { LangContext } from "../App";
 import { ThemeContext } from "../theme.js";
@@ -335,6 +335,7 @@ function NavBarEditor({ settings: accSettings, setSettings: setAccSettings }) {
           <div key={id} style={{display:"flex",alignItems:"center",gap:6,padding:"6px 0",borderTop:i?`1px solid ${BORDER}`:"none"}}>
             <button aria-label="Вгору" style={btn(i===0)} onClick={()=>move(i,-1)}>↑</button>
             <button aria-label="Вниз" style={btn(i===order.length-1)} onClick={()=>move(i,1)}>↓</button>
+            <MetalIcon name={TAB_ICON[id][0]} size={26} color={on ? TAB_ICON[id][1] : `color-mix(in srgb,${TAB_ICON[id][1]} 40%,#6b7280)`} style={{flexShrink:0,opacity:on?1:0.6}}/>
             <span style={{flex:1,minWidth:0,fontSize:13,fontWeight:700,color:on?TEXT:FAINT,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{tl(t.lk)}</span>
             <button aria-label="На панелі телефона" aria-pressed={pr} onClick={()=>togglePrim(id)} style={{...btn(prDis && !pr),width:36,borderColor:pr?BLUE:BORDER,background:pr?`color-mix(in srgb,${BLUE} 25%,transparent)`:"rgba(255,255,255,0.05)"}}>📱</button>
             <div style={{opacity:id==="settings"?0.4:1,pointerEvents:id==="settings"?"none":"auto"}}><Toggle color={ACCENT} on={on} onChange={()=>toggleShow(id)}/></div>

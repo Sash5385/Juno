@@ -12,6 +12,11 @@ export const TAB_IDS = [
   { id:"stats",     lk:"nav.stats",     badge:null },
   { id:"settings",  lk:"nav.settings",  badge:null },
 ];
+// Іконка й колір кожної вкладки (MetalIcon)
+export const TAB_ICON = {
+  schedule:["calendar","#2563eb"], bookings:["list","#059669"], students:["users","#7c3aed"], services:["tag","#ea580c"], chats:["chat","#047857"],
+  templates:["note","#d97706"], stats:["chart","#6d28d9"], settings:["gear","#334155"], queue:["list","#7c3aed"], journal:["clipboard","#0891b2"],
+};
 // Телефон: 3 вкладки на панелі (між ними — «+», праворуч — «Ще»)
 export const NAV_PRIMARY_MAX = 3;
 export const NAV_PRIMARY_DEFAULT = ["schedule", "students", "chats"];

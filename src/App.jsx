@@ -49,7 +49,7 @@ const Loader = () => (
 );
 
 import { setCurrency } from "./currency";
-import { TAB_IDS, navPrimaryOf, navVisibleOf, navPlusOf, useNavLocal } from "./navTabs";
+import { TAB_IDS, TAB_ICON, navPrimaryOf, navVisibleOf, navPlusOf, useNavLocal } from "./navTabs";
 import { BG, BG_DEEP, SURFACE, SURF_HI, SURF_LO, BORDER, TEXT, DIM, FAINT, ACCENT, ACC_HI, GREEN, BLUE, GOLD, SO } from "./theme.js";
 
 // ─── CSS ────────────────────────────────────────────────────────
@@ -155,10 +155,6 @@ function InstallBanner({ theme }) {
 // ─── ICONS ───────────────────────────────────────────────────────
 // Плитка нижнього меню — MetalIcon (кругла). Колір гліфа — акцент вкладки;
 // активна — яскравий гліф, кольоровий обідок і світіння; неактивна — приглушений гліф.
-const TAB_ICON = {
-  schedule:["calendar","#2563eb"], bookings:["list","#059669"], students:["users","#7c3aed"], services:["tag","#ea580c"], chats:["chat","#047857"],
-  templates:["note","#d97706"], stats:["chart","#6d28d9"], settings:["gear","#334155"], queue:["list","#7c3aed"], journal:["clipboard","#0891b2"],
-};
 const tabIcon = (id) => (s, active) => {
   const [name, c] = TAB_ICON[id];
   return <MetalIcon name={name} size={s} color={active ? c : `color-mix(in srgb,${c} 50%,#6b7280)`}
@@ -222,7 +218,7 @@ function BottomNav({ active, onChange, settings: accSettings, chatUnread, journa
   // Телефон (варіант C): Записи · Клієнти · [+] · Чати · Ще. Решта видимих вкладок — у шторці «Ще».
   const [moreOpen, setMoreOpen] = useState(false);
   const [plusMenu, setPlusMenu] = useState(false);
-  const lpTimer = React.useRef(null), lpFired = React.useRef(false);
+  const lpTimer = React.useRef(null), lpFired = React.useRef(false), swipeY = React.useRef(null);
   if (!wide) {
     const PRIMARY = visible.map(t => t.id).filter(id => navPrimaryOf(settings).includes(id)).slice(0, 3);
     const prim = PRIMARY.map(id => visible.find(t => t.id === id));
@@ -233,11 +229,16 @@ function BottomNav({ active, onChange, settings: accSettings, chatUnread, journa
     const Badge = ({ n }) => n > 0 ? (
       <div data-help="navbadge" style={{position:"absolute",top:-4,right:"calc(50% - 26px)",background:bdg.ACCENT,color:bdg.BTN_TX||"#fff",borderRadius:10,
         padding:"1px 5px",fontSize:10,fontWeight:800,boxShadow:`0 0 8px ${bdg.ACCENT}88`,lineHeight:1.4,zIndex:2}}>{n}</div>) : null;
-    const Item = ({ id, label, on, onClick, icon, badge }) => (
+    // Крапки-джерела непрочитаного на «Ще»: колір вкладки, звідки прийшли (чати, журнал…)
+    const restDots = rest.filter(t => badgeOf(t.id) > 0).map(t => `color-mix(in srgb,${TAB_ICON[t.id]?.[1] || bdg.ACCENT} 60%,#fff)`);
+    const Item = ({ id, label, on, onClick, icon, badge, dots }) => (
       <button onClick={onClick} aria-label={label} aria-current={on ? "page" : undefined} style={{
         flex:"1 1 0",minWidth:0,background:"transparent",border:"none",padding:"2px 0 0",cursor:"pointer",position:"relative",
         display:"flex",flexDirection:"column",alignItems:"center",gap:3,fontFamily:"inherit"}}>
         <Badge n={badge}/>
+        {dots?.length > 0 && <div aria-hidden="true" style={{position:"absolute",top:-2,left:"calc(50% - 26px)",display:"flex",gap:2,zIndex:2}}>
+          {dots.map((c, i) => <span key={i} style={{width:7,height:7,borderRadius:"50%",background:c,boxShadow:`0 0 0 1.5px rgba(20,23,36,0.9),0 0 6px ${c}`}}/>)}
+        </div>}
         {icon}
         <span style={{fontSize:11,fontWeight:700,whiteSpace:"nowrap",maxWidth:"100%",overflow:"hidden",textOverflow:"ellipsis",color:on?"#7fb2ff":"rgba(255,255,255,0.6)"}}>{label}</span>
       </button>
@@ -304,7 +305,11 @@ function BottomNav({ active, onChange, settings: accSettings, chatUnread, journa
             </div>
           </div>
         </>)}
-        <div style={{position:"relative",zIndex:3,display:"flex",alignItems:"flex-end",padding:"8px 4px 6px",borderRadius:20,
+        <div onTouchStart={e=>{ swipeY.current = e.touches[0].clientY; }} onTouchEnd={e=>{
+            const dy = e.changedTouches[0].clientY - (swipeY.current ?? e.changedTouches[0].clientY); swipeY.current = null;
+            if (dy < -40 && rest.length && !plusMenu) setMoreOpen(true);   // свайп угору — «Ще»
+            else if (dy > 40) { setMoreOpen(false); setPlusMenu(false); } // свайп вниз — закрити
+          }} style={{position:"relative",zIndex:3,display:"flex",alignItems:"flex-end",padding:"8px 4px 6px",borderRadius:20,
           background:"rgba(20,23,36,0.85)",border:"1px solid rgba(255,255,255,0.12)",backdropFilter:"blur(16px)",WebkitBackdropFilter:"blur(16px)"}}>
           {prim.slice(0,2).map(t => <Item key={t.id} label={tl(t.lk)} on={active===t.id} badge={badgeOf(t.id)}
             onClick={()=>{ setMoreOpen(false); onChange(t.id); }} icon={TabIcons[t.id]?.(36, active===t.id)}/>)}
@@ -313,7 +318,7 @@ function BottomNav({ active, onChange, settings: accSettings, chatUnread, journa
           </button>}
           {prim.slice(2).map(t => <Item key={t.id} label={tl(t.lk)} on={active===t.id} badge={badgeOf(t.id)}
             onClick={()=>{ setMoreOpen(false); onChange(t.id); }} icon={TabIcons[t.id]?.(36, active===t.id)}/>)}
-          {rest.length > 0 && <Item label="Ще" on={restActive || moreOpen} badge={restBadge} onClick={()=>setMoreOpen(o=>!o)}
+          {rest.length > 0 && <Item label="Ще" on={restActive || moreOpen} badge={restBadge} dots={restDots} onClick={()=>setMoreOpen(o=>!o)}
             icon={<MetalIcon name="more" size={36} color={restActive||moreOpen ? "#2563eb" : "color-mix(in srgb,#475569 60%,#6b7280)"}
               style={restActive||moreOpen ? {boxShadow:"0 0 0 2px #2563eb,0 0 12px #2563eb99,0 3px 7px rgba(0,0,0,0.45),inset 0 1px 0 #fff"} : undefined}/>}/>}
         </div>
