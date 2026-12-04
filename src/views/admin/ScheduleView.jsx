@@ -767,9 +767,21 @@ function ScheduleView({ settings, setSettings, onSlotClick, bookings, setBooking
       const studentId = window.__junoPendingStudent || undefined; window.__junoPendingStudent = null; // «Записати» з чату — клієнт уже обраний
       setFormData({ day, startMin: m, studentId });
     };
+    // «+» (довге натискання) → «Особиста подія» на найближчий час
+    const openPersonal = () => {
+      window.__junoPendingPersonal = 0;
+      const ws = Math.round((settings.workStart ?? 9) * 60), we = Math.round((settings.workEnd ?? 18) * 60);
+      const n = new Date(); let m = Math.ceil((n.getHours() * 60 + n.getMinutes()) / 30) * 30;
+      if (m < ws) m = ws;
+      if (m > we - 30) { n.setDate(n.getDate() + 1); m = ws; }
+      const ds = `${n.getFullYear()}-${String(n.getMonth()+1).padStart(2,"0")}-${String(n.getDate()).padStart(2,"0")}`;
+      setPersonalEventData({ dateStr: ds, time: `${String(Math.floor(m/60)).padStart(2,"0")}:${String(m%60).padStart(2,"0")}` });
+    };
     if (window.__junoPendingNew && Date.now() - window.__junoPendingNew < 4000) open();
+    if (window.__junoPendingPersonal && Date.now() - window.__junoPendingPersonal < 4000) openPersonal();
     window.addEventListener("juno:newBooking", open);
-    return () => window.removeEventListener("juno:newBooking", open);
+    window.addEventListener("juno:newPersonal", openPersonal);
+    return () => { window.removeEventListener("juno:newBooking", open); window.removeEventListener("juno:newPersonal", openPersonal); };
   }, [settings.workStart, settings.workEnd]);
   const [createSlotData, setCreateSlotData] = useState(null); // {day, startMin}
   const [localSelectedBooking, setLocalSelectedBooking] = useState(null);

@@ -49,7 +49,7 @@ const Loader = () => (
 );
 
 import { setCurrency } from "./currency";
-import { TAB_IDS, navPrimaryOf, navVisibleOf, navPlusOf } from "./navTabs";
+import { TAB_IDS, navPrimaryOf, navVisibleOf, navPlusOf, useNavLocal } from "./navTabs";
 import { BG, BG_DEEP, SURFACE, SURF_HI, SURF_LO, BORDER, TEXT, DIM, FAINT, ACCENT, ACC_HI, GREEN, BLUE, GOLD, SO } from "./theme.js";
 
 // ─── CSS ────────────────────────────────────────────────────────
@@ -203,7 +203,9 @@ function MasterTabs({ staff, active, onPick }) {
 }
 
 
-function BottomNav({ active, onChange, settings, chatUnread, journalUnread }) {
+function BottomNav({ active, onChange, settings: accSettings, chatUnread, journalUnread, ws }) {
+  const navLocal = useNavLocal();
+  const settings = navLocal && !ws ? { ...accSettings, ...navLocal } : accSettings;
   const lang = useContext(LangContext);
   const tl = createT(lang);
   const bdg = FOG_STYLE.theme; // бейдж у стилі «Туман» і на вкладці «Розклад»
@@ -219,6 +221,8 @@ function BottomNav({ active, onChange, settings, chatUnread, journalUnread }) {
 
   // Телефон (варіант C): Записи · Клієнти · [+] · Чати · Ще. Решта видимих вкладок — у шторці «Ще».
   const [moreOpen, setMoreOpen] = useState(false);
+  const [plusMenu, setPlusMenu] = useState(false);
+  const lpTimer = React.useRef(null), lpFired = React.useRef(false);
   if (!wide) {
     const PRIMARY = visible.map(t => t.id).filter(id => navPrimaryOf(settings).includes(id)).slice(0, 3);
     const prim = PRIMARY.map(id => visible.find(t => t.id === id));
@@ -239,9 +243,15 @@ function BottomNav({ active, onChange, settings, chatUnread, journalUnread }) {
       </button>
     );
     const plusMode = navPlusOf(settings);
-    const newBooking = () => {
-      setMoreOpen(false);
-      if (plusMode === "student") {
+    const runPlus = mode => {
+      setMoreOpen(false); setPlusMenu(false);
+      if (mode === "personal") {
+        window.__junoPendingPersonal = Date.now();
+        if (active !== "schedule") onChange("schedule");
+        window.dispatchEvent(new CustomEvent("juno:newPersonal"));
+        return;
+      }
+      if (mode === "student") {
         window.__junoPendingNewStudent = Date.now();
         if (active !== "students") onChange("students");
         window.dispatchEvent(new CustomEvent("juno:newStudent"));
@@ -251,8 +261,29 @@ function BottomNav({ active, onChange, settings, chatUnread, journalUnread }) {
       if (active !== "schedule") onChange("schedule");
       window.dispatchEvent(new CustomEvent("juno:newBooking"));
     };
+    const newBooking = () => { if (lpFired.current) { lpFired.current = false; return; } runPlus(plusMode); };
+    // Довге натискання на «+» — меню всіх швидких дій
+    const lpStart = () => { clearTimeout(lpTimer.current); lpFired.current = false; lpTimer.current = setTimeout(() => { lpFired.current = true; setMoreOpen(false); setPlusMenu(true); try { navigator.vibrate?.(15); } catch { /* ignore */ } }, 500); };
+    const lpCancel = () => clearTimeout(lpTimer.current);
+    const PLUS_ACTIONS = [["booking","calendar","Новий запис"],["student","user","Новий клієнт"],["personal","pushpin","Особиста подія"]];
     return (
-      <div id="app-bottomnav" style={{flexShrink:0,padding:`6px 8px calc(6px + env(safe-area-inset-bottom, 0px))`,zIndex:moreOpen?2000:50,position:"relative"}}>
+      <div id="app-bottomnav" style={{flexShrink:0,padding:`6px 8px calc(6px + env(safe-area-inset-bottom, 0px))`,zIndex:moreOpen||plusMenu?2000:50,position:"relative"}}>
+        {plusMenu && (<>
+          <div onClick={()=>setPlusMenu(false)} style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.45)",zIndex:1}}/>
+          <div role="dialog" aria-label="Швидкі дії" style={{position:"absolute",left:0,right:0,bottom:"100%",zIndex:2,
+            padding:"14px 14px 12px",borderRadius:"22px 22px 0 0",background:"rgba(22,26,40,0.97)",borderTop:"1px solid rgba(255,255,255,0.14)",
+            boxShadow:"0 -12px 30px rgba(0,0,0,0.5)",backdropFilter:"blur(16px)",WebkitBackdropFilter:"blur(16px)"}}>
+            <div style={{fontSize:12,fontWeight:800,letterSpacing:1,color:"rgba(255,255,255,0.55)",textTransform:"uppercase",marginBottom:10}}>Швидкі дії</div>
+            <div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:8}}>
+              {PLUS_ACTIONS.map(([id,ic,lb]) => (
+                <button key={id} onClick={()=>runPlus(id)} style={{display:"flex",flexDirection:"column",alignItems:"center",gap:6,padding:"10px 4px",borderRadius:14,cursor:"pointer",fontFamily:"inherit",fontSize:12,fontWeight:700,color:"#eef0f7",background:"rgba(255,255,255,0.05)",border:"1px solid rgba(255,255,255,0.08)"}}>
+                  <MetalIcon name={ic} size={40}/>
+                  <span style={{maxWidth:"100%",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{lb}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </>)}
         {moreOpen && (<>
           <div onClick={()=>setMoreOpen(false)} style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.45)",zIndex:1}}/>
           <div role="dialog" aria-label={tl("nav.more") === "nav.more" ? "Ще" : tl("nav.more")} style={{position:"absolute",left:0,right:0,bottom:"100%",zIndex:2,
@@ -277,8 +308,8 @@ function BottomNav({ active, onChange, settings, chatUnread, journalUnread }) {
           background:"rgba(20,23,36,0.85)",border:"1px solid rgba(255,255,255,0.12)",backdropFilter:"blur(16px)",WebkitBackdropFilter:"blur(16px)"}}>
           {prim.slice(0,2).map(t => <Item key={t.id} label={tl(t.lk)} on={active===t.id} badge={badgeOf(t.id)}
             onClick={()=>{ setMoreOpen(false); onChange(t.id); }} icon={TabIcons[t.id]?.(36, active===t.id)}/>)}
-          {plusMode !== "off" && <button onClick={newBooking} aria-label={plusMode === "student" ? "Новий клієнт" : "Новий запис"} style={{flex:"1 1 0",minWidth:0,background:"transparent",border:"none",cursor:"pointer",display:"flex",justifyContent:"center",padding:0,marginTop:-18}}>
-            <MetalIcon name="plus" size={54} color="#2563eb" style={{boxShadow:"0 6px 16px rgba(0,0,0,0.5),0 0 0 3px rgba(20,23,36,0.9),inset 0 1px 0 #fff,inset 0 -2px 3px rgba(0,0,0,0.2)"}}/>
+          {plusMode !== "off" && <button onClick={newBooking} aria-label={plusMode === "student" ? "Новий клієнт" : "Новий запис"} onPointerDown={lpStart} onPointerUp={lpCancel} onPointerLeave={lpCancel} onPointerCancel={lpCancel} onContextMenu={e=>e.preventDefault()} style={{WebkitTouchCallout:"none",userSelect:"none",flex:"1 1 0",minWidth:0,background:"transparent",border:"none",cursor:"pointer",display:"flex",justifyContent:"center",padding:0,marginTop:-18}}>
+            <MetalIcon name={plusMode === "student" ? "user" : "plus"} size={54} color="#2563eb" style={{boxShadow:"0 6px 16px rgba(0,0,0,0.5),0 0 0 3px rgba(20,23,36,0.9),inset 0 1px 0 #fff,inset 0 -2px 3px rgba(0,0,0,0.2)"}}/>
           </button>}
           {prim.slice(2).map(t => <Item key={t.id} label={tl(t.lk)} on={active===t.id} badge={badgeOf(t.id)}
             onClick={()=>{ setMoreOpen(false); onChange(t.id); }} icon={TabIcons[t.id]?.(36, active===t.id)}/>)}
@@ -1525,7 +1556,7 @@ const pendingDeletesRef = React.useRef(new Set());
           </div>
           <MosaicOverlay phase={mosaicPhase} tileColor={fogOn ? FOG_STYLE.theme.BG : theme.BG} speed={0.5}/>
         </div>
-        <BottomNav active={tab} onChange={switchTab} settings={navSettings} chatUnread={chatUnread} journalUnread={journalUnread}/>
+        <BottomNav active={tab} onChange={switchTab} settings={navSettings} ws={!!ws} chatUnread={chatUnread} journalUnread={journalUnread}/>
       </div>
       {needRefresh && (
         <div className={`update-banner${isUpdating ? ' update-banner--loading' : ''}`} onClick={updateServiceWorker}>

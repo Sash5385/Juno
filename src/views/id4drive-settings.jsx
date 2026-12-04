@@ -19,7 +19,7 @@ import PasskeySettings from "../PasskeySettings";
 import { skipAutoPasskeyOnce } from "../passkeys";
 import { deleteAccountRequest } from "../deleteAccountApi";
 import { UI_SCALES, readUiScale, setUiScale } from "../uiScale.js";
-import { TAB_IDS, NAV_PRIMARY_MAX, navPrimaryOf, navVisibleOf, navPlusOf } from "../navTabs";
+import { TAB_IDS, NAV_PRIMARY_MAX, navPrimaryOf, navVisibleOf, navPlusOf, useNavLocal, writeNavLocal, pickNav } from "../navTabs";
 import { iRef, iStorageRef, iGalleryStorageRef, auth } from "../firebase";
 import { LangContext } from "../App";
 import { ThemeContext } from "../theme.js";
@@ -291,8 +291,13 @@ function Chip({ label, active, onClick, equal, ariaLabel }) {
 }
 
 // Нижня панель: які вкладки видно, їх порядок (↑↓) і 3 вкладки на панелі телефона
-function NavBarEditor({ settings, setSettings }) {
+function NavBarEditor({ settings: accSettings, setSettings: setAccSettings }) {
   const { TEXT, DIM, FAINT, BORDER, ACCENT, BLUE } = useContext(ThemeContext);
+  // «Лише цей пристрій»: правки йдуть у localStorage, спільні налаштування акаунта не змінюються
+  const navLocal = useNavLocal();
+  const settings = navLocal ? { ...accSettings, ...navLocal } : accSettings;
+  const setSettings = navLocal ? fn => writeNavLocal(fn(settings)) : setAccSettings;
+  const toggleLocal = on => writeNavLocal(on ? pickNav(accSettings) : null);
   const tl = createT(useContext(LangContext));
   const shownIds = navVisibleOf(settings).map(t => t.id);
   const shown = new Set(shownIds);
@@ -310,8 +315,12 @@ function NavBarEditor({ settings, setSettings }) {
   const btn = (dis) => ({ width:30,height:30,borderRadius:8,border:`1px solid ${BORDER}`,background:"rgba(255,255,255,0.05)",color:dis?FAINT:TEXT,cursor:dis?"default":"pointer",fontSize:14,fontFamily:"inherit",padding:0,flexShrink:0,opacity:dis?0.4:1 });
   return (
     <div>
+      <Row compact color={BLUE} label="Лише цей пристрій" hint="Своя панель на цьому телефоні чи ПК; інші пристрої лишаються зі спільними налаштуваннями">
+        <Toggle color={BLUE} on={!!navLocal} onChange={toggleLocal}/>
+      </Row>
+      <div style={{height:8}}/>
       <Hint style={{marginBottom:8}}>Кнопка з телефоном — вкладка на нижній панелі телефона (до трьох). Решта видимих вкладок — у «Ще». На ПК видно всі видимі вкладки в цьому порядку.</Hint>
-      <RowBlock color={BLUE} label="Кнопка «+»" hint="Що відкриває кругла кнопка посередині панелі телефона">
+      <RowBlock color={BLUE} label="Кнопка «+»" hint="Що відкриває кругла кнопка посередині панелі телефона. Довге натискання — меню всіх дій">
         <div style={{display:"flex",gap:6}}>
           {[["booking","Новий запис"],["student","Новий клієнт"],["off","Сховати"]].map(([id,lb])=>(
             <Chip equal key={id} label={lb} active={navPlusOf(settings)===id} onClick={()=>setSettings(s=>({...s,navPlus:id}))}/>

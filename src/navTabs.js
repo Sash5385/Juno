@@ -1,3 +1,4 @@
+import { useState, useEffect } from "react";
 // Вкладки нижньої панелі адмінки (спільне для App.jsx і налаштувань «Вигляд»)
 export const TAB_IDS = [
   { id:"schedule",  lk:"nav.schedule",  badge:null },
@@ -32,3 +33,20 @@ export function navVisibleOf(settings) {
 // Кнопка «+» на панелі телефона: booking (новий запис) | student (новий клієнт) | off (сховати)
 export const NAV_PLUS_MODES = ["booking", "student", "off"];
 export const navPlusOf = settings => NAV_PLUS_MODES.includes(settings?.navPlus) ? settings.navPlus : "booking";
+
+// Налаштування панелі лише для цього пристрою (localStorage) — перекривають спільні з акаунта
+const NAV_LOCAL_KEY = "juno_nav_local";
+const NAV_KEYS = ["navTabs", "navPrimary", "navCustom", "navPlus"];
+export const pickNav = s => Object.fromEntries(NAV_KEYS.map(k => [k, s?.[k] ?? null]));
+export function readNavLocal() {
+  try { const v = JSON.parse(localStorage.getItem(NAV_LOCAL_KEY) || "null"); return v && typeof v === "object" ? v : null; } catch { return null; }
+}
+export function writeNavLocal(v) {
+  try { v ? localStorage.setItem(NAV_LOCAL_KEY, JSON.stringify(pickNav(v))) : localStorage.removeItem(NAV_LOCAL_KEY); } catch { /* ignore */ }
+  window.dispatchEvent(new Event("juno:navLocal"));
+}
+export function useNavLocal() {
+  const [v, setV] = useState(readNavLocal);
+  useEffect(() => { const f = () => setV(readNavLocal()); window.addEventListener("juno:navLocal", f); return () => window.removeEventListener("juno:navLocal", f); }, []);
+  return v;
+}
