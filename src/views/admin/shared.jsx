@@ -113,14 +113,14 @@ body, html, #root { margin:0; padding:0; }
 /* Кільце «очікує підтвердження»: окремий шар під карткою, анімуються лише opacity/transform
    (композитор, без перемальовування всього розкладу на кожному кадрі) */
 .slot-pending-pulse {
-  position:absolute; inset:0; border-radius:12px; pointer-events:none;
+  position:absolute; inset:0; border-radius:7px; pointer-events:none;
   box-shadow: 0 0 0 4px rgba(255,90,60,0.55);
   animation: pulse-ring 2s ease-out infinite;
   will-change: opacity, transform;
 }
 /* Розклад у стилі «Неонове сяйво» (завжди увімкнено) */
-.cal-neon .cal-slot-wrap { border-radius: 12px !important; } /* підкладка BG_DEEP лишається непрозорою, щоб плашка суми дня не просвічувала крізь картку */
-.cal-neon .slot-base { border-radius: 12px; }
+.cal-neon .cal-slot-wrap { border-radius: 7px !important; } /* підкладка BG_DEEP лишається непрозорою, щоб плашка суми дня не просвічувала крізь картку */
+.cal-neon .slot-base { border-radius: 7px; }
 /* Слот «Скло + Гель» (як у клієнті): напівпрозорий корпус + глянцевий блик зверху */
 .cal-neon .slot-colored {
   background: linear-gradient(180deg, color-mix(in srgb, var(--c) 50%, transparent), color-mix(in srgb, var(--c) 18%, transparent));
@@ -129,7 +129,7 @@ body, html, #root { margin:0; padding:0; }
 }
 .cal-neon .slot-colored::before {
   top: 2px; left: 6%; right: 6%; width: auto; height: 44%; max-height: 22px;
-  border-radius: 10px 10px 45% 45%; filter: none;
+  border-radius: 5px 5px 45% 45%; filter: none;
   background: linear-gradient(180deg, rgba(255,255,255,0.42), rgba(255,255,255,0));
 }
 .cal-neon .slot-colored::after { display: none; }
