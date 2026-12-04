@@ -637,6 +637,42 @@ async function releasePackage(iid, uid, bookingId, b) {
 }
 
 // Всі зміни запису → push адміну або клієнту + синхронізація timeslots
+// RTDB bandwidth: cron functions read only the nodes they need.
+async function listInstructorIds() {
+  try {
+    const base = String(db.ref().toString()).replace(/\/+$/, "");
+    const tok = await admin.app().options.credential.getAccessToken();
+    const res = await fetch(`${base}/instructors.json?shallow=true`, { headers: { Authorization: `Bearer ${tok.access_token}` } });
+    if (!res.ok) throw new Error("shallow HTTP " + res.status);
+    return Object.keys((await res.json()) || {});
+  } catch (e) {
+    console.warn("listInstructorIds: shallow failed, full read fallback", e && e.message);
+    return Object.keys((await db.ref("instructors").get()).val() || {});
+  }
+}
+// Reads instructors/{iid}/{path} for each path; read errors are thrown (caught per tenant).
+async function loadInst(iid, paths, fromDate) {
+  const inst = {};
+  await Promise.all(paths.map(async (p) => {
+    const ref = db.ref(`instructors/${iid}/${p}`);
+    const v = (await (p === "timeslots" && fromDate ? ref.orderByKey().startAt(fromDate) : ref).get()).val();
+    if (v == null) return;
+    const parts = p.split("/");
+    let o = inst;
+    parts.slice(0, -1).forEach((k) => { o = o[k] = o[k] || {}; });
+    o[parts[parts.length - 1]] = v;
+  }));
+  return inst;
+}
+// Loads the rest only when at least one of the gate nodes exists.
+async function loadGated(iid, gates, rest) {
+  const g = await loadInst(iid, gates);
+  if (!Object.keys(g).length) return g;
+  const r = await loadInst(iid, rest);
+  return Object.assign(r, g);
+}
+const yesterdayKey = () => new Date(Date.now() - 48 * 3600000).toISOString().slice(0, 10);
+
 exports.onBookingChanged = onValueWritten(
   { ref: "instructors/{iid}/bookings/{uid}/{bookingId}", region: "europe-west1" },
   async (event) => {
@@ -967,11 +1003,10 @@ exports.onQueueInvite = onValueUpdated(
 // (першому резерв залишається — він може й надалі записатися)
 exports.cascadeQueueInvites = onSchedule({ schedule: "every 10 minutes", region: "europe-west1" }, async () => {
   const now = Date.now();
-  const instructorsSnap = await db.ref("instructors").get();
-  const instructors = instructorsSnap.val() || {};
 
-  for (const [iid, inst] of Object.entries(instructors)) {
+  for (const iid of await listInstructorIds()) {
       try {
+      const inst = await loadInst(iid, ["license", "timeslots", "timeslots_m", "queue"], yesterdayKey());
 
     if (isLicenseReadonly(inst?.license)) continue;
     // Календарі: власника (timeslots) і кожного майстра салону (timeslots_m/{mid}); ключ черги майстра — з префіксом «{mid}~»
@@ -1061,11 +1096,10 @@ exports.unlockVipSlots = onSchedule("every 1 hours", async () => {
   const now = Date.now();
   const threshold = now + 48 * 60 * 60 * 1000;
 
-  const instructorsSnap = await db.ref("instructors").get();
-  const instructors = instructorsSnap.val() || {};
 
-  for (const [iid, inst] of Object.entries(instructors)) {
+  for (const iid of await listInstructorIds()) {
       try {
+      const inst = await loadInst(iid, ["license", "timeslots", "studentTokens"], yesterdayKey());
 
     if (isLicenseReadonly(inst?.license)) continue;
     const slotsData = inst?.timeslots || {};
@@ -1236,11 +1270,10 @@ exports.flushSlotFreedQueue = onSchedule(
     if (kyivHour >= 23 || kyivHour < 6) return;
 
     const now = Date.now();
-    const instructorsSnap = await db.ref("instructors").get();
-    const instructors = instructorsSnap.val() || {};
 
-    for (const [iid, inst] of Object.entries(instructors)) {
+    for (const iid of await listInstructorIds()) {
       try {
+      const inst = await loadGated(iid, ["slotFreedQueue"], ["license", "studentTokens", "lastSlotNotif", "users", "staff", "admin_settings/profile"]);
 
       if (isLicenseReadonly(inst?.license)) continue;
       const queueData = inst?.slotFreedQueue;
@@ -1302,11 +1335,10 @@ exports.flushRescheduleQueue = onSchedule(
   { schedule: "every 1 minutes", region: "europe-west1" },
   async () => {
     const now = Date.now();
-    const instructorsSnap = await db.ref("instructors").get();
-    const instructors = instructorsSnap.val() || {};
 
-    for (const [iid, inst] of Object.entries(instructors)) {
+    for (const iid of await listInstructorIds()) {
       try {
+      const inst = await loadGated(iid, ["rescheduleQueue"], ["license", "users", "admin_data/templates"]);
 
       if (isLicenseReadonly(inst?.license)) continue;
       const queueData = inst?.rescheduleQueue;
@@ -1469,11 +1501,10 @@ exports.sendLessonReminders = onSchedule(
       new Date().toLocaleString("uk", { timeZone: "Europe/Kiev", hour: "2-digit", hour12: false }), 10
     );
 
-    const instructorsSnap = await db.ref("instructors").get();
-    const instructors = instructorsSnap.val() || {};
 
-    for (const [iid, inst] of Object.entries(instructors)) {
+    for (const iid of await listInstructorIds()) {
       try {
+      const inst = await loadGated(iid, ["activeStudents", "studentTokens"], ["license", "sentReminders", "admin_data/templates", "bookings", "bookings_by_phone", "users"]);
 
       if (isLicenseReadonly(inst?.license)) continue;
       const allUids = new Set([
@@ -1604,11 +1635,10 @@ exports.sendPersonalEventReminders = onSchedule(
   { schedule: "every 1 minutes", region: "europe-west1" },
   async () => {
     const now = Date.now();
-    const instructorsSnap = await db.ref("instructors").get();
-    const instructors = instructorsSnap.val() || {};
 
-    for (const [iid, inst] of Object.entries(instructors)) {
+    for (const iid of await listInstructorIds()) {
       try {
+      const inst = await loadGated(iid, ["bookings/personal"], ["license"]);
 
       if (isLicenseReadonly(inst?.license)) continue;
       const personal = inst?.bookings?.personal;
@@ -1714,11 +1744,10 @@ exports.flushDayNoteReminders = onSchedule(
     const dateStr = `${kyivParts.year}-${kyivParts.month}-${kyivParts.day}`;
     const nowMin = parseInt(kyivParts.hour, 10) * 60 + parseInt(kyivParts.minute, 10);
 
-    const instructorsSnap = await db.ref("instructors").get();
-    const instructors = instructorsSnap.val() || {};
 
-    for (const [iid, inst] of Object.entries(instructors)) {
+    for (const iid of await listInstructorIds()) {
       try {
+      const inst = await loadGated(iid, [`dayNotes/${dateStr}/notes`], ["license"]);
 
       if (isLicenseReadonly(inst?.license)) continue;
       const notes = inst?.dayNotes?.[dateStr]?.notes;
