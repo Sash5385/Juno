@@ -76,6 +76,9 @@ export default function AllMastersView({ bookings, staff, settings, onPick, onVi
     return map;
   }, [bookings]);
   const services = settings.services || [];
+  // «Авто» (не вибрано): у огляді салону — плоскі плитки кольору майстра (менше шуму, ніж 10+ кольорів клієнтів і глянець)
+  const flat = !settings.tileStyle || settings.tileStyle === "auto" || settings.tileStyle === "flat";
+  const colorMode = !settings.tileColor || settings.tileColor === "auto" ? "master" : settings.tileColor;
   // Обід того дня (як в індивідуальному: виняток дня → графік дня тижня → загальні налаштування)
   const lunch = (() => {
     const dow = (new Date(day + "T12:00:00").getDay() + 6) % 7;
@@ -116,7 +119,9 @@ export default function AllMastersView({ bookings, staff, settings, onPick, onVi
   // Гортання вбік прилипає до колонки.
   const phone = win.w < 480;
   const colPick = useAllCols(); // вибирається кнопками «N майстр.» у верхній панелі
-  const cols = allColsEffective(colPick, staff.length, settings.daysShown, phone);
+  // «Ховати майстрів без записів» — лише з записами цього дня (якщо порожні всі — показуємо всіх)
+  const shownStaff = settings.amHideEmpty && staff.some((m) => (byMaster.get(m.id) || []).length) ? staff.filter((m) => (byMaster.get(m.id) || []).length) : staff;
+  const cols = allColsEffective(colPick, shownStaff.length, settings.daysShown, phone);
   const COL_W = Math.max(44, Math.floor((box?.w || (win.w - 36 - AXIS_W)) / cols));
   const total = all.length;
   const isToday = day === ymd(new Date());
@@ -140,7 +145,7 @@ export default function AllMastersView({ bookings, staff, settings, onPick, onVi
         <button className="tb-metal" aria-label="Попередній день" onClick={() => shift(-1)} style={{ flex: "0 0 48px", width: 48, height: 42, fontSize: 18 }}>‹</button>
         <button onClick={() => setDate(new Date())} disabled={isToday} aria-label="Сьогодні" style={{ flex: 1, minWidth: 0, height: 42, borderRadius: 14, background: SURFACE, border: `1px solid ${BORDER}`, color: TEXT, fontFamily: "inherit", cursor: isToday ? "default" : "pointer", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: "0 6px" }}>
           <span style={{ fontSize: 14, fontWeight: 800, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "100%" }}>{label.charAt(0).toUpperCase() + label.slice(1)}</span>
-          <span style={{ fontSize: 11, color: DIM, marginTop: 1 }}>{`${total} ${total === 1 ? "запис" : total > 1 && total < 5 ? "записи" : "записів"}`}{isToday ? "" : " · тап — сьогодні"}</span>
+          <span style={{ fontSize: 11, color: DIM, marginTop: 1 }}>{`${total} ${total === 1 ? "запис" : total > 1 && total < 5 ? "записи" : "записів"} у салоні`}{isToday ? "" : " · тап — сьогодні"}</span>
         </button>
         <button className="tb-metal" aria-label="Наступний день" onClick={() => shift(1)} style={{ flex: "0 0 48px", width: 48, height: 42, fontSize: 18 }}>›</button>
       </div>
@@ -163,17 +168,17 @@ export default function AllMastersView({ bookings, staff, settings, onPick, onVi
               )}
             </div>
           </div>
-          <div ref={scrollRef} className={`cal-neon am-scroll${settings.tileStyle === "flat" ? " tile-flat" : ""}`} style={{ flex: 1, minWidth: 0, overflowX: "auto", WebkitOverflowScrolling: "touch", scrollSnapType: "x mandatory", scrollbarWidth: "none" }}>
-          <div style={{ display: "flex", minWidth: staff.length * COL_W }}>
-          {staff.map((m) => {
+          <div ref={scrollRef} className={`cal-neon am-scroll${flat ? " tile-flat" : ""}`} style={{ flex: 1, minWidth: 0, overflowX: "auto", WebkitOverflowScrolling: "touch", scrollSnapType: "x mandatory", scrollbarWidth: "none" }}>
+          <div style={{ display: "flex", minWidth: shownStaff.length * COL_W }}>
+          {shownStaff.map((m, mi) => {
             const list = byMaster.get(m.id) || [];
             const daySum = list.filter((b) => b.type !== "block" && b.status !== "cancelled" && b.status !== "noshow").reduce((t, b) => t + computeBookingPrice(b, services), 0);
             return (
               <div key={m.id} style={{ flex: 1, minWidth: COL_W, padding: "0 2px", scrollSnapAlign: "start", display: "flex", flexDirection: "column" }}>
                 {/* Шапка колонки — як шапка дня */}
-                <button onClick={() => onPick(m.id)} style={{ width: "100%", height: 40, marginBottom: 6, display: "flex", alignItems: "center", justifyContent: "center", gap: 6, background: SURFACE, border: `1px solid color-mix(in srgb,${m.color} 55%,transparent)`, borderRadius: 12, color: TEXT, fontFamily: "inherit", fontSize: 12.5, fontWeight: 800, cursor: "pointer", padding: "0 6px" }}>
-                  <span style={{ width: 9, height: 9, borderRadius: "50%", background: m.color, flexShrink: 0 }} />
-                  <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{m.name}</span>
+                <button onClick={() => onPick(m.id)} style={{ width: "100%", height: 40, marginBottom: 6, display: "flex", flexDirection: COL_W < 90 ? "column" : "row", alignItems: "center", justifyContent: "center", gap: COL_W < 90 ? 2 : 6, background: SURFACE, border: `1px solid color-mix(in srgb,${m.color} 55%,transparent)`, borderRadius: 12, color: TEXT, fontFamily: "inherit", fontSize: 12.5, fontWeight: 800, cursor: "pointer", padding: "0 6px" }}>
+                  <span style={{ width: COL_W < 90 ? 7 : 9, height: COL_W < 90 ? 7 : 9, borderRadius: "50%", background: m.color, flexShrink: 0 }} />
+                  <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: "100%", fontSize: COL_W < 90 ? 11 : undefined, lineHeight: 1.1 }}>{m.name}</span>
                 </button>
                 <div style={{ position: "relative", height: hours.length * HOUR_H + END_PAD, borderRadius: 12, background: "rgba(0,0,0,0.22)", border: `1px solid ${BORDER}`, overflow: "hidden" }}>
                   {/* Лінії: година — помітніше, :30 — ледь видно */}
@@ -181,18 +186,18 @@ export default function AllMastersView({ bookings, staff, settings, onPick, onVi
                     <div key={i} style={{ position: "absolute", left: 0, right: 0, top: ((i + 1) / 2) * HOUR_H, height: 1, background: (i + 1) % 2 === 0 ? "rgba(255,255,255,0.07)" : "rgba(255,255,255,0.025)" }} />
                   ))}
                   {lunch.enabled && lunch.end > from && lunch.start < to && (
-                    <div style={{ position: "absolute", left: 0, right: 0, top: ((Math.max(lunch.start, from) - from) / 60) * HOUR_H, height: ((Math.min(lunch.end, to) - Math.max(lunch.start, from)) / 60) * HOUR_H, background: "repeating-linear-gradient(135deg, transparent, transparent 6px, rgba(255,255,255,0.04) 6px, rgba(255,255,255,0.04) 12px)", border: "1px solid rgba(96,165,250,0.45)", borderRadius: 12, display: "flex", alignItems: "center", justifyContent: "center", pointerEvents: "none" }}>
-                      <span style={{ fontSize: 8, fontWeight: 700, color: FAINT, letterSpacing: 0.5, textTransform: "uppercase" }}>обід</span>
+                    <div style={{ position: "absolute", left: 0, right: 0, top: ((Math.max(lunch.start, from) - from) / 60) * HOUR_H, height: ((Math.min(lunch.end, to) - Math.max(lunch.start, from)) / 60) * HOUR_H, background: "repeating-linear-gradient(135deg, transparent, transparent 6px, rgba(255,255,255,0.04) 6px, rgba(255,255,255,0.04) 12px)", display: "flex", alignItems: "center", justifyContent: "center", pointerEvents: "none" }}>
+                      {mi === 0 && <span style={{ fontSize: 8, fontWeight: 700, color: FAINT, letterSpacing: 0.5, textTransform: "uppercase" }}>обід</span>}
                     </div>
                   )}
                   {isToday && nowMin >= from && nowMin <= to && (
                     <div style={{ position: "absolute", left: 0, right: 0, top: ((nowMin - from) / 60) * HOUR_H, height: 3, zIndex: 1, pointerEvents: "none", background: "#ef4444", boxShadow: "0 2px 6px rgba(239,68,68,0.6)" }} />
                   )}
                   {list.map((b) => {
-                    const top = ((b.startMin - from) / 60) * HOUR_H + 1;
-                    const h = Math.max(22, (b.durMin / 60) * HOUR_H - 2);
+                    const top = ((b.startMin - from) / 60) * HOUR_H + 1.5;
+                    const h = Math.max(22, (b.durMin / 60) * HOUR_H - 3); // 3px між сусідніми — тривалість читається краще
                     const blocked = b.type === "block";
-                    const c = settings.tileColor === "master" && m.color ? m.color : (settings.tileColor === "service" && serviceColorOf(b, services, theme)) || colorOfB(b);
+                    const c = colorMode === "master" && m.color ? m.color : (colorMode === "service" && serviceColorOf(b, services, theme)) || colorOfB(b);
                     const price = blocked ? 0 : computeBookingPrice(b, services);
                     const [fName, ...rest] = String(b.name || "").split(" ");
                     const lName = rest.join(" ");
@@ -200,10 +205,14 @@ export default function AllMastersView({ bookings, staff, settings, onPick, onVi
                     // Широка колонка — ім'я одним рядком; пріоритет рядків: ім'я → ціна → послуга
                     const wide = COL_W >= 150;
                     const fs = Math.max(8, Math.min(11, Math.floor((COL_W - 10) / 9)));
-                    const maxLines = Math.max(1, Math.min(4, Math.floor((h - 14) / (fs * 1.22))));
+                    // Час: у вузькій колонці не дублюємо (є шкала зліва); у широкій — «з–до»
+                    const timeTxt = COL_W >= 110 ? `${b.time || fmt(b.startMin)}–${fmt(b.startMin + b.durMin)}` : "";
+                    const noOn = settings.showVisitNo === true && visitNo[b.id] != null && h >= 20;
+                    const textTop = timeTxt || noOn ? 13 : 3;
+                    const maxLines = Math.max(1, Math.min(4, Math.floor((h - textTop - 1) / (fs * 1.22))));
                     const nameLines = wide || !lName ? [[b.name || "", 800, "rgba(255,255,255,0.95)"]] : [[fName, 800, "rgba(255,255,255,0.95)"], [lName, 700, "rgba(255,255,255,0.8)"]];
                     const priceL = price > 0 ? [[money(price), 900, "rgba(255,255,255,0.9)"]] : [];
-                    const svcL = svc ? [[svc, 600, "rgba(255,255,255,0.6)"]] : [];
+                    const svcL = svc && COL_W >= 110 ? [[svc, 600, "rgba(255,255,255,0.6)"]] : []; // у вузькій колонці послуга все одно обрізана
                     const pick = [...nameLines, ...svcL, ...priceL];
                     const lines = blocked ? [] : (pick.length <= maxLines ? pick : [...nameLines.slice(0, Math.max(1, maxLines - priceL.length)), ...priceL].slice(0, maxLines));
                     return (
@@ -222,16 +231,17 @@ export default function AllMastersView({ bookings, staff, settings, onPick, onVi
                         {/* Верхній ряд: № візиту ліворуч · час праворуч. Єдиний flex-ряд: якщо обидва не влазять у вузьку колонку —
                             кружечок відкидається (час важливіший), тож значки не накладаються. */}
                         {!blocked && (() => {
-                          const rowW = (COL_W - 6) - 7, timeW = 29, noW = 11;
-                          const showNo = settings.showVisitNo === true && visitNo[b.id] != null && h >= 20 && noW + 2 + timeW <= rowW;
+                          if (!timeTxt && !noOn) return null;
+                          const rowW = (COL_W - 6) - 7, timeW = timeTxt ? 62 : 0, noW = 11;
+                          const showNo = noOn && noW + 2 + timeW <= rowW;
                           return (
                             <span style={{ position: "absolute", top: 2, left: 3, right: 4, height: 11, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 2, pointerEvents: "none", overflow: "hidden" }}>
                               {showNo ? <span style={{ flexShrink: 0, width: 11, height: 11, boxSizing: "border-box", borderRadius: "50%", background: "rgba(20,20,24,0.85)", color: "rgba(255,255,255,0.8)", border: "1px solid rgba(255,255,255,0.2)", fontSize: 7, fontWeight: 900, display: "flex", alignItems: "center", justifyContent: "center" }}>{visitNo[b.id]}</span> : <span />}
-                              <span style={{ flexShrink: 0, fontSize: 9.5, fontWeight: 800, lineHeight: 1, color: "rgba(255,255,255,0.92)" }}>{b.time || fmt(b.startMin)}</span>
+                              <span style={{ flexShrink: 0, fontSize: 9.5, fontWeight: 800, lineHeight: 1, color: "rgba(255,255,255,0.92)" }}>{timeTxt}</span>
                             </span>
                           );
                         })()}
-                        <span style={{ position: "absolute", top: 13, left: 3, right: 3, bottom: 2, display: "flex", flexDirection: "column", justifyContent: "center", alignItems: settings.tileStyle !== "flat" ? "center" : "flex-start", textAlign: settings.tileStyle !== "flat" ? "center" : "left", gap: 1, overflow: "hidden" }}>
+                        <span style={{ position: "absolute", top: textTop, left: 3, right: 3, bottom: 2, display: "flex", flexDirection: "column", justifyContent: "center", alignItems: !flat ? "center" : "flex-start", textAlign: !flat ? "center" : "left", gap: 1, overflow: "hidden" }}>
                           {blocked ? <span style={{ fontSize: 10, fontWeight: 700, color: DIM }}>Блок</span> : lines.slice(0, maxLines).map(([t, w, col], i) => (
                             <span key={i} style={{ fontSize: fs, fontWeight: w, color: col, lineHeight: 1.2, width: "100%", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{t}</span>
                           ))}
