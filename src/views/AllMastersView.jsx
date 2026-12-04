@@ -146,7 +146,7 @@ export default function AllMastersView({ bookings, staff, settings, onPick, onVi
               )}
             </div>
           </div>
-          <div className={`cal-neon am-scroll${settings.tileStyle === "gel" ? "" : " tile-flat"}`} style={{ flex: 1, minWidth: 0, overflowX: "auto", WebkitOverflowScrolling: "touch", scrollSnapType: "x mandatory", scrollbarWidth: "none" }}>
+          <div className={`cal-neon am-scroll${settings.tileStyle === "flat" ? " tile-flat" : ""}`} style={{ flex: 1, minWidth: 0, overflowX: "auto", WebkitOverflowScrolling: "touch", scrollSnapType: "x mandatory", scrollbarWidth: "none" }}>
           <div style={{ display: "flex", minWidth: staff.length * COL_W }}>
           {staff.map((m) => {
             const list = byMaster.get(m.id) || [];
@@ -214,7 +214,7 @@ export default function AllMastersView({ bookings, staff, settings, onPick, onVi
                             </span>
                           );
                         })()}
-                        <span style={{ position: "absolute", top: 13, left: 3, right: 3, bottom: 2, display: "flex", flexDirection: "column", justifyContent: "center", alignItems: settings.tileStyle === "gel" ? "center" : "flex-start", textAlign: settings.tileStyle === "gel" ? "center" : "left", gap: 1, overflow: "hidden" }}>
+                        <span style={{ position: "absolute", top: 13, left: 3, right: 3, bottom: 2, display: "flex", flexDirection: "column", justifyContent: "center", alignItems: settings.tileStyle !== "flat" ? "center" : "flex-start", textAlign: settings.tileStyle !== "flat" ? "center" : "left", gap: 1, overflow: "hidden" }}>
                           {blocked ? <span style={{ fontSize: 10, fontWeight: 700, color: DIM }}>Блок</span> : lines.slice(0, maxLines).map(([t, w, col], i) => (
                             <span key={i} style={{ fontSize: fs, fontWeight: w, color: col, lineHeight: 1.2, width: "100%", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{t}</span>
                           ))}

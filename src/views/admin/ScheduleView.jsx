@@ -2331,7 +2331,7 @@ function ScheduleView({ settings, setSettings, onSlotClick, bookings, setBooking
             }
           }}
           onContextMenu={e=>e.preventDefault()}
-          className={`schedule-scroll cal-neon${settings.tileStyle === "gel" ? "" : " tile-flat"}`}
+          className={`schedule-scroll cal-neon${settings.tileStyle === "flat" ? " tile-flat" : ""}`}
           style={{flex:1, overflowX:"auto", overflowY:"auto", touchAction:"pan-x pan-y", WebkitOverflowScrolling:"touch", userSelect:"none", WebkitUserSelect:"none", scrollbarWidth:"none", willChange:"scroll-position"}}
         >
           <div ref={gridWrapRef} style={{display:"flex", paddingTop:2}}>
@@ -3288,14 +3288,14 @@ function ScheduleView({ settings, setSettings, onSlotClick, bookings, setBooking
                           <div style={{
                             position:"absolute", top:textTop, left:2, right:2, bottom: _botRes,
                             display:"flex", flexDirection:"column", justifyContent:"center",
-                            alignItems: settings.tileStyle === "gel" ? "center" : "flex-start", gap:1,
-                            paddingLeft: settings.tileStyle === "gel" ? 0 : 3,
+                            alignItems: settings.tileStyle !== "flat" ? "center" : "flex-start", gap:1,
+                            paddingLeft: settings.tileStyle !== "flat" ? 0 : 3,
                             overflow:"hidden", zIndex:2,
                           }}>
                             {lines.map((ln, i) => (
                               <div key={i} style={{
                                 fontSize: fs, fontWeight: ln.w, color: ln.c,
-                                lineHeight: 1.2, textAlign: settings.tileStyle === "gel" ? "center" : "left",
+                                lineHeight: 1.2, textAlign: settings.tileStyle !== "flat" ? "center" : "left",
                                 whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis",
                                 width:"100%", boxSizing:"border-box", paddingRight:_padFor(i),
                                 // Надбавка (GOLD) інакше зливається з жовтим кольором слоту —
