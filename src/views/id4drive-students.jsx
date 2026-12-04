@@ -725,6 +725,13 @@ export default function StudentsView({ studentJump, onStudentJumpHandled, bookin
   const [showNew,      setShowNew]      = useState(false);
   const [autoOpenHistory, setAutoOpenHistory] = useState(false);
   useBackClose(showNew, () => setShowNew(false));
+  // Кнопка «+» у нижньому меню (режим «Новий клієнт»): відкрити форму нового клієнта
+  useEffect(() => {
+    const open = () => { window.__junoPendingNewStudent = 0; setShowNew(true); };
+    if (window.__junoPendingNewStudent && Date.now() - window.__junoPendingNewStudent < 4000) open();
+    window.addEventListener("juno:newStudent", open);
+    return () => window.removeEventListener("juno:newStudent", open);
+  }, []);
 
   // Перехід із модалки запису в розкладі ("Профіль"/"Історія") — відкриваємо
   // картку клієнта, щойно список клієнтів завантажений

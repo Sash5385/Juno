@@ -767,9 +767,21 @@ function ScheduleView({ settings, setSettings, onSlotClick, bookings, setBooking
       const studentId = window.__junoPendingStudent || undefined; window.__junoPendingStudent = null; // «Записати» з чату — клієнт уже обраний
       setFormData({ day, startMin: m, studentId });
     };
+    // «+» (довге натискання) → «Особиста подія» на найближчий час
+    const openPersonal = () => {
+      window.__junoPendingPersonal = 0;
+      const ws = Math.round((settings.workStart ?? 9) * 60), we = Math.round((settings.workEnd ?? 18) * 60);
+      const n = new Date(); let m = Math.ceil((n.getHours() * 60 + n.getMinutes()) / 30) * 30;
+      if (m < ws) m = ws;
+      if (m > we - 30) { n.setDate(n.getDate() + 1); m = ws; }
+      const ds = `${n.getFullYear()}-${String(n.getMonth()+1).padStart(2,"0")}-${String(n.getDate()).padStart(2,"0")}`;
+      setPersonalEventData({ dateStr: ds, time: `${String(Math.floor(m/60)).padStart(2,"0")}:${String(m%60).padStart(2,"0")}` });
+    };
     if (window.__junoPendingNew && Date.now() - window.__junoPendingNew < 4000) open();
+    if (window.__junoPendingPersonal && Date.now() - window.__junoPendingPersonal < 4000) openPersonal();
     window.addEventListener("juno:newBooking", open);
-    return () => window.removeEventListener("juno:newBooking", open);
+    window.addEventListener("juno:newPersonal", openPersonal);
+    return () => { window.removeEventListener("juno:newBooking", open); window.removeEventListener("juno:newPersonal", openPersonal); };
   }, [settings.workStart, settings.workEnd]);
   const [createSlotData, setCreateSlotData] = useState(null); // {day, startMin}
   const [localSelectedBooking, setLocalSelectedBooking] = useState(null);
@@ -2959,7 +2971,7 @@ function ScheduleView({ settings, setSettings, onSlotClick, bookings, setBooking
                 const b0 = mi?.mergedIds?.length
                   ? { ...origB, durMin: mi.mergedDurMin, _mergedIds: mi.mergedIds, _mergedPrice: mi.mergedPrice }
                   : origB;
-                const b = gi?.rep ? { ...b0, name: `👥 ${gi.members.length}/${origB.groupCap || "?"} · ${origB.name}` } : b0;
+                const b = gi?.rep ? { ...b0, name: `Група ${gi.members.length}/${origB.groupCap || "?"}` } : b0;
                 const wsMin = wsMinAbs;
                 const weMin = weMinAbs;
                 if (b.startMin >= weMin || b.startMin + b.durMin <= wsMin) return null;
@@ -2972,7 +2984,8 @@ function ScheduleView({ settings, setSettings, onSlotClick, bookings, setBooking
                 // звужуємо хендли пропорційно висоті (разом ~1/3 слоту), лишаючи
                 // тапабельний центр 2/3 висоти.
                 const handleH = Math.min(12, Math.max(4, Math.floor(height / 6)));
-                const c = slotColor(b);
+                // Група: свій колір — бірюзовий, заповнена — червоний
+                const c = gi?.rep ? (gi.members.length >= (Number(origB.groupCap) || 0) ? "hsl(0,72%,56%)" : "hsl(174,72%,42%)") : slotColor(b);
                 const isPending = b.status==="pending" && settings.pendingEnabled;
                 const isCancelling = cancellingSet.has(b.id);
                 const isBlock = b.type === "block";
@@ -3192,7 +3205,29 @@ function ScheduleView({ settings, setSettings, onSlotClick, bookings, setBooking
                           </svg>
                         );
                       })()}
-                      {!isBlock && !isVipSlot && !isPersonal && height >= 12 && (() => {
+                      {gi?.rep && !isBlock && height >= 12 && (() => {
+                        // Група: назва послуги + шкала місць «n з cap»
+                        const n = gi.members.length, cap = Math.max(n, Number(origB.groupCap) || n), full = n >= cap;
+                        const svcName = b.cardLabel || b.serviceName || (settings.services || []).find(sv => sv && sv.id === b.serviceId)?.name || "Груповий запис";
+                        const wide = COL_W >= 90, availH = height - textTop - 2;
+                        const fs = Math.max(7, Math.min(11, Math.floor((COL_W - 8) / 8 / 0.62)));
+                        const segs = cap <= 12;
+                        const on = full ? "#fecaca" : "#fff", off = "rgba(255,255,255,0.2)";
+                        return (
+                          <div style={{position:"absolute",top:textTop,left:4,right:4,bottom:2,display:"flex",flexDirection:"column",justifyContent:"center",alignItems:"center",gap:availH >= 40 ? 4 : 2,overflow:"hidden",zIndex:2,color:"#fff",textAlign:"center"}}>
+                            <div style={{flexShrink:0,fontSize:fs,fontWeight:800,lineHeight:1.2,width:"100%",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{wide ? `👥 ${svcName}` : `👥 ${n}/${cap}`}</div>
+                            {availH >= 22 && <div style={{flexShrink:0,display:"flex",alignItems:"center",gap:6,width:"100%",justifyContent:"center"}}>
+                            <div aria-label={`Зайнято ${n} з ${cap}`} style={{display:"flex",gap:segs?2:0,flex:1,maxWidth:150,height:Math.max(4, Math.min(6, availH/8)),borderRadius:3,overflow:"hidden",background:segs?"transparent":off}}>
+                              {segs ? Array.from({length:cap},(_,i)=><i key={i} style={{flex:1,borderRadius:3,background:i<n?on:off,boxShadow:i<n?"0 0 6px rgba(255,255,255,.5)":"none"}}/>)
+                                    : <i style={{width:`${n/cap*100}%`,background:on,borderRadius:3}}/>}
+                            </div>
+                            {wide && availH < 40 && <b style={{fontSize:Math.max(7, fs-1),fontWeight:800,lineHeight:1,whiteSpace:"nowrap"}}>{full ? "повна" : `${n}/${cap}`}</b>}
+                            </div>}
+                            {wide && availH >= 40 && <div style={{fontSize:Math.max(7, fs-1),fontWeight:600,opacity:0.85,whiteSpace:"nowrap"}}>{n} з {cap} · {full ? "повна" : `вільно ${cap - n}`}</div>}
+                          </div>
+                        );
+                      })()}
+                      {!gi?.rep && !isBlock && !isVipSlot && !isPersonal && height >= 12 && (() => {
                         const [fName, ...lParts] = b.name.split(' ');
                         const lName = lParts.join(' ');
                         const si = a => `rgba(${neonCal && !isLight ? "255,255,255" : INK === "255,255,255" ? "0,0,0" : INK},${a})`;
@@ -3740,6 +3775,7 @@ function ScheduleView({ settings, setSettings, onSlotClick, bookings, setBooking
         <div onClick={_anyClose ? undefined : ()=>{ if (Date.now() - overlayOpenedAtRef.current < 700) return; _closeLtm(); }} style={{
           position:"fixed",inset:0,zIndex:200,
           background:`${shade(0.55)}`,
+          backdropFilter:"blur(6px)", WebkitBackdropFilter:"blur(6px)",
           display:"flex",alignItems:"flex-end",
           animation: _anyClose ? `_ltm-bg-out 0.38s ease-in forwards` : `_ltm-bg-in 0.2s ease-out`,
         }}>
@@ -3748,9 +3784,11 @@ function ScheduleView({ settings, setSettings, onSlotClick, bookings, setBooking
             style={{
               position:"relative",
               width:"100%",
-              background:`linear-gradient(180deg,${SURFACE},${BG_DEEP})`,
+              // непрозорий фон: SURFACE у темній темі напівпрозорий, і розклад проступав крізь шторку
+              background:`linear-gradient(180deg,${SURFACE},${BG_DEEP}),${BG_DEEP}`,
               borderRadius:"20px 20px 0 0",
               padding:"10px 16px 32px",
+              maxHeight:"100dvh", overflowY:"auto", WebkitOverflowScrolling:"touch", overscrollBehavior:"contain", boxSizing:"border-box",
               boxShadow:`0 -8px 40px ${shade(0.6)},inset 0 1px 0 ${glow(0.08)}`,
               border:`1px solid ${BORDER}`,borderBottom:"none",
               pointerEvents: _anyClose ? "none" : undefined,

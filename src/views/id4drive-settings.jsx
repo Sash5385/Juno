@@ -19,6 +19,7 @@ import PasskeySettings from "../PasskeySettings";
 import { skipAutoPasskeyOnce } from "../passkeys";
 import { deleteAccountRequest } from "../deleteAccountApi";
 import { UI_SCALES, readUiScale, setUiScale } from "../uiScale.js";
+import { TAB_IDS, TAB_ICON, NAV_PRIMARY_MAX, navPrimaryOf, navVisibleOf, navPlusOf, NAV_ACCENTS, navAccentOf, useNavLocal, writeNavLocal, pickNav } from "../navTabs";
 import { iRef, iStorageRef, iGalleryStorageRef, auth } from "../firebase";
 import { LangContext } from "../App";
 import { ThemeContext } from "../theme.js";
@@ -286,6 +287,73 @@ function Chip({ label, active, onClick, equal, ariaLabel }) {
       background:active?`linear-gradient(145deg,${ACC_HI},${ACCENT})`:`linear-gradient(145deg,${SURF_HI},${SURFACE})`,
       color:active?"#fff":DIM,boxShadow:active?"none":SO,
     }}>{label}</button>
+  );
+}
+
+// Нижня панель: які вкладки видно, їх порядок (↑↓) і 3 вкладки на панелі телефона
+function NavBarEditor({ settings: accSettings, setSettings: setAccSettings }) {
+  const { TEXT, DIM, FAINT, BORDER, ACCENT, BLUE } = useContext(ThemeContext);
+  // «Лише цей пристрій»: правки йдуть у localStorage, спільні налаштування акаунта не змінюються
+  const navLocal = useNavLocal();
+  const settings = navLocal ? { ...accSettings, ...navLocal } : accSettings;
+  const setSettings = navLocal ? fn => writeNavLocal(fn(settings)) : setAccSettings;
+  const toggleLocal = on => writeNavLocal(on ? pickNav(accSettings) : null);
+  const tl = createT(useContext(LangContext));
+  const shownIds = navVisibleOf(settings).map(t => t.id);
+  const shown = new Set(shownIds);
+  const prim = navPrimaryOf(settings).filter(id => shown.has(id));
+  const order = settings.navCustom && Array.isArray(settings.navTabs)
+    ? [...shownIds, ...TAB_IDS.map(t => t.id).filter(id => !shown.has(id))]
+    : TAB_IDS.map(t => t.id);
+  const save = (ord, sh, pr) => setSettings(s => ({ ...s, navCustom: true,
+    navTabs: ord.filter(id => sh.has(id)), navPrimary: ord.filter(id => sh.has(id) && pr.includes(id)) }));
+  const move = (i, d) => { const o = [...order]; const j = i + d; if (j < 0 || j >= o.length) return; [o[i], o[j]] = [o[j], o[i]]; save(o, shown, prim); };
+  const toggleShow = id => { if (id === "settings") return; const sh = new Set(shown); sh.has(id) ? sh.delete(id) : sh.add(id); save(order, sh, prim); };
+  const togglePrim = id => { if (!shown.has(id)) return; const on = prim.includes(id); if (!on && prim.length >= NAV_PRIMARY_MAX) return; save(order, shown, on ? prim.filter(x => x !== id) : [...prim, id]); };
+  const reset = () => setSettings(s => ({ ...s, navCustom: null, navPlus: null, navAccent: null, navTabs: TAB_IDS.map(t => t.id).filter(id => id !== "queue"), navPrimary: null }));
+  const phone = order.filter(id => shown.has(id) && prim.includes(id)).map(id => tl(TAB_IDS.find(t => t.id === id).lk));
+  const btn = (dis) => ({ width:30,height:30,borderRadius:8,border:`1px solid ${BORDER}`,background:"rgba(255,255,255,0.05)",color:dis?FAINT:TEXT,cursor:dis?"default":"pointer",fontSize:14,fontFamily:"inherit",padding:0,flexShrink:0,opacity:dis?0.4:1 });
+  return (
+    <div>
+      <Row compact color={BLUE} label="Лише цей пристрій" hint="Своя панель на цьому телефоні чи ПК; інші пристрої лишаються зі спільними налаштуваннями">
+        <Toggle color={BLUE} on={!!navLocal} onChange={toggleLocal}/>
+      </Row>
+      <div style={{height:8}}/>
+      <Hint style={{marginBottom:8}}>Кнопка з телефоном — вкладка на нижній панелі телефона (до трьох). Решта видимих вкладок — у «Ще». На ПК видно всі видимі вкладки в цьому порядку.</Hint>
+      <RowBlock color={navAccentOf(settings)[0]} label="Колір панелі" hint="Активна вкладка, кнопка «+» і «Ще»">
+        <div style={{display:"flex",gap:10,flexWrap:"wrap"}}>
+          {Object.entries(NAV_ACCENTS).map(([id,[c,hi]]) => {
+            const on = navAccentOf(settings) === NAV_ACCENTS[id];
+            return <button key={id} aria-label={{blue:"Синій",violet:"Фіолетовий",teal:"Бірюзовий",orange:"Помаранчевий",pink:"Рожевий"}[id]} aria-pressed={on} onClick={()=>setSettings(s=>({...s,navAccent:id}))}
+              style={{width:34,height:34,borderRadius:"50%",cursor:"pointer",padding:0,background:`linear-gradient(145deg,${hi},${c})`,
+                border:on?"2px solid #fff":"2px solid transparent",boxShadow:on?`0 0 0 2px ${c},0 0 12px ${c}99`:"0 2px 6px rgba(0,0,0,0.35)"}}/>;
+          })}
+        </div>
+      </RowBlock>
+      <RowBlock color={BLUE} label="Кнопка «+»" hint="Що відкриває кругла кнопка посередині панелі телефона. Довге натискання — меню всіх дій">
+        <div style={{display:"flex",gap:6}}>
+          {[["booking","Новий запис"],["student","Новий клієнт"],["off","Сховати"]].map(([id,lb])=>(
+            <Chip equal key={id} label={lb} active={navPlusOf(settings)===id} onClick={()=>setSettings(s=>({...s,navPlus:id}))}/>
+          ))}
+        </div>
+      </RowBlock>
+      <div style={{fontSize:12,color:DIM,margin:"10px 0"}}>Телефон: <b style={{color:TEXT}}>{[...phone.slice(0,2), ...(navPlusOf(settings)==="off"?[]:["+"]), ...phone.slice(2), "Ще"].join(" · ")}</b></div>
+      {order.map((id, i) => {
+        const t = TAB_IDS.find(x => x.id === id); const on = shown.has(id); const pr = prim.includes(id);
+        const prDis = !on || (!pr && prim.length >= NAV_PRIMARY_MAX);
+        return (
+          <div key={id} style={{display:"flex",alignItems:"center",gap:6,padding:"6px 0",borderTop:i?`1px solid ${BORDER}`:"none"}}>
+            <button aria-label="Вгору" style={btn(i===0)} onClick={()=>move(i,-1)}>↑</button>
+            <button aria-label="Вниз" style={btn(i===order.length-1)} onClick={()=>move(i,1)}>↓</button>
+            <MetalIcon name={TAB_ICON[id][0]} size={26} color={on ? TAB_ICON[id][1] : `color-mix(in srgb,${TAB_ICON[id][1]} 40%,#6b7280)`} style={{flexShrink:0,opacity:on?1:0.6}}/>
+            <span style={{flex:1,minWidth:0,fontSize:13,fontWeight:700,color:on?TEXT:FAINT,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{tl(t.lk)}</span>
+            <button aria-label="На панелі телефона" aria-pressed={pr} onClick={()=>togglePrim(id)} style={{...btn(prDis && !pr),width:36,borderColor:pr?BLUE:BORDER,background:pr?`color-mix(in srgb,${BLUE} 25%,transparent)`:"rgba(255,255,255,0.05)"}}>📱</button>
+            <div style={{opacity:id==="settings"?0.4:1,pointerEvents:id==="settings"?"none":"auto"}}><Toggle color={ACCENT} on={on} onChange={()=>toggleShow(id)}/></div>
+          </div>
+        );
+      })}
+      <button onClick={reset} style={{marginTop:8,padding:"7px 12px",borderRadius:8,border:`1px solid ${BORDER}`,background:"transparent",color:DIM,cursor:"pointer",fontSize:12,fontFamily:"inherit"}}>Скинути</button>
+    </div>
   );
 }
 
@@ -1096,7 +1164,7 @@ select{color-scheme:dark}
       case "push": return P("push");
       case "team": return (<div>{P("staff")}{accountTypeOf(settings) !== ACCOUNT_SALON && <><SubHead icon="🏢">Спільна сторінка з іншими майстрами</SubHead>{P("salon")}</>}</div>);
       case "profile": return P("profile");
-      case "look": return (<div>{P("appearance")}<SubHead icon="⏱">Масштаб записів (тест)</SubHead>{P("slotScale")}</div>);
+      case "look": return (<div>{P("appearance")}<SubHead icon="📌">Нижня панель</SubHead><NavBarEditor settings={settings} setSettings={setSettings}/><SubHead icon="⏱">Масштаб записів (тест)</SubHead>{P("slotScale")}</div>);
       default: return null;
     }
   }
