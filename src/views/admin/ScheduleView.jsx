@@ -1239,6 +1239,8 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
       serviceType: src.type, type: src.type,
       status: "confirmed", hours: 0,
       createdAt: Date.now(), createdBy: "admin",
+      // Салон: копія — у календар того ж майстра (без masterId запис потрапляв до власника і «зникав»)
+      ...newBookingMasterFields(),
     };
     update(iRef( `bookings/${src.userId}/${id}`), fbData).catch(()=>{});
     blockSlotRange(dateStr, startMin, durMin, { bookingStart: true }).catch(() => {});
@@ -1634,6 +1636,12 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
       if (!xVisibleRef.current) {
         quickCancelRef.current = null;
         setQuickCancelId(null);
+      } else if (!wasDragging && endedId && quickCancelRef.current === endedId) {
+        // Значки (📋 копія, ✕, віяла) щойно показані утриманням: click, що прилетить одразу після
+        // відпускання пальця, не має їх ховати. Раніше захист діяв 400 мс від ПОЯВИ значка —
+        // якщо тримати довше, значки зникали при відпусканні й копіювання було неможливе.
+        xJustShownRef.current = true;
+        setTimeout(() => { xJustShownRef.current = false; }, 400);
       }
       if (wasDragging) {
         dragEndedRef.current = true;
