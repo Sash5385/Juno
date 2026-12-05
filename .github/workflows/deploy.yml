@@ -5,6 +5,11 @@ on:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      functions:
+        description: "Лише ці Cloud Functions через кому (напр. sendLessonReminders,unlockVipSlots). Порожньо — повний деплой."
+        required: false
+        default: ""
 
 jobs:
   tests:
@@ -25,12 +30,15 @@ jobs:
         run: npm ci
 
       - name: Build
+        if: ${{ github.event.inputs.functions == '' }}
         run: npm run build
 
       - name: Deploy to Firebase Hosting and Database Rules
+        if: ${{ github.event.inputs.functions == '' }}
         run: npx firebase-tools deploy --only hosting:admin,database --token "${{ secrets.FIREBASE_TOKEN }}"
 
       - name: Deploy Storage Rules
+        if: ${{ github.event.inputs.functions == '' }}
         # окремим кроком і continue-on-error: якщо на проєкті ще не увімкнено
         # Firebase Storage (Console → Build → Storage → Get Started), ця
         # команда впаде — і НЕ повинна валити критичний деплой hosting/database.
@@ -48,6 +56,7 @@ jobs:
         run: cd functions && npm ci
 
       - name: Deploy Cloud Functions (пуші, записи, слоти, чат)
+        if: ${{ github.event.inputs.functions == '' }}
         # Усі функції, КРІМ платіжних. Раніше один спільний крок "--only functions"
         # мав continue-on-error: поки LIQPAY_*/MONOBANK_TOKEN не задані в Secret
         # Manager, firebase-tools відхиляв ВЕСЬ деплой функцій цілком (в CI без
@@ -62,7 +71,25 @@ jobs:
           echo "Deploying: $CORE"
           npx firebase-tools deploy --only "$CORE" --token "${{ secrets.FIREBASE_TOKEN }}"
 
+      - name: Deploy selected Cloud Functions (ручний запуск)
+        # Лише функції з поля «functions» ручного запуску: хостинг, правила й інші функції не чіпаються.
+        if: ${{ github.event.inputs.functions != '' }}
+        env:
+          GCLOUD_PROJECT: juno-booking
+          FIREBASE_CONFIG: '{"projectId":"juno-booking","databaseURL":"https://juno-booking-default-rtdb.europe-west1.firebasedatabase.app"}'
+          FNS: ${{ github.event.inputs.functions }}
+        run: |
+          LIST=$(cd functions && node -e "
+            const want=String(process.env.FNS).split(',').map(s=>s.trim()).filter(Boolean);
+            const have=Object.keys(require('./index.js'));
+            const bad=want.filter(n=>!/^[A-Za-z0-9_]+\$/.test(n)||!have.includes(n));
+            if(!want.length||bad.length){console.error('Невідомі функції: '+bad.join(','));process.exit(1)}
+            console.log(want.map(n=>'functions:'+n).join(','))")
+          echo "Deploying: $LIST"
+          npx firebase-tools deploy --only "$LIST" --token "${{ secrets.FIREBASE_TOKEN }}"
+
       - name: Deploy Landing (публічний сайт)
+        if: ${{ github.event.inputs.functions == '' }}
         # Окремо і з continue-on-error: лендинг (папка landing/, сайт juno-booking.web.app)
         # не повинен валити критичний деплой адмінки. Іде ПІСЛЯ функцій, бо форма
         # зв'язку (/api/contact) перенаправляється на функцію submitContact.
@@ -70,6 +97,7 @@ jobs:
         run: npx firebase-tools deploy --only hosting:landing --token "${{ secrets.FIREBASE_TOKEN }}"
 
       - name: Deploy Cloud Functions (платежі)
+        if: ${{ github.event.inputs.functions == '' }}
         # continue-on-error: поки LIQPAY_PUBLIC_KEY/LIQPAY_PRIVATE_KEY/MONOBANK_TOKEN
         # не задані в Secret Manager проєкту (Google Cloud Console → Security →
         # Secret Manager, або `firebase functions:secrets:set <NAME>`), цей крок
@@ -82,6 +110,7 @@ jobs:
   # без нього крок просто пропускається.
   notify-aldemi:
     needs: build-and-deploy
+    if: ${{ github.event.inputs.functions == '' }}
     runs-on: ubuntu-latest
     steps:
       - name: Запустити деплой aldemi.com.ua
