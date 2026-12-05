@@ -1,5 +1,5 @@
 import React, { useState, useEffect, lazy, Suspense, createContext, useContext, startTransition } from "react";
-import { useAllCols, setAllCols, allColsEffective } from "./allCols";
+import { useAllCols, setAllCols, allColsEffective, DAY_OPTS, COL_OPTS, clampDays } from "./allCols";
 import { tr as trI18n } from "./i18n";
 import { MetalIcon } from "./MetalIcon";
 import { ref, onValue, update, remove, get, set } from "firebase/database";
@@ -439,6 +439,8 @@ const INSTRUCTIONS = {
 };
 
 // ─── TOP BAR ─────────────────────────────────────────────────────
+// «день/дні/днів» за правилами української (21 день, 22 дні, 11 днів)
+const daysWord = (n) => (n % 10 === 1 && n % 100 !== 11 ? "день" : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? "дні" : "днів");
 function TopBar({ tab, onChange, settings, setSettings, allCount = 0 }) {
   const allPick = useAllCols();
   const lang = useContext(LangContext);
@@ -496,8 +498,8 @@ function TopBar({ tab, onChange, settings, setSettings, allCount = 0 }) {
               const curH = settings.autoHourHeight ? null : [8,10,12,14].find(n => Math.abs(settings.hourHeightPx - Math.round(totalH / n)) < 5) || null;
               const hLabel = settings.autoHourHeight ? "Авто" : curH ? `${curH} год` : "Свій";
               const isAll = allCount > 1;
-              const dCur = isAll ? allColsEffective(allPick, allCount, settings.daysShown, window.innerWidth < 480) : settings.daysShown;
-              const dLabel = isAll ? `${dCur} майстр.` : `${dCur} ${dCur === 1 ? "день" : dCur < 5 ? "дні" : "днів"}`;
+              const dCur = isAll ? allColsEffective(allPick, allCount, settings.daysShown, window.innerWidth < 480) : clampDays(settings.daysShown);
+              const dLabel = isAll ? `${dCur} майстр.` : `${dCur} ${daysWord(dCur)}`;
               // Три однакові металеві кнопки: «Масштаб ▾» · «Календар» (портал з розкладу) · «Показати ▾»
               const pickBtn = (key, title, label, color) => (
                 <button data-help={key === "h" ? "hours" : "days"} aria-label={title} onClick={() => setPick(p => p === key ? null : key)} className="tb-metal" style={{
@@ -522,8 +524,8 @@ function TopBar({ tab, onChange, settings, setSettings, allCount = 0 }) {
                       ? [["auto","Авто","весь день", settings.autoHourHeight, () => setSettings(s=>({...s,autoHourHeight:true}))],
                          ...[8,10,12,14].map(n => [n, `${n}`, "год", curH === n, () => setSettings(s=>({...s,autoHourHeight:false,hourHeightPx:Math.round((s.workEnd-s.workStart)*60/n)}))])]
                       : isAll
-                        ? [1,2,3,4,5].filter(n => n <= allCount).map(n => [n, `${n}`, "майстр.", dCur === n, () => setAllCols(n)])
-                        : [1,2,3,5,7].map(n => [n, `${n}`, n === 1 ? "день" : n < 5 ? "дні" : "днів", dCur === n, () => setSettings(s=>({...s,daysShown:n}))]));
+                        ? COL_OPTS().filter(n => n <= allCount).map(n => [n, `${n}`, "майстр.", dCur === n, () => setAllCols(n)])
+                        : DAY_OPTS().map(n => [n, `${n}`, daysWord(n), dCur === n, () => setSettings(s=>({...s,daysShown:n}))]));
                     const title = pick === "h" ? "Масштаб — скільки годин на екрані" : isAll ? "Скільки майстрів на екрані" : "Скільки днів на екрані";
                     const close = () => setPick(null);
                     // Скляна панель як меню «Ще», плитки металеві (як кнопки шапки)
@@ -534,7 +536,7 @@ function TopBar({ tab, onChange, settings, setSettings, allCount = 0 }) {
                       <div style={{position:"absolute",top:"100%",left:6,right:6,marginTop:6,zIndex:31,padding:"12px 12px 10px",borderRadius:20,
                         background:"rgba(22,26,40,0.97)",border:"1px solid rgba(255,255,255,0.14)",boxShadow:"0 12px 30px rgba(0,0,0,0.5)",backdropFilter:"blur(16px)",WebkitBackdropFilter:"blur(16px)"}}>
                         <div style={{fontSize:11.5,fontWeight:800,letterSpacing:1,color:"rgba(255,255,255,0.55)",textTransform:"uppercase",marginBottom:9}}>{title}</div>
-                        <div style={{display:"grid",gridTemplateColumns:`repeat(${opts.length},minmax(0,1fr))`,gap:7}}>
+                        <div style={{display:"grid",gridTemplateColumns:`repeat(${Math.min(opts.length, 8)},minmax(0,1fr))`,gap:7}}>
                           {opts.map(([k, big, unit, on, fn]) => (
                             <button key={k} onClick={() => { fn(); close(); }} style={{...tile(on),borderRadius:14,cursor:"pointer",fontFamily:"inherit",padding:"9px 2px 8px",color:"#eef0f7",
                               display:"flex",flexDirection:"column",alignItems:"center",gap:2,minWidth:0}}>

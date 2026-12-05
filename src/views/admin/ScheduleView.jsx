@@ -7,6 +7,7 @@ import { iRef, slotRoot, newBookingMasterFields } from "../../firebase";
 import { bufferOf } from "../../addons";
 import { ThemeContext, GOLD } from "../../theme.js";
 import { serviceColorOf } from "../../svcPalette";
+import { clampDays } from "../../allCols";
 import { useFX } from "../../ui";
 import { useConfirm } from "../../ConfirmModal";
 import { FOG_STYLE } from "../../uiStyles";
@@ -164,8 +165,10 @@ function LessonRatePanel({ b, cx, cy, title, onSave, onClose }) {
     </div>, document.body);
 }
 
-function ScheduleView({ settings, setSettings, onSlotClick, bookings, setBookings, activeDragIds, navTo, slotExistsRef, openSlotsRef, jumpTarget, setJumpTarget, onViewStudent, masterColor }) {
+function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, bookings, setBookings, activeDragIds, navTo, slotExistsRef, openSlotsRef, jumpTarget, setJumpTarget, onViewStudent, masterColor }) {
   const { BG, BG_DEEP, SURFACE, SURF_HI, SURF_LO, BORDER, TEXT, DIM, FAINT, ACCENT, ACC_HI, BLUE, GREEN, RED, SO, SI, STRIPE_A, STRIPE_B, GLOW, SHADE, INK } = useContext(ThemeContext);
+  // «Днів на екрані» спільне для всіх пристроїв: 10–21 день — лише на ПК/планшеті, телефон показує до 7
+  const settings = useMemo(() => { const d = clampDays(rawSettings.daysShown); return d === rawSettings.daysShown ? rawSettings : { ...rawSettings, daysShown: d }; }, [rawSettings]);
   const isLight = BG !== "#1c1d21";
   const neonCal = true; // «Неонове сяйво» завжди увімкнено
   const { glow, shade, ink } = useFX();
