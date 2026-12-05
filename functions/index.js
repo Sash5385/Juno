@@ -2048,7 +2048,11 @@ const BACKUP_KEEP_DAYS = 30;
 const BACKUP_KEYS = [
   "bookings", "bookings_by_phone", "users", "admin_settings", "admin_data",
   "dayNotes", "studentColors", "license", "reviews", "activeStudents",
+  // салон: склад, графіки/ціни майстрів, публічний список майстрів, клієнти майстрів; шаблони пушів майстра
+  "staff", "master_settings", "masters", "masterClients", "pushTemplates", "groupSeats",
 ];
+// Глобальні вузли (поза instructors): салони, слаги сторінок запису, індекси — окремим файлом _global.json
+const BACKUP_GLOBAL_KEYS = ["salons", "slugs", "staff_index", "instructor_index"];
 
 // Саме копіювання. Викликається і нічним розкладом (якщо тумблер увімкнено), і кнопкою
 // "Зробити копію зараз" (system/backupRequest) — вона працює незалежно від тумблера.
@@ -2057,18 +2061,24 @@ async function runBackup(trigger) {
   const date = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Kyiv" }); // YYYY-MM-DD
   try {
     const bucket = admin.storage().bucket(BACKUP_BUCKET);
-    const instructors = (await db.ref("instructors").get()).val() || {};
-    let count = 0, bytes = 0;
+    // Читаємо лише потрібні вузли кожного майстра (не все дерево з чатами й слотами — економія трафіку RTDB)
+    let count = 0, bytes = 0, failed = 0;
 
-    for (const [iid, inst] of Object.entries(instructors)) {
+    for (const iid of await listInstructorIds()) {
       try {
-      const data = {};
-      for (const k of BACKUP_KEYS) if (inst?.[k] !== undefined) data[k] = inst[k];
-      const body = JSON.stringify({ iid, date, savedAt: startedAt, trigger, data });
-      await bucket.file(`backups/${date}/${iid}.json`).save(body, { contentType: "application/json", resumable: false });
-      count++; bytes += Buffer.byteLength(body);
-          } catch (e) { console.error(`tenant ${iid} failed:`, e?.message || e); }
+        const data = await loadInst(iid, BACKUP_KEYS);
+        const body = JSON.stringify({ iid, date, savedAt: startedAt, trigger, data });
+        await bucket.file(`backups/${date}/${iid}.json`).save(body, { contentType: "application/json", resumable: false });
+        count++; bytes += Buffer.byteLength(body);
+      } catch (e) { failed++; console.error(`tenant ${iid} failed:`, e?.message || e); }
     }
+    try {
+      const global = {};
+      await Promise.all(BACKUP_GLOBAL_KEYS.map(async (k) => { const v = (await db.ref(k).get()).val(); if (v != null) global[k] = v; }));
+      const body = JSON.stringify({ date, savedAt: startedAt, trigger, data: global });
+      await bucket.file(`backups/${date}/_global.json`).save(body, { contentType: "application/json", resumable: false });
+      bytes += Buffer.byteLength(body);
+    } catch (e) { failed++; console.error("global backup failed:", e?.message || e); }
 
     // Видаляємо копії старші за BACKUP_KEEP_DAYS днів
     const cutoff = new Date(startedAt - BACKUP_KEEP_DAYS * 86400000).toLocaleDateString("sv-SE", { timeZone: "Europe/Kyiv" });
@@ -2079,8 +2089,8 @@ async function runBackup(trigger) {
       if (m && m[1] < cutoff) { await f.delete().catch(() => {}); removed++; }
     }
 
-    await db.ref("system/backupStatus").set({ ok: true, at: Date.now(), date, instructors: count, bytes, removed, trigger });
-    console.log(`backup(${trigger}): ok date=${date} instructors=${count} bytes=${bytes} removed=${removed}`);
+    await db.ref("system/backupStatus").set({ ok: failed === 0, at: Date.now(), date, instructors: count, failed, bytes, removed, trigger, ...(failed ? { error: `не вдалося зберегти: ${failed}` } : {}) });
+    console.log(`backup(${trigger}): ${failed ? "partial" : "ok"} date=${date} instructors=${count} failed=${failed} bytes=${bytes} removed=${removed}`);
   } catch (e) {
     console.error("backup error:", e);
     await db.ref("system/backupStatus").set({ ok: false, at: Date.now(), date, trigger, error: String(e?.message || e).slice(0, 300) }).catch(() => {});
