@@ -54,6 +54,7 @@ async function tr(iid, text, lang = "uk") { return typeof text === "string" && l
 // Мова отримувача (uk | en | pl | de | es | fr): клієнт — users/{uid}/lang, власник — admin_settings/lang,
 // майстер салону — staff/{masterId}/lang. Немає значення → "uk" (поведінка як раніше). Кеш — 1 хв, щоб не читати БД на кожен пуш.
 const { t, fmtDate, fmtDateLong, fmtTsDate, normLang, LOCALE } = require("./i18n.cjs");
+const { tgSendToStudent, handleWebhook: tgWebhook, onConfigToken: tgOnConfigToken } = require("./telegram");
 const langCache = new Map();
 async function readLang(iid, path) {
   const key = `${iid}/${path}`;
@@ -92,9 +93,10 @@ async function pushStudent(iid, uid, title, body, data = {}) {
   title = await tr(iid, textFor(title, L), L); body = await tr(iid, textFor(body, L), L);
   const snap = await iRef(iid, `users/${uid}/fcmTokens`).get();
   const devices = collectDeviceTokens(snap.val());
-  if (!devices.length) return false;
   const link = data.url || "https://aldemi.com.ua/junoclient/cabinet";
-  let sent = false;
+  // Telegram (якщо клієнт підключив бота) — паралельно з push; доставка хоч одним каналом = true
+  let sent = await tgSendToStudent(iid, uid, title, body, link, L).catch(() => false);
+  if (!devices.length) return sent;
   for (const [deviceId, token] of devices) {
     try {
       // Data-only push — title/body/url у data (клієнт читає payload.data),
@@ -1595,7 +1597,8 @@ async function remindCandidatesFull(iid) {
   for (const [uid, bks] of Object.entries(inst.bookings || {})) {
     for (const [id, b] of Object.entries(bks || {})) if (remindable(uid, b) && b.date >= fromDay) idx[`remind_idx/${b.date}/${uid}/${id}`] = true;
   }
-  const allUids = new Set([...Object.keys(inst.activeStudents || {}), ...Object.keys(inst.studentTokens || {})]);
+  const tgUids = Object.keys(inst.users || {}).filter((u) => inst.users[u]?.telegram?.chatId);
+  const allUids = new Set([...Object.keys(inst.activeStudents || {}), ...Object.keys(inst.studentTokens || {}), ...tgUids]);
   const byUid = {}, list = [];
   for (const uid of allUids) {
     const bookingsObj = { ...(inst.bookings?.[uid] || {}) };
@@ -1630,8 +1633,8 @@ async function remindCandidatesIndexed(iid, now) {
   // Як і раніше: лише клієнти з активністю або push-токенами
   const okUid = {};
   await Promise.all([...new Set(refs.map((r) => r.uid))].map(async (uid) => {
-    const [a, tk] = await Promise.all([iRef(iid, `activeStudents/${uid}`).get(), iRef(iid, `studentTokens/${uid}`).get()]);
-    okUid[uid] = a.exists() || tk.exists();
+    const [a, tk, tg] = await Promise.all([iRef(iid, `activeStudents/${uid}`).get(), iRef(iid, `studentTokens/${uid}`).get(), iRef(iid, `users/${uid}/telegram/chatId`).get()]);
+    okUid[uid] = a.exists() || tk.exists() || tg.exists();
   }));
   const live = refs.filter((r) => okUid[r.uid]);
   if (!live.length) return null;
@@ -2560,3 +2563,7 @@ exports.monobankCallback = onRequest(
     }
   }
 );
+
+// ── Telegram-бот (див. functions/telegram.js) ──
+exports.telegramWebhook = onRequest({ region: "europe-west1", invoker: "public" }, (req, res) => tgWebhook(req, res));
+exports.onTelegramConfig = onValueWritten({ ref: "_config/telegram/token", region: "europe-west1" }, (event) => tgOnConfigToken(event));
