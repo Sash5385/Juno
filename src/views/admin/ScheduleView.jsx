@@ -7,6 +7,7 @@ import { iRef, slotRoot, newBookingMasterFields } from "../../firebase";
 import { bufferOf } from "../../addons";
 import { ThemeContext, GOLD } from "../../theme.js";
 import { serviceColorOf } from "../../svcPalette";
+import { contentW } from "../../allCols";
 import { clampDays } from "../../allCols";
 import { useFX } from "../../ui";
 import { useConfirm } from "../../ConfirmModal";
@@ -328,7 +329,7 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
     });
     return map;
   }, [bookings]);
-  const [windowW, setWindowW] = useState(window.innerWidth);
+  const [windowW, setWindowW] = useState(contentW);
   const [windowH, setWindowH] = useState(window.innerHeight);
   const PAST_DAYS = 365;
   const VBUF = 5;
@@ -1692,7 +1693,7 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
         gridWrapRef.current.style.transform = "";
       }
     };
-    const onResize = () => { setWindowW(window.innerWidth); setWindowH(window.innerHeight); };
+    const onResize = () => { setWindowW(contentW()); setWindowH(window.innerHeight); };
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
     window.addEventListener("pointercancel", onUp);
@@ -2342,7 +2343,7 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
             }
           }}
           onContextMenu={e=>e.preventDefault()}
-          className={`schedule-scroll cal-neon${settings.tileStyle === "flat" ? " tile-flat" : ""}`}
+          className={`schedule-scroll cal-neon${settings.tileStyle !== "gel" ? " tile-flat" : ""}`}
           style={{flex:1, overflowX:"auto", overflowY:"auto", touchAction:"pan-x pan-y", WebkitOverflowScrolling:"touch", userSelect:"none", WebkitUserSelect:"none", scrollbarWidth:"none", willChange:"scroll-position"}}
         >
           <div ref={gridWrapRef} style={{display:"flex", paddingTop:2}}>
@@ -3251,14 +3252,17 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
                         const typeLabel = b.cardLabel || b.serviceName || (settings.services || []).find(sv => sv && sv.id === b.serviceId)?.name || (b.type==="school" ? "Стандарт" : "Індивідуальний"); // назва послуги — зрозуміло будь-якому напрямку // cardLabel — лише демо-пресети (назва послуги)
                         const allLines = [
                           { text: fName,     w: 800, c: si(0.95) },
-                          ...(lName          ? [{ text: lName,     w: 700, c: si(0.80) }] : []),
-                          { text: typeLabel, w: 600, c: si(0.58) },
+                          ...(lName          ? [{ text: lName,     w: 700, c: si(0.88) }] : []),
+                          { text: typeLabel, w: 600, c: si(0.74) },
                           ...(priceText      ? [{ text: priceText, w: 900, c: priceColor, shadow: !!b.surcharge }] : []),
                         ];
                         // Верхні 9px зарезервовані під час старту запису (праворуч зверху) —
                         // інакше прізвище/ім'я могли заходити під нього при малому зумі.
                         const availH = height - textTop - 4 - (queueCount > 0 && height >= 28 ? 11 : 0); // знизу-ліворуч — бейдж черги
                         const availW = COL_W - 8;
+                        // Широка колонка (ПК): ім'я й прізвище одним рядком — на рядок менше, тож шрифт крупніший
+                        const _wideCol = COL_W >= 110 && lName;
+                        if (_wideCol) allLines.splice(0, 2, { text: b.name, w: 800, c: si(0.95) });
                         const maxLinesByH = Math.max(1, Math.floor(availH / 10));
                         const maxLinesByW = COL_W < 44 ? 2 : COL_W < 58 ? 3 : 4;
                         const maxLines = Math.min(maxLinesByH, maxLinesByW);
@@ -3277,11 +3281,11 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
                         }
                         // Однаковий розмір у сусідніх картках: від ширини КОЛОНКИ (≈8 символів), а не від довжини тексту —
                         // інакше одне довге слово («Індивідуальний») робило всю картку дрібною. Довге — «…».
-                        const fsByW = Math.max(6, Math.floor(availW / (8 * 0.62)));
+                        const fsByW = Math.max(6, Math.floor(availW / ((_wideCol ? 14 : 8) * 0.62)));
                         const fsByH = Math.max(6, Math.floor(availH / (lines.length * 1.4)));
                         // Коротке ім'я («Ф. Шевченко», ~11 символів) — шрифт під ширину, щоб влазило без «…»
                         const _shortMode = (settings.slotShortName && COL_W < 70) || (settings.slotSmart && maxLines < allLines.length && maxLines <= 2);
-                        const fs = Math.min(11, fsByW, fsByH, _shortMode ? Math.max(7, Math.floor(availW / (Math.max(...lines.map(l => String(l.text).length), 8) * 0.6))) : 99);
+                        const fs = Math.min(_wideCol ? 13 : 11, fsByW, fsByH, _shortMode ? Math.max(7, Math.floor(availW / (Math.max(...lines.map(l => String(l.text).length), 8) * 0.6))) : 99);
                         // Обхід кутових значків: рядок, який зайшов би під стрічку-мітку (зверху праворуч) або під кутик нотатки
                         // (знизу праворуч), отримує правий відступ рівно на глибину перетину — текст не лізе під значки.
                         const _cardH = height - 2, _cardW = COL_W - 2, _botRes = queueCount > 0 && height >= 28 ? 13 : 2;
@@ -3299,14 +3303,14 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
                           <div style={{
                             position:"absolute", top:textTop, left:2, right:2, bottom: _botRes,
                             display:"flex", flexDirection:"column", justifyContent:"center",
-                            alignItems: settings.tileStyle !== "flat" ? "center" : "flex-start", gap:1,
-                            paddingLeft: settings.tileStyle !== "flat" ? 0 : 3,
+                            alignItems: settings.tileStyle === "gel" ? "center" : "flex-start", gap:1,
+                            paddingLeft: settings.tileStyle === "gel" ? 0 : 3,
                             overflow:"hidden", zIndex:2,
                           }}>
                             {lines.map((ln, i) => (
                               <div key={i} style={{
                                 fontSize: fs, fontWeight: ln.w, color: ln.c,
-                                lineHeight: 1.2, textAlign: settings.tileStyle !== "flat" ? "center" : "left",
+                                lineHeight: 1.2, textAlign: settings.tileStyle === "gel" ? "center" : "left",
                                 whiteSpace:"nowrap", overflow:"hidden", textOverflow:"ellipsis",
                                 width:"100%", boxSizing:"border-box", paddingRight:_padFor(i),
                                 // Надбавка (GOLD) інакше зливається з жовтим кольором слоту —

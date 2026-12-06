@@ -162,3 +162,20 @@ code {
 /* Вертикальний список блоків із проміжком; на ПК разом із .win-cols — колонки */
 .win-gap{display:flex;flex-direction:column;gap:10px}
 @media (min-width:900px){ .win-cols.win-gap{display:block} .win-cols.win-gap>*{margin-bottom:10px} }
+
+/* ПК (≥1024px): розділи — бічне меню зліва замість нижньої панелі. Ширина (212px) — SIDE_NAV_W у allCols.js. */
+@media (min-width: 1024px) {
+  #app-shell { flex-direction: row !important; }
+  #app-shell > #app-bottomnav {
+    order: -1; width: 212px; flex: 0 0 212px; box-sizing: border-box;
+    padding: 14px 10px !important; border-top: none !important; border-radius: 0 !important;
+    border-right: 1px solid rgba(255,255,255,0.10); box-shadow: none !important; overflow-y: auto;
+  }
+  #app-shell > #app-bottomnav > div { flex-direction: column; gap: 4px !important; }
+  #app-shell > #app-bottomnav > div > button {
+    flex: 0 0 auto !important; height: 44px !important; justify-content: flex-start !important;
+    padding: 0 12px !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
+  }
+  #app-shell > #app-bottomnav > div > button:not([aria-current]) { background: transparent !important; border-color: transparent !important; }
+  #app-shell > #app-bottomnav > div > button:not([aria-current]):hover { background: rgba(255,255,255,0.06) !important; }
+}

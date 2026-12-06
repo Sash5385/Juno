@@ -10,6 +10,7 @@ import { makeGlobalCSS, computeBookingPrice, STUDENT_PALETTE } from "./admin/sha
 import { MANUAL_DEFAULT_COLOR } from "../studentColors";
 import { money } from "../currency";
 import { serviceColorOf } from "../svcPalette";
+import { contentW } from "../allCols";
 
 const MonthCalendarSheet = lazy(() => import("./id4drive-admin-v5").then(m => ({ default: m.MonthCalendarSheet })));
 
@@ -37,8 +38,8 @@ export default function AllMastersView({ bookings, staff, settings, onPick, onVi
   const [clientColors, setClientColors] = useState({});
   useEffect(() => onValue(iRef("studentColors"), (s) => setClientColors(s.val() || {})), []);
   // Розмір вікна: масштаб осі часу й ширина колонок залежать від кнопок «години / діб» зверху
-  const [win, setWin] = useState(() => ({ w: window.innerWidth, h: window.innerHeight }));
-  useEffect(() => { const f = () => setWin({ w: window.innerWidth, h: window.innerHeight }); window.addEventListener("resize", f); return () => window.removeEventListener("resize", f); }, []);
+  const [win, setWin] = useState(() => ({ w: contentW(), h: window.innerHeight }));
+  useEffect(() => { const f = () => setWin({ w: contentW(), h: window.innerHeight }); window.addEventListener("resize", f); return () => window.removeEventListener("resize", f); }, []);
   const day = ymd(date);
   const ownerIid = (staff.find((m) => m.owner) || {}).id;
   const shift = (n) => { const d = new Date(date); d.setDate(d.getDate() + n); setDate(d); };

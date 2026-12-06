@@ -180,7 +180,9 @@ function StudentCard({ s, onSelect, settings, st }) {
         ? <div style={{position:"relative",zIndex:2,width:40,height:40,borderRadius:"50%",flexShrink:0,
             background:"rgba(255,255,255,0.12)",border:"1px solid rgba(255,255,255,0.18)",display:"flex",alignItems:"center",justifyContent:"center",
             overflow:"hidden",fontSize:12,fontWeight:900,color:"#fff"}}><img src={s.photo} alt="" style={{width:"100%",height:"100%",objectFit:"cover",display:"block"}}/></div>
-        : <span style={{position:"relative",zIndex:2,display:"inline-flex",flexShrink:0}}><MetalIcon square size={40} color={barColor}>{ini}</MetalIcon></span>}
+        : <div style={{position:"relative",zIndex:2,width:40,height:40,borderRadius:"50%",flexShrink:0,
+            background:`color-mix(in srgb,${barColor} 32%,#1a1d24)`,border:`1.5px solid color-mix(in srgb,${barColor} 70%,transparent)`,
+            display:"flex",alignItems:"center",justifyContent:"center",fontSize:14,fontWeight:800,color:"#fff"}}><span>{ini}</span></div>}
 
       <div style={{position:"relative",zIndex:2,flex:1,minWidth:0}}>
         <div style={{fontSize:14,fontWeight:700,color:"#fff",display:"flex",alignItems:"center",minWidth:0}}>
@@ -188,15 +190,19 @@ function StudentCard({ s, onSelect, settings, st }) {
         </div>
         <div style={{fontSize:11.5,color:st?.next?GREEN:"rgba(255,255,255,0.75)",fontWeight:st?.next?700:500,marginTop:2,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>
           {st?.next
-            ? (() => { const d = new Date(st.next.date + "T00:00:00"); return `Наст.: ${WD[d.getDay()]} ${dm(st.next.date)} · ${st.next.time || ""}`; })()
+            ? (() => { const d = new Date(st.next.date + "T00:00:00"); return `Наступний: ${WD[d.getDay()]} ${dm(st.next.date)} · ${st.next.time || ""}`; })()
             : st?.last ? `Був ${dm(st.last)} · записів: ${st.visits}` : "Ще не записувався"}
         </div>
       </div>
 
       {/* Підсумок клієнта справа: візити й сума — заповнює картку, видно цінність клієнта одразу */}
       <div className="sc-stats" style={{position:"relative",zIndex:2,flexShrink:0,textAlign:"right",minWidth:44}}>
-        <div style={{fontSize:14,fontWeight:900,color:"#fff",lineHeight:1.1}}>{st?.visits || 0}<span style={{fontSize:10.5,fontWeight:600,color:"rgba(255,255,255,0.6)",marginLeft:2}}>віз.</span></div>
-        <div style={{fontSize:11,fontWeight:700,color:"rgba(255,255,255,0.65)",marginTop:3,whiteSpace:"nowrap"}}>{st?.sum ? fmtK(st.sum) : "—"}</div>
+        {st?.visits
+          ? <>
+              <div style={{fontSize:14,fontWeight:900,color:"#fff",lineHeight:1.1}}>{st.visits}<span style={{fontSize:10.5,fontWeight:600,color:"rgba(255,255,255,0.6)",marginLeft:2}}>віз.</span></div>
+              <div style={{fontSize:11,fontWeight:700,color:"rgba(255,255,255,0.65)",marginTop:3,whiteSpace:"nowrap"}}>{st?.sum ? fmtK(st.sum) : "—"}</div>
+            </>
+          : <span style={{display:"inline-block",fontSize:11,fontWeight:700,color:"#cfe3ff",background:"rgba(106,168,255,0.16)",border:"1px solid rgba(106,168,255,0.35)",borderRadius:999,padding:"3px 8px"}}>Новий</span>}
       </div>
       <button aria-label="Чат з клієнтом" onClick={e=>{e.stopPropagation();openChatWith(s.id);}} style={{position:"relative",zIndex:2,background:"rgba(0,0,0,0.25)",border:"none",borderRadius:8,cursor:"pointer",width:36,height:36,display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}>
         {ICONS.chat}

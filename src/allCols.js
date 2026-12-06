@@ -22,3 +22,10 @@ export function useAllCols() {
 }
 // Фактична кількість колонок: вибір користувача, інакше телефон — 1, ширший екран — «N діб» з налаштувань
 export const allColsEffective = (pick, staffCount, daysShown, phone) => Math.max(1, Math.min(staffCount, pick || (phone ? 1 : Math.min(5, Number(daysShown) || 5))));
+
+// Бічне меню розділів на ПК (ширина вікна ≥ 1024): нижня панель стає колонкою зліва (index.css, #app-shell).
+// Розклад і огляд «Усі майстри» рахують ширину колонок від вікна — віднімаємо ширину меню.
+export const SIDE_NAV_MIN = 1024;
+export const SIDE_NAV_W = 212;
+export const sideNavW = () => (typeof window !== "undefined" && window.innerWidth >= SIDE_NAV_MIN ? SIDE_NAV_W : 0);
+export const contentW = () => (typeof window !== "undefined" ? window.innerWidth - sideNavW() : 1024);

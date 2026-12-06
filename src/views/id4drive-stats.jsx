@@ -11,6 +11,8 @@ import { UICss, Card, ScrollChips, Hint } from "../ui";
 import { bookingAddonTotals } from "../addons";
 import { hasOwnSchedule } from "../masterSettings";
 import { periodDates, utilization, cancelStats, sources, clientStats, serviceStats, heatmap, quietestSlot, attendance, cohorts, courseStats, packageStats } from "./stats-extra";
+// Зміна показника: синій ▲ / помаранчевий ▼ — розрізняються й без кольору (стрілка) і при дальтонізмі
+const TREND_UP = "#6aa8ff", TREND_DN = "#f0a35e";
 import { normDirection } from "../terms";
 import { cur as curSym, money } from "../currency";
 import { useToast } from "../Toast";
@@ -522,7 +524,9 @@ export default function StatsView({ onViewStudent, direction } = {}) {
     if (m < 0) { m = 11; y--; } else if (m > 11) { m = 0; y++; }
     setCalViewM(m); setCalViewY(y);
   };
-  const calTierColor = (h) => h <= calTiers.r ? RED : h <= calTiers.y ? GOLD : GREEN;
+  // Одна синя шкала (світлий → насичений): читається при дальтонізмі, на відміну від червоний/жовтий/зелений
+  const CAL_SCALE = [`${TREND_UP}38`, `${TREND_UP}70`, `${TREND_UP}c0`];
+  const calTierIdx = (h) => h <= calTiers.r ? 0 : h <= calTiers.y ? 1 : 2;
 
   // Швидкий тап на день — перемикає ЛИШЕ цей день (додає/прибирає з вибору),
   // інші раніше обрані дні залишаються — скинути все можна кнопкою "✕ Скинути".
@@ -722,23 +726,18 @@ export default function StatsView({ onViewStudent, direction } = {}) {
             {label:"Записів",       value:totalLessons,                    color:BLUE,  trend:trendPct(cur.lessons, prev.lessons)},
             {label:"Години",       value:totalHours,                      color:GREEN, trend:trendPct(totalHours, prevHours)},
           ].map((k, i) => (
-            <Card key={i} className="fu" style={{
-              padding:"10px 9px",
-              background:`color-mix(in srgb,${k.color} 18%,transparent)`,backdropFilter:"blur(16px)",WebkitBackdropFilter:"blur(16px)",
-              border:`1px solid color-mix(in srgb,${k.color} 30%,transparent)`,
-              textAlign:"center",
-            }}>
-              <div style={{fontSize:11,color:"rgba(255,255,255,0.7)",letterSpacing:0.6,textTransform:"uppercase",fontWeight:600,marginBottom:6}}>{k.label}</div>
-              <div style={{fontSize:"min(21px,4.5vw)",fontWeight:800,color:"#fff",letterSpacing:-0.3,lineHeight:1.05,whiteSpace:"nowrap"}}>{k.value}</div>
+            <Card key={i} className="fu" style={{padding:"10px 9px",textAlign:"center"}}>
+              <div style={{fontSize:11,color:DIM,letterSpacing:0.6,textTransform:"uppercase",fontWeight:600,marginBottom:6}}>{k.label}</div>
+              <div style={{fontSize:"min(21px,4.5vw)",fontWeight:800,color:TEXT,letterSpacing:-0.3,lineHeight:1.05,whiteSpace:"nowrap"}}>{k.value}</div>
               {(k.extra || (k.trend != null && k.trend !== 0)) && (
                 <div style={{display:"flex",justifyContent:"center",alignItems:"center",gap:5,marginTop:5,flexWrap:"wrap"}}>
                   {k.extra && <span style={{fontSize:11,color:"rgba(255,255,255,0.74)",fontWeight:600}}>{k.extra}</span>}
                   {k.trend != null && k.trend !== 0 && (
                     <span style={{
                       fontSize:11, fontWeight:700, padding:"2px 7px", borderRadius:99,
-                      color:`color-mix(in srgb,${k.trend>=0?GREEN:RED} 55%,#fff)`,
-                      background:k.trend>=0?`${GREEN}1f`:`${RED}1f`,
-                    }}>{k.trend>=0?"+":""}{k.trend}%</span>
+                      color:`color-mix(in srgb,${k.trend>=0?TREND_UP:TREND_DN} 70%,#fff)`,
+                      background:k.trend>=0?`${TREND_UP}24`:`${TREND_DN}24`,
+                    }}>{k.trend>=0?"▲ +":"▼ "}{k.trend}%</span>
                   )}
                 </div>
               )}
@@ -773,7 +772,7 @@ export default function StatsView({ onViewStudent, direction } = {}) {
                 {k.sub && <div style={{fontSize:11,color:DIM,marginTop:5}}>{k.sub}</div>}
                 {k.trend != null && k.trend !== 0 && (() => {
                   const ok = k.good ? k.trend > 0 : k.trend < 0;
-                  return <div style={{marginTop:5}}><span style={{fontSize:11,fontWeight:700,padding:"2px 7px",borderRadius:99,color:`color-mix(in srgb,${ok?GREEN:RED} 55%,#fff)`,background:ok?`${GREEN}1f`:`${RED}1f`}}>{k.trend>0?"+":""}{k.trend}{k.pp?" п.п.":"%"}</span></div>;
+                  return <div style={{marginTop:5}}><span style={{fontSize:11,fontWeight:700,padding:"2px 7px",borderRadius:99,color:`color-mix(in srgb,${ok?TREND_UP:TREND_DN} 70%,#fff)`,background:ok?`${TREND_UP}24`:`${TREND_DN}24`}}>{k.trend>0?"▲ +":"▼ "}{k.trend}{k.pp?" п.п.":"%"}</span></div>;
                 })()}
               </Card>
             ))}
@@ -821,7 +820,7 @@ export default function StatsView({ onViewStudent, direction } = {}) {
               const isSel = period === "custom" && selectedDays.has(dateStr);
               const inPreview = calDragPreview && day >= Math.min(calDragPreview.start,calDragPreview.end) && day <= Math.max(calDragPreview.start,calDragPreview.end);
               let bg = SURF_HI, color = DIM;
-              if (n > 0) { const tier = calTierColor(bucket.hours || 0); bg = `color-mix(in srgb,${tier} 22%,transparent)`; color = `color-mix(in srgb,${tier} 55%,#fff)`; }
+              if (n > 0) { const ti = calTierIdx(bucket.hours || 0); bg = CAL_SCALE[ti]; color = ti === 2 ? "#fff" : "#dbe9ff"; }
               if (inPreview) { bg = `${ACCENT}45`; color = ACCENT; }
               return (
                 <button key={day} data-cal-day={day} style={{
@@ -836,7 +835,7 @@ export default function StatsView({ onViewStudent, direction } = {}) {
             })}
           </div>
           <div style={{display:"flex",gap:10,justifyContent:"center",flexWrap:"wrap",rowGap:4,marginTop:8}}>
-            {[[RED,`до ${calTiers.r} год`],[GOLD,`до ${calTiers.y} год`],[GREEN,`більше ${calTiers.y} год`]].map(([c,l])=>(
+            {[[CAL_SCALE[0],`до ${calTiers.r} год`],[CAL_SCALE[1],`до ${calTiers.y} год`],[CAL_SCALE[2],`більше ${calTiers.y} год`]].map(([c,l])=>(
               <button key={c} type="button" onClick={()=>setTiersEdit(v=>!v)} style={{fontSize:11,color:FAINT,fontWeight:700,display:"flex",alignItems:"center",gap:4,background:"none",border:"none",padding:0,cursor:"pointer",fontFamily:"inherit"}}>
                 <i style={{width:8,height:8,borderRadius:3,background:c,display:"inline-block"}}/>{l}
               </button>
@@ -859,9 +858,9 @@ export default function StatsView({ onViewStudent, direction } = {}) {
             return (
               <div style={{marginTop:9,padding:"10px 11px",borderRadius:12,border:`1px solid ${BORDER}`,background:"rgba(255,255,255,0.03)",display:"flex",flexDirection:"column",gap:8}}>
                 <div style={{fontSize:11,color:DIM,fontWeight:700,letterSpacing:0.5,textTransform:"uppercase"}}>Кольори днів за годинами роботи</div>
-                {stepper("Червоний — до", RED, calTiers.r, v=>saveTiers({ r:v, y:Math.max(calTiers.y, v+1) }), 1, 23)}
-                {stepper("Жовтий — до", GOLD, calTiers.y, v=>saveTiers({ r:Math.min(calTiers.r, v-1), y:v }), 2, 24)}
-                <div style={{fontSize:11.5,color:DIM}}>Зелений — більше {calTiers.y} год</div>
+                {stepper("Світлий — до", CAL_SCALE[0], calTiers.r, v=>saveTiers({ r:v, y:Math.max(calTiers.y, v+1) }), 1, 23)}
+                {stepper("Середній — до", CAL_SCALE[1], calTiers.y, v=>saveTiers({ r:Math.min(calTiers.r, v-1), y:v }), 2, 24)}
+                <div style={{fontSize:11.5,color:DIM}}>Насичений — більше {calTiers.y} год</div>
               </div>
             );
           })()}

@@ -1543,6 +1543,8 @@ const pendingDeletesRef = React.useRef(new Set());
         display:"flex",flexDirection:"column",
         zIndex:1,
       }}>
+        {/* Основна колонка: на ПК (≥1024px) поруч із бічним меню, на телефоні — над нижньою панеллю (index.css) */}
+        <div id="app-main" style={{flex:1, minHeight:0, minWidth:0, display:"flex", flexDirection:"column"}}>
         <TopBar tab={tab} onChange={switchTab} settings={navSettings} setSettings={setSettings} allCount={allMode ? staffList.length : 0}/>
         <FogScope><LicenseBanner state={licState}/></FogScope>
         <div className="tab-anim" key={`${displayedTab}-${tabVisits[displayedTab]||0}`} style={{
@@ -1564,6 +1566,7 @@ const pendingDeletesRef = React.useRef(new Set());
           </Suspense>
           </div>
           <MosaicOverlay phase={mosaicPhase} tileColor={fogOn ? FOG_STYLE.theme.BG : theme.BG} speed={0.5}/>
+        </div>
         </div>
         <BottomNav active={tab} onChange={switchTab} settings={navSettings} ws={!!ws} chatUnread={chatUnread} journalUnread={journalUnread}/>
       </div>

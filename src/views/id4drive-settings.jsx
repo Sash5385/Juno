@@ -1669,7 +1669,7 @@ select{color-scheme:dark}
           </div>
           <div style={{borderRadius:14,padding:"12px 14px",marginTop:5,background:`linear-gradient(145deg,${SURF_HI},${SURFACE})`,boxShadow:SO}}>
             <div style={{fontSize:14,fontWeight:600,color:TEXT}}>Вид плиток</div>
-            <div style={{fontSize:11.5,color:DIM,marginTop:2}}>Авто — Гель у розкладі майстра, Плоский в огляді «Усі майстри». Гель — глянцевий напівпрозорий; Плоский — заливка кольором, чітка рамка, текст зліва.</div>
+            <div style={{fontSize:11.5,color:DIM,marginTop:2}}>Авто і Плоский — заливка кольором, чітка рамка, текст зліва. Гель — глянцевий напівпрозорий, текст по центру.</div>
             <div style={{display:"flex",gap:4,marginTop:8}}>
               {[["auto","Авто"],["gel","Гель"],["flat","Плоский"]].map(([v,l])=>{ const on=(settings.tileStyle||"auto")===v; return (
                 <button key={v} onClick={()=>upd("tileStyle",v)} style={{flex:1,minWidth:0,padding:"8px 6px",borderRadius:10,border:`1px solid ${on?ACCENT:"rgba(255,255,255,0.12)"}`,background:on?`color-mix(in srgb, ${ACCENT} 22%, transparent)`:"transparent",color:on?TEXT:DIM,fontFamily:"inherit",fontSize:12.5,fontWeight:700,cursor:"pointer",whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{l}</button>
