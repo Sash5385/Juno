@@ -71,6 +71,23 @@ jobs:
           echo "Deploying: $CORE"
           npx firebase-tools deploy --only "$CORE" --token "${{ secrets.FIREBASE_TOKEN }}"
 
+      - name: Telegram-бот (токен із секрету TELEGRAM_BOT_TOKEN → БД)
+        # Секрет задається в GitHub: Settings → Secrets and variables → Actions → TELEGRAM_BOT_TOKEN.
+        # Пишемо в _config/telegram/token лише якщо токен змінився: тригер onTelegramConfig
+        # сам ставить webhook і публікує ім'я бота. Немає секрету — крок нічого не робить.
+        if: ${{ github.event.inputs.functions == '' }}
+        continue-on-error: true
+        env:
+          TG_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          FB_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
+        run: |
+          if [ -z "$TG_TOKEN" ]; then echo "TELEGRAM_BOT_TOKEN не задано — пропускаю"; exit 0; fi
+          if ! printf '%s' "$TG_TOKEN" | grep -Eq '^[0-9]+:[A-Za-z0-9_-]{30,}$'; then echo "::error::TELEGRAM_BOT_TOKEN має невірний формат (очікується 123456:ABC...)"; exit 1; fi
+          CUR=$(npx firebase-tools database:get /_config/telegram/token --project juno-booking --token "$FB_TOKEN" 2>/dev/null || true)
+          if [ "$CUR" = "\"$TG_TOKEN\"" ]; then echo "Токен бота без змін"; exit 0; fi
+          npx firebase-tools database:set /_config/telegram/token --data "\"$TG_TOKEN\"" --force --project juno-booking --token "$FB_TOKEN"
+          echo "Токен бота оновлено — webhook налаштується за хвилину"
+
       - name: Deploy selected Cloud Functions (ручний запуск)
         # Лише функції з поля «functions» ручного запуску: хостинг, правила й інші функції не чіпаються.
         if: ${{ github.event.inputs.functions != '' }}
