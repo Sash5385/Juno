@@ -1537,7 +1537,7 @@ const pendingDeletesRef = React.useRef(new Set());
       )}
       {/* position:fixed+inset:0 замість height:100dvh: в Android Chrome із системною панеллю навігації
           100dvh сягає під неї, а fixed-елементи (панель розділів «Налаштувань») — ні; навбар «з'їжджав» вниз. */}
-      <div id="app-shell" style={{
+      <div id="app-shell" data-tab={displayedTab} style={{
         position:"fixed", inset:0, background:"transparent",color:fogOn ? FOG_STYLE.theme.TEXT : theme.TEXT,
         fontFamily:fogOn ? "Inter,ui-sans-serif,-apple-system,BlinkMacSystemFont,system-ui,sans-serif" : "ui-sans-serif,-apple-system,BlinkMacSystemFont,system-ui,sans-serif",
         display:"flex",flexDirection:"column",

@@ -1138,14 +1138,14 @@ select{color-scheme:dark}
   const uk = lang !== "en";
   const [tagIconOpen, setTagIconOpen] = useState(null);
   const SECTIONS = [
-    { id:"plan",    icon:"🕐", color:BLUE,   title:"Розклад",           label:"Розклад"    },
-    { id:"rules",   icon:"🔒", color:RED,    title:"Записи клієнтів",   label:"Записи"     },
-    { id:"catalog", icon:"💰", color:GOLD,   title:"Послуги й ціни",    label:"Ціни"       },
-    { id:"clients", icon:"📋", color:PURPLE, title:"Клієнти",           label:"Клієнти"    },
-    { id:"push",    icon:"🔔", color:GREEN,  title:"Сповіщення",        label:"Сповіщення" },
-    { id:"team",    icon:"👥", color:BLUE,   title:"Команда й салон",   label:"Команда"    },
-    { id:"profile", icon:"👤", color:BLUE,   title:"Профіль",           label:"Профіль"    },
-    { id:"look",    icon:"🎨", color:PURPLE, title:"Вигляд і мова",     label:"Вигляд"     },
+    { id:"plan",    icon:"🕐", color:BLUE,   title:"Розклад",           label:"Розклад",    sub:"Графік, перерви, автоматика" },
+    { id:"rules",   icon:"🔒", color:RED,    title:"Записи клієнтів",   label:"Записи",     sub:"Правила запису, черга" },
+    { id:"catalog", icon:"💰", color:GOLD,   title:"Послуги й ціни",    label:"Ціни",       sub:"Послуги, пакети, мітки" },
+    { id:"clients", icon:"📋", color:PURPLE, title:"Клієнти",           label:"Клієнти",    sub:"Анкета, відгуки" },
+    { id:"push",    icon:"🔔", color:GREEN,  title:"Сповіщення",        label:"Сповіщення", sub:"Нагадування, push" },
+    { id:"team",    icon:"👥", color:BLUE,   title:"Команда й салон",   label:"Команда",    sub:"Майстри, салон" },
+    { id:"profile", icon:"👤", color:BLUE,   title:"Профіль",           label:"Профіль",    sub:"Сторінка запису, посилання, QR" },
+    { id:"look",    icon:"🎨", color:PURPLE, title:"Вигляд і мова",     label:"Вигляд",     sub:"Тема, мова, панель, масштаб" },
   ];
 
   // Верхній рівень: 7 вкладок, кожна збирає потрібні частини
@@ -1863,6 +1863,19 @@ select{color-scheme:dark}
     window.addEventListener("resize", on);
     return () => window.removeEventListener("resize", on);
   }, []);
+  // ПК (≥1024): меню розділів займає місце бічного меню застосунку (те ховається в index.css за data-tab="settings")
+  const [sideNav, setSideNav] = useState(() => typeof window !== "undefined" && window.innerWidth >= 1024);
+  useEffect(() => {
+    const on = () => setSideNav(window.innerWidth >= 1024);
+    window.addEventListener("resize", on);
+    return () => window.removeEventListener("resize", on);
+  }, []);
+  const shellEl = typeof document !== "undefined" ? document.getElementById("app-shell") : null;
+  const backToMenu = () => {
+    // Є попередня вкладка в історії — повертаємось на неї, інакше на розклад
+    if (window.history.state && window.history.state.ui4Tab > 0) window.history.back();
+    else window.dispatchEvent(new CustomEvent("id4drive-nav", { detail: "schedule" }));
+  };
   const activeSec = SECTIONS.find(s => s.id === displayedSection);
 
   return (
@@ -1885,8 +1898,20 @@ select{color-scheme:dark}
         )}
 
         {/* SECTION GRID — 8 розділів сіткою 4×2: усі видно одразу, без гортання вбік */}
-        <div style={wide
-          ? {display:"flex",flexDirection:"column",gap:6,width:200,flexShrink:0,position:"sticky",top:8}
+        {sideNav && shellEl && createPortal(
+          <nav id="settings-side" aria-label="Розділи налаштувань">
+            <button type="button" className="ss-back" onClick={backToMenu}>‹ Назад до меню</button>
+            <div className="ss-title">Налаштування</div>
+            {SECTIONS.map(sec => (
+              <button key={sec.id} type="button" className="ss-item" aria-current={active === sec.id ? "page" : undefined} onClick={()=>switchSection(sec.id)}>
+                <MetalIc id={sec.id} size={30}/>
+                <span className="ss-txt"><b>{sec.title}</b><span>{sec.sub}</span></span>
+              </button>
+            ))}
+          </nav>, shellEl)}
+        {!sideNav && <div style={wide
+          ? {display:"flex",flexDirection:"column",gap:6,width:200,flexShrink:0,position:"sticky",top:0,alignSelf:"flex-start",
+             minHeight:"calc(100dvh - 190px)",boxSizing:"border-box",padding:8,borderRadius:16,background:SURFACE,border:`1px solid ${BORDER}`}
           : {display:"grid",gridTemplateColumns:"repeat(4,minmax(0,1fr))",gap:5}}>
           {SECTIONS.map(sec => {
             const isActive = active === sec.id;
@@ -1908,7 +1933,7 @@ select{color-scheme:dark}
               }}><MetalIc id={sec.id} size={22}/><span style={{maxWidth:"100%",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{sec.label}</span></button>
             );
           })}
-        </div>
+        </div>}
 
         {/* PANEL — section content (розтягується на всю висоту) */}
         <div style={{minWidth:0,flex:1,display:"flex",flexDirection:"column"}}>
