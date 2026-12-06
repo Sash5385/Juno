@@ -1,7 +1,7 @@
 import { useState, useEffect, useContext, useRef } from "react";
 import { MetalIcon } from "../MetalIcon";
 import { onValue, get, update, push, increment } from "firebase/database";
-import { iRef, auth } from "../firebase";
+import { iRef, auth, loadBookingsArchive, withArchive } from "../firebase";
 import { normStaff, masterOf } from "../workspace";
 import { LangContext } from "../App";
 import { createT } from "../lang";
@@ -368,10 +368,14 @@ export default function StatsView({ onViewStudent, direction } = {}) {
 .fu{animation:fade-up .2s ease both}
 `;
 
+  // Статистика — за всю історію: живі записи + архів старших за рік (читається раз за сесію)
+  const [archive, setArchive] = useState(null);
+  useEffect(() => { let on = true; loadBookingsArchive().then(a => { if (on) setArchive(a); }); return () => { on = false; }; }, []);
   useEffect(() => {
+    if (archive === null) return;
     return onValue(iRef( "bookings"), snap => {
-      const d = snap.val();
-      if (!d) { setBookings([]); return; }
+      const d = withArchive(snap.val(), archive);
+      if (!d || !Object.keys(d).length) { setBookings([]); return; }
       const all = [];
       Object.entries(d).forEach(([uid, userBkgs]) => {
         if (!userBkgs) return;
@@ -384,7 +388,7 @@ export default function StatsView({ onViewStudent, direction } = {}) {
       });
       setBookings(all);
     }, () => {});
-  }, []);
+  }, [archive]);
 
   useEffect(() => {
     const owner = auth.currentUser?.uid || "";

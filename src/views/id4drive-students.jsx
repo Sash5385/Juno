@@ -2,7 +2,7 @@ import { useState, useEffect, useContext, useMemo } from "react";
 import { MetalIcon } from "../MetalIcon";
 import { createPortal } from "react-dom";
 import { onValue, update, push, remove, get } from "firebase/database";
-import { iRef, auth, getCurrentIid, getUserBookings } from "../firebase";
+import { iRef, auth, getCurrentIid, getUserBookings, loadBookingsArchive } from "../firebase";
 import { deleteAccountRequest } from "../deleteAccountApi";
 
 import { ThemeContext } from "../theme.js";
@@ -830,9 +830,25 @@ export default function StudentsView({ studentJump, onStudentJumpHandled, bookin
     setShowNew(false);
   };
 
+  // Історія для лічильників (візити, сума, сегменти): живі записи + архів старших за рік (читається раз за сесію)
+  const [archFlat, setArchFlat] = useState([]);
+  useEffect(() => {
+    let on = true;
+    loadBookingsArchive().then(a => {
+      if (!on) return;
+      const out = [];
+      Object.entries(a || {}).forEach(([uid, bs]) => Object.entries(bs || {}).forEach(([k, b]) => {
+        if (b && typeof b === "object" && typeof b.date === "string") out.push({ ...b, id: b.id || k, _fbKey: k, userId: uid, durMin: b.durMin ?? (b.durationHours ? Math.round(b.durationHours * 60) : 60) });
+      }));
+      setArchFlat(out);
+    });
+    return () => { on = false; };
+  }, []);
+  const histBookings = useMemo(() => archFlat.length ? [...archFlat, ...(bookings || [])] : bookings, [archFlat, bookings]);
+
   const studentStats = useMemo(() => {
     const map = {};
-    (bookings || []).forEach(b => {
+    (histBookings || []).forEach(b => {
       if (b.status === "cancelled" || !b.userId) return;
       const cur = map[b.userId] || { lastKey: "", lessons: 0 };
       cur.lessons += 1;
@@ -841,9 +857,9 @@ export default function StudentsView({ studentJump, onStudentJumpHandled, bookin
       map[b.userId] = cur;
     });
     return map;
-  }, [bookings]);
+  }, [histBookings]);
 
-  const cStats = useMemo(() => statsByClient(bookings, settings?.services), [bookings, settings?.services]);
+  const cStats = useMemo(() => statsByClient(histBookings, settings?.services), [histBookings, settings?.services]);
   // Сегменти замість типів «Стандарт/Індивідуальний»: нові, постійні, давно не були, VIP, заблоковані
   const NEW_MS = 30 * 86400000;
   const SEGMENTS = [

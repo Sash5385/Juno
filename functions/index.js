@@ -655,7 +655,7 @@ async function loadInst(iid, paths, fromDate) {
   const inst = {};
   await Promise.all(paths.map(async (p) => {
     const ref = db.ref(`instructors/${iid}/${p}`);
-    const v = (await (p === "timeslots" && fromDate ? ref.orderByKey().startAt(fromDate) : ref).get()).val();
+    const v = (await ((p === "timeslots" || p === "autoSlotsDone") && fromDate ? ref.orderByKey().startAt(fromDate) : ref).get()).val();
     if (v == null) return;
     const parts = p.split("/");
     let o = inst;
@@ -672,6 +672,19 @@ async function loadGated(iid, gates, rest) {
   return Object.assign(r, g);
 }
 const yesterdayKey = () => new Date(Date.now() - 48 * 3600000).toISOString().slice(0, 10);
+
+// ── Індекс записів за датою для нагадувань: remind_idx/{date}/{uid}/{bookingId} = true | "<телефон>" (старі bookings_by_phone).
+// Нагадування (кожні 5 хв) читають лише вікно дат цього індексу, а не всі записи й усіх клієнтів.
+// Підтримується onBookingChanged; для старих акаунтів один раз будується з повних даних (remindIdxReady).
+const remindable = (uid, b) => !!(b && b.date && b.time && uid !== "personal" && uid !== "admin" && b.status !== "cancelled" && !b.cancelledBy && b.status !== "personal");
+async function syncRemindIdx(iid, uid, bookingId, before, after) {
+  const upd = {};
+  // Індекс тримає лише дати від «вчора», тож старі (напр. архівовані) записи не чіпаємо — без зайвих записів у БД
+  if (before?.date && before.date >= kyivDateKey(Date.now() - 2 * 86400000) && (!remindable(uid, after) || after.date !== before.date)) upd[`remind_idx/${before.date}/${uid}/${bookingId}`] = null;
+  if (remindable(uid, after)) upd[`remind_idx/${after.date}/${uid}/${bookingId}`] = true;
+  if (Object.keys(upd).length) await iRef(iid).update(upd).catch((e) => console.warn("syncRemindIdx", iid, e?.message));
+}
+const kyivDateKey = (ms) => new Date(ms).toLocaleDateString("sv-SE", { timeZone: "Europe/Kyiv" });
 
 exports.onBookingChanged = onValueWritten(
   { ref: "instructors/{iid}/bookings/{uid}/{bookingId}", region: "europe-west1" },
@@ -690,6 +703,7 @@ exports.onBookingChanged = onValueWritten(
     if (mcMaster && mcMaster !== iid && uid !== "personal" && uid !== "admin" && after.status !== "personal") {
       await iRef(iid, `masterClients/${mcMaster}/${uid}`).set(true).catch(() => {});
     }
+    await syncRemindIdx(iid, uid, bookingId, before, after);
 
     // Новий запис (before = null) — блокуємо слоти
     if (before === null && after) {
@@ -1153,11 +1167,13 @@ const { planAutoSlots } = require("./autoSlots");
 exports.autoOpenSlots = onSchedule(
   { schedule: "every day 04:30", timeZone: "Europe/Kyiv", region: "europe-west1", timeoutSeconds: 540, memory: "512MiB" },
   async () => {
-    const instructors = (await db.ref("instructors").get()).val() || {};
     const today = kyivDay(Date.now());
     let touched = 0;
-    for (const [iid, inst] of Object.entries(instructors)) {
+    for (const iid of await listInstructorIds()) {
       try {
+        // Раніше читалось усе дерево instructors (з чатами); тепер — прапорець, а повні дані лише тим, у кого автослоти
+        if ((await iRef(iid, "admin_settings/autoSlots").get()).val() !== true) continue;
+        const inst = await loadInst(iid, ["admin_settings", "license", "bookings", "autoSlotsDone", "timeslots"], today);
         const settings = inst?.admin_settings;
         if (!settings || settings.autoSlots !== true) continue;
         if (settings.accountType === "salon") continue; // салон: слоти по майстрах — лише з адмінки
@@ -1504,43 +1520,23 @@ exports.sendLessonReminders = onSchedule(
 
     for (const iid of await listInstructorIds()) {
       try {
-      const inst = await loadGated(iid, ["activeStudents", "studentTokens"], ["license", "sentReminders", "admin_data/templates", "bookings", "bookings_by_phone", "users"]);
-
-      if (isLicenseReadonly(inst?.license)) continue;
-      const allUids = new Set([
-        ...Object.keys(inst?.activeStudents || {}),
-        ...Object.keys(inst?.studentTokens || {}),
-      ]);
-      if (!allUids.size) continue;
-
-      const sentData = inst?.sentReminders || {};
+      // Акаунт з індексом remind_idx читає лише вікно дат; без індексу — повне читання (і заодно будує індекс)
+      const ready = (await iRef(iid, "remindIdxReady").get()).val() === true;
+      const c = ready ? await remindCandidatesIndexed(iid, now) : await remindCandidatesFull(iid);
+      if (!c || !c.list.length || isLicenseReadonly(c.license)) continue;
       // Шаблони майстра: масив є — нагадування лише за активними шаблонами (вимкнений = не надсилається)
-      const tplList = Array.isArray(inst?.admin_data?.templates) ? inst.admin_data.templates : null;
+      const { tplList, sentOf, langOf, earlierOf } = c;
       const updates = {};
 
-      for (const uid of allUids) {
-        const bookingsObj = { ...(inst?.bookings?.[uid] || {}) };
-
-        const rawPhone = (inst?.users?.[uid]?.profile?.phone || "").replace(/\D/g, "");
-        if (rawPhone) {
-          const phoneBookings = inst?.bookings_by_phone?.[rawPhone];
-          if (phoneBookings) {
-            Object.entries(phoneBookings).forEach(([id, b]) => {
-              if (!bookingsObj[id]) bookingsObj[id] = b;
-            });
-          }
-        }
-
-        if (!Object.keys(bookingsObj).length) continue;
-
-        for (const [bookingId, b] of Object.entries(bookingsObj)) {
+      {
+        for (const { uid, bookingId, b } of c.list) {
           if (!b || b.status === "cancelled" || b.cancelledBy) continue;
           if (!b.date || !b.time) continue;
 
           const lessonMs = kyivLocalToMs(b.date, b.time);
           const diffMs = lessonMs - now;
-          const sent = sentData[uid]?.[bookingId] || {};
-          const L = normLang(inst?.users?.[uid]?.lang);
+          const sent = sentOf(uid, bookingId);
+          const L = normLang(langOf(uid));
           const dateFmt = fmtDateLong(L, b.date);
           const reminderVars = { "ім'я": b.studentName || t(L, "Клієнт"), "дата": dateFmt, "час": b.time };
 
@@ -1549,7 +1545,7 @@ exports.sendLessonReminders = onSchedule(
             const endMs = lessonMs + (b.durMin || (b.durationHours ? b.durationHours * 60 : 60)) * 60000;
             const since = now - endMs;
             if (!sent.thx && since >= 3600000 && since <= 3 * 3600000 && b.status !== "noshow" && hasTplTrigger(tplList, "auto_thanks")) {
-              const earlier = Object.entries(bookingsObj).some(([id2, o]) => id2 !== bookingId && o && o.date && o.time && o.status !== "cancelled" && !o.cancelledBy && kyivLocalToMs(o.date, o.time) < lessonMs);
+              const earlier = await earlierOf(uid, bookingId, lessonMs);
               if (!earlier) {
                 const ok = await sendActiveTemplates(iid, uid, "auto_thanks", reminderVars).catch(() => false);
                 if (ok) updates[`sentReminders/${uid}/${bookingId}/thx`] = true;
@@ -1588,6 +1584,86 @@ exports.sendLessonReminders = onSchedule(
   }
 );
 
+const bookingEarlier = (bks, bookingId, lessonMs) => Object.entries(bks || {}).some(([id2, o]) => id2 !== bookingId && o && o.date && o.time && o.status !== "cancelled" && !o.cancelledBy && kyivLocalToMs(o.date, o.time) < lessonMs);
+
+// Старий шлях (акаунт ще без індексу): повне читання, як раніше; заодно будує remind_idx і ставить remindIdxReady.
+async function remindCandidatesFull(iid) {
+  const inst = await loadGated(iid, ["activeStudents", "studentTokens"], ["license", "sentReminders", "admin_data/templates", "bookings", "bookings_by_phone", "users"]);
+  if (!inst || !Object.keys(inst).length) return null;
+  const fromDay = kyivDateKey(Date.now() - 86400000);
+  const idx = { remindIdxReady: true };
+  for (const [uid, bks] of Object.entries(inst.bookings || {})) {
+    for (const [id, b] of Object.entries(bks || {})) if (remindable(uid, b) && b.date >= fromDay) idx[`remind_idx/${b.date}/${uid}/${id}`] = true;
+  }
+  const allUids = new Set([...Object.keys(inst.activeStudents || {}), ...Object.keys(inst.studentTokens || {})]);
+  const byUid = {}, list = [];
+  for (const uid of allUids) {
+    const bookingsObj = { ...(inst.bookings?.[uid] || {}) };
+    const rawPhone = (inst.users?.[uid]?.profile?.phone || "").replace(/\D/g, "");
+    const phoneBookings = rawPhone ? inst.bookings_by_phone?.[rawPhone] : null;
+    if (phoneBookings) Object.entries(phoneBookings).forEach(([id, b]) => {
+      if (bookingsObj[id]) return;
+      bookingsObj[id] = b;
+      if (remindable(uid, b) && b.date >= fromDay) idx[`remind_idx/${b.date}/${uid}/${id}`] = rawPhone;
+    });
+    byUid[uid] = bookingsObj;
+    for (const [bookingId, b] of Object.entries(bookingsObj)) list.push({ uid, bookingId, b });
+  }
+  const e = Object.entries(idx);
+  for (let i = 0; i < e.length; i += 400) await iRef(iid).update(Object.fromEntries(e.slice(i, i + 400)));
+  return {
+    list, license: inst.license,
+    tplList: Array.isArray(inst.admin_data?.templates) ? inst.admin_data.templates : null,
+    sentOf: (uid, id) => inst.sentReminders?.[uid]?.[id] || {},
+    langOf: (uid) => inst.users?.[uid]?.lang,
+    earlierOf: async (uid, id, ms) => bookingEarlier(byUid[uid], id, ms),
+  };
+}
+
+// Новий шлях: лише вікно дат індексу (вчора … +7 діб — найдовше нагадування 168 год) і точкові читання.
+async function remindCandidatesIndexed(iid, now) {
+  const from = kyivDateKey(now - 86400000), to = kyivDateKey(now + 169 * 3600000);
+  const win = (await iRef(iid, "remind_idx").orderByKey().startAt(from).endAt(to).get()).val();
+  if (!win) return null;
+  const refs = [];
+  for (const [date, byUid] of Object.entries(win)) for (const [uid, ids] of Object.entries(byUid || {})) for (const [id, v] of Object.entries(ids || {})) refs.push({ date, uid, id, v });
+  // Як і раніше: лише клієнти з активністю або push-токенами
+  const okUid = {};
+  await Promise.all([...new Set(refs.map((r) => r.uid))].map(async (uid) => {
+    const [a, tk] = await Promise.all([iRef(iid, `activeStudents/${uid}`).get(), iRef(iid, `studentTokens/${uid}`).get()]);
+    okUid[uid] = a.exists() || tk.exists();
+  }));
+  const live = refs.filter((r) => okUid[r.uid]);
+  if (!live.length) return null;
+  const [license, tpls] = await Promise.all([iRef(iid, "license").get(), iRef(iid, "admin_data/templates").get()]);
+  const sent = {}, lang = {}, list = [], stale = {};
+  await Promise.all(live.map(async (r) => {
+    const phone = typeof r.v === "string" ? r.v : null;
+    const [bs, ss] = await Promise.all([
+      iRef(iid, phone ? `bookings_by_phone/${phone}/${r.id}` : `bookings/${r.uid}/${r.id}`).get(),
+      iRef(iid, `sentReminders/${r.uid}/${r.id}`).get(),
+    ]);
+    const b = bs.val();
+    if (!b || b.date !== r.date) { stale[`remind_idx/${r.date}/${r.uid}/${r.id}`] = null; return; } // запис видалено/перенесено без тригера
+    sent[`${r.uid}/${r.id}`] = ss.val() || {};
+    list.push({ uid: r.uid, bookingId: r.id, b });
+  }));
+  await Promise.all([...new Set(list.map((x) => x.uid))].map(async (uid) => { lang[uid] = (await iRef(iid, `users/${uid}/lang`).get()).val(); }));
+  if (Object.keys(stale).length) await iRef(iid).update(stale).catch(() => {});
+  const tplVal = tpls.val();
+  return {
+    list, license: license.val(),
+    tplList: Array.isArray(tplVal) ? tplVal : null,
+    sentOf: (uid, id) => sent[`${uid}/${id}`] || {},
+    langOf: (uid) => lang[uid],
+    // «Перший візит» — рідкісна перевірка: лише тут читаємо всі записи клієнта і чи є в нього архів
+    earlierOf: async (uid, id, ms) => {
+      if (bookingEarlier((await iRef(iid, `bookings/${uid}`).get()).val(), id, ms)) return true;
+      return (await iRef(iid, `bookings_archive/${uid}`).limitToFirst(1).get()).exists();
+    },
+  };
+}
+
 // Нагадування "з будильником" для особистих подій адміна (bookings/personal/*)
 // з полем reminderHours. Раз на хвилину — при "За 15 хв"/"За 30 хв" вікно
 // [0, reminderHours] само по собі не ширше за 15/30 хв, і перевірка раз на
@@ -1599,10 +1675,16 @@ exports.sendRebookReminders = onSchedule(
   { schedule: "0 11 * * *", timeZone: "Europe/Kyiv", region: "europe-west1" },
   async () => {
     const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Kyiv" });
-    const instructors = (await db.ref("instructors").get()).val() || {};
-    for (const [iid, inst] of Object.entries(instructors)) {
+    for (const iid of await listInstructorIds()) {
       try {
+      // Спершу дешеві вузли; записи й клієнтів читаємо, лише якщо є що надсилати (інтервал у послуг або активні шаблони)
+      const inst = await loadInst(iid, ["license", "admin_data/services", "admin_data/templates"]);
       if (isLicenseReadonly(inst?.license)) continue;
+      const svcRaw = inst?.admin_data?.services;
+      const hasRebook = (Array.isArray(svcRaw) ? svcRaw : Object.values(svcRaw || {})).some((s) => Math.round(Number(s?.rebookDays)) > 0);
+      const tplsPre = Array.isArray(inst?.admin_data?.templates) ? inst.admin_data.templates : null;
+      if (!hasRebook && !hasTplTrigger(tplsPre, "auto_winback") && !hasTplTrigger(tplsPre, "auto_birthday")) continue;
+      Object.assign(inst, await loadInst(iid, (hasRebook || hasTplTrigger(tplsPre, "auto_winback")) ? ["bookings", "users"] : ["users"]));
       for (const d of findRebookDue(inst, today)) {
         const pushed = await pushStudent(iid, d.uid, (L) => t(L, "📅 Час записатись знову"), (L) => t(L, "Минуло {days} дн. після «{service}». Оберіть зручний час.", { days: d.days, service: d.serviceName }), {
           url: "https://aldemi.com.ua/junoclient/cabinet",
@@ -1638,11 +1720,10 @@ exports.sendPersonalEventReminders = onSchedule(
 
     for (const iid of await listInstructorIds()) {
       try {
-      const inst = await loadGated(iid, ["bookings/personal"], ["license"]);
-
-      if (isLicenseReadonly(inst?.license)) continue;
-      const personal = inst?.bookings?.personal;
+      // Лише майбутні події (з сьогодні), а не вся історія особистих подій — щохвилинний запуск
+      const personal = (await iRef(iid, "bookings/personal").orderByChild("date").startAt(kyivDateKey(now)).get()).val();
       if (!personal) continue;
+      if (isLicenseReadonly((await iRef(iid, "license").get()).val())) continue;
 
       const updates = {};
       for (const [id, ev] of Object.entries(personal)) {
@@ -1797,14 +1878,13 @@ const fmtKyivDate = (ts, L = "uk") => fmtTsDate(L, ts);
 exports.checkLicenseExpiry = onSchedule(
   { schedule: "every 6 hours", region: "europe-west1" },
   async () => {
-    const instructorsSnap = await db.ref("instructors").get();
-    const instructors = instructorsSnap.val() || {};
     const now = Date.now();
     const link = { url: "https://aldemi.com.ua/junoadmin" };
 
-    for (const [iid, inst] of Object.entries(instructors)) {
+    // Лише вузол license кожного майстра (раніше читалось усе дерево instructors разом із чатами)
+    for (const iid of await listInstructorIds()) {
       try {
-      const license = inst?.license;
+      const license = (await iRef(iid, "license").get()).val();
       if (!license || license.status === "suspended") continue;
       const untilTs = licenseUntilTs(license);
       if (!untilTs) continue;
@@ -1934,7 +2014,7 @@ exports.cleanupErrorLog = onSchedule({ schedule: "every 24 hours", region: "euro
 // Перед видаленням майстра повний архів його даних кладеться в Storage:
 // backups/deleted/{iid}-{ts}.json (це не чіпає щоденне очищення 30-денних копій).
 const VENDOR_EMAIL = "sash5385@gmail.com";
-const STUDENT_NODES = ["bookings", "chats", "chatMeta", "notifications", "userQueue", "users"];
+const STUDENT_NODES = ["bookings", "bookings_archive", "chats", "chatMeta", "notifications", "userQueue", "users"];
 
 async function deleteStudentData(iid, uid) {
   // 1) скасовуємо майбутні записи й звільняємо слоти
@@ -2037,6 +2117,53 @@ exports.deleteAccount = onRequest({ region: "europe-west1", cors: true, timeoutS
   }
 });
 
+// ─── Архів старих записів ────────────────────────────────────────────
+// Щоночі переносить записи, старші за ARCHIVE_AFTER_DAYS, з bookings/{uid}/{id} у bookings_archive/{uid}/{id}
+// (той самий вигляд). Адмінка й клієнт тримають живу підписку лише на bookings — тож її розмір більше не росте
+// з історією; статистика, картка клієнта й шаблони довантажують архів разово, коли потрібен.
+// Не переносимо: очікувані (pending) і записи з боргом. Заодно чистимо sentReminders цих записів і старі дати remind_idx.
+const ARCHIVE_AFTER_DAYS = 365;
+function archivePlan(bookings, cutoff) {
+  const upd = {};
+  let n = 0;
+  for (const [uid, bks] of Object.entries(bookings || {})) {
+    if (!bks || typeof bks !== "object") continue;
+    for (const [id, b] of Object.entries(bks)) {
+      if (!b || typeof b !== "object" || typeof b.date !== "string" || !b.date || b.date >= cutoff) continue;
+      if (b.status === "pending" || Number(b.debtAmount) > 0) continue;
+      upd[`bookings_archive/${uid}/${id}`] = b;
+      upd[`bookings/${uid}/${id}`] = null;
+      upd[`sentReminders/${uid}/${id}`] = null;
+      n++;
+    }
+  }
+  return { upd, n };
+}
+exports.archiveOldBookings = onSchedule(
+  { schedule: "every day 03:40", timeZone: "Europe/Kyiv", region: "europe-west1", timeoutSeconds: 540, memory: "512MiB" },
+  async () => {
+    const now = Date.now();
+    const cutoff = kyivDateKey(now - ARCHIVE_AFTER_DAYS * 86400000);
+    const idxBefore = kyivDateKey(now - 3 * 86400000);
+    let total = 0;
+    for (const iid of await listInstructorIds()) {
+      try {
+        // Лише записи до порогу — запит за датою по кожному клієнту був би дорожчим, тож читаємо вузол раз на добу
+        const bookings = (await iRef(iid, "bookings").get()).val();
+        const { upd, n } = archivePlan(bookings, cutoff);
+        const oldIdx = (await iRef(iid, "remind_idx").orderByKey().endAt(idxBefore).get()).val();
+        Object.keys(oldIdx || {}).forEach((d) => { upd[`remind_idx/${d}`] = null; });
+        // Архів пишемо раніше за видалення: спершу всі bookings_archive, потім решту
+        const e = Object.entries(upd);
+        const first = e.filter(([k]) => k.startsWith("bookings_archive/")), rest = e.filter(([k]) => !k.startsWith("bookings_archive/"));
+        for (const part of [first, rest]) for (let i = 0; i < part.length; i += 300) await iRef(iid).update(Object.fromEntries(part.slice(i, i + 300)));
+        total += n;
+      } catch (e) { console.error(`archiveOldBookings ${iid}:`, e?.message || e); }
+    }
+    console.log(`archiveOldBookings: перенесено ${total}, поріг ${cutoff}`);
+  }
+);
+
 // ─── Резервна копія записів ──────────────────────────────────────────
 // Щоночі (03:00 за Києвом) складає JSON-копію даних кожного майстра в Cloud Storage:
 // backups/{YYYY-MM-DD}/{iid}.json. Працює ЛИШЕ коли суперадмін увімкнув тумблер
@@ -2046,7 +2173,7 @@ exports.deleteAccount = onRequest({ region: "europe-west1", cors: true, timeoutS
 const BACKUP_BUCKET = "juno-booking.firebasestorage.app";
 const BACKUP_KEEP_DAYS = 30;
 const BACKUP_KEYS = [
-  "bookings", "bookings_by_phone", "users", "admin_settings", "admin_data",
+  "bookings", "bookings_archive", "bookings_by_phone", "users", "admin_settings", "admin_data",
   "dayNotes", "studentColors", "license", "reviews", "activeStudents",
   // салон: склад, графіки/ціни майстрів, публічний список майстрів, клієнти майстрів; шаблони пушів майстра
   "staff", "master_settings", "masters", "masterClients", "pushTemplates", "groupSeats",
@@ -2295,7 +2422,9 @@ exports.liqpayCallback = onRequest(
       if (!data || !signature) { res.status(400).send("bad request"); return; }
       const privateKey = LIQPAY_PRIVATE_KEY.value();
       const expected = liqpaySign(privateKey, data);
-      if (expected !== signature) {
+      // Порівняння за сталий час (не видає довжину збігу префікса через таймінг)
+      const a = Buffer.from(String(expected)), b = Buffer.from(String(signature));
+      if (a.length !== b.length || !require("crypto").timingSafeEqual(a, b)) {
         console.error("liqpayCallback: invalid signature");
         res.status(400).send("invalid signature");
         return;

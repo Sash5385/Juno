@@ -7,7 +7,7 @@
 import {
   set as realSet, update as realUpdate, remove as realRemove,
   push as realPush, runTransaction as realRunTransaction,
-  onValue as realOnValue, get as realGet, off as realOff,
+  onValue as realOnValue, get as realGet, off as realOff, child as realChild,
 } from "@firebase/database";
 import { DEMO } from "./demo/demoMode.js";
 
@@ -58,18 +58,59 @@ function denyError() {
   return e;
 }
 
+// Частина коду відписується як off(ref, "value", handler), де handler — результат onValue (функція відписки), а не колбек.
+// Справжній off такий виклик ігнорує — підписка жила до кінця сесії. Позначаємо функцію відписки, і off викликає її.
 export const onValue = (r, cb, ...rest) => {
-  if (!DEMO) return realOnValue(r, cb, ...rest);
+  if (!DEMO) { const stop = realOnValue(r, cb, ...rest); stop.__stop = true; return stop; }
   let unsub = () => {}, dead = false;
   demo().then((m) => { if (!dead) unsub = m.onValue(r, cb); });
-  return () => { dead = true; unsub(); };
+  const stop = () => { dead = true; unsub(); };
+  stop.__stop = true;
+  return stop;
 };
 export const get = (r) => (DEMO ? demo().then((m) => m.get(r)) : realGet(r));
-export const off = (r, ...rest) => { if (DEMO) { demoMod && demoMod.off(r, ...rest); } else realOff(r, ...rest); };
+export const off = (r, evt, cb) => { if (typeof cb === "function" && cb.__stop) return cb(); if (DEMO) { demoMod && demoMod.off(r, evt, cb); } else realOff(r, evt, cb); };
 
-export const set = (r, value) => DEMO ? demo().then((m) => m.set(r, value)) : isBlocked(r) ? Promise.reject(denyError()) : realSet(r, value);
-export const update = (r, values) => DEMO ? demo().then((m) => m.update(r, values)) : isBlocked(r, values) ? Promise.reject(denyError()) : realUpdate(r, values);
-export const remove = (r) => DEMO ? demo().then((m) => m.remove(r)) : isBlocked(r) ? Promise.reject(denyError()) : realRemove(r);
+// ── Архів записів (bookings_archive, див. functions archiveOldBookings). Записи старші за рік показуються у статистиці
+// й картці клієнта з архіву; якщо код змінює такий запис за звичним шляхом bookings/{uid}/{id}, перенаправляємо
+// запис в архів — інакше в bookings з'явився б «уламок» лише зі зміненими полями.
+const archived = new Set(); // "uid/id"
+export function markArchived(keys) { keys.forEach((k) => archived.add(k)); }
+const BOOKING_RE = /^(instructors\/[^/]+)\/bookings\/([^/]+)\/([^/]+)(\/.*)?$/;
+function archivedPath(full) {
+  const m = archived.size && full ? BOOKING_RE.exec(full) : null;
+  return m && archived.has(`${m[2]}/${m[3]}`) ? `${m[1]}/bookings_archive/${m[2]}/${m[3]}${m[4] || ""}` : null;
+}
+const retarget = (r) => { const p = archivedPath(pathOf(r)); return p ? realChild(r.root, p) : r; };
+function retargetUpdate(r, values) {
+  if (!archived.size || !values || typeof values !== "object") return [r, values];
+  const base = pathOf(r);
+  if (base == null) return [r, values];
+  const keys = Object.keys(values);
+  if (!keys.some((k) => archivedPath(base ? `${base}/${k}` : k))) return [retarget(r), values];
+  const out = {};
+  keys.forEach((k) => { const full = base ? `${base}/${k}` : k; out[archivedPath(full) || full] = values[k]; });
+  return [r.root, out];
+}
+
+// Помилки запису (немає доступу, мережа тощо) часто «ковтаються» в коді через .catch(() => {}) — тут вони хоча б
+// потрапляють у журнал помилок (reportError, з обмеженням на сесію). Сама обіцянка повертається без змін.
+function watchWrite(p, r) {
+  p.then(undefined, (e) => {
+    if (e?.code === "license_readonly") return;
+    import("./errorReporter.js").then((m) => m.reportError(e, `write ${pathOf(r) || ""}`)).catch(() => {});
+  });
+  return p;
+}
+
+export const set = (r, value) => DEMO ? demo().then((m) => m.set(r, value)) : isBlocked(r) ? Promise.reject(denyError()) : watchWrite(realSet(retarget(r), value), r);
+export const update = (r, values) => {
+  if (DEMO) return demo().then((m) => m.update(r, values));
+  if (isBlocked(r, values)) return Promise.reject(denyError());
+  const [r2, v2] = retargetUpdate(r, values);
+  return watchWrite(realUpdate(r2, v2), r);
+};
+export const remove = (r) => DEMO ? demo().then((m) => m.remove(r)) : isBlocked(r) ? Promise.reject(denyError()) : watchWrite(realRemove(retarget(r)), r);
 export const runTransaction = (r, fn, opts) => DEMO ? demo().then((m) => m.runTransaction(r, fn)) : isBlocked(r) ? Promise.reject(denyError()) : realRunTransaction(r, fn, opts);
 export const push = (r, value) => {
   if (DEMO) {

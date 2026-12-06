@@ -1,7 +1,7 @@
 import { useState, useRef, useContext, useEffect } from "react";
 import { MetalIcon } from "../MetalIcon";
 import { get, set, push, update, increment } from "firebase/database";
-import { iRef } from "../firebase";
+import { iRef, loadBookingsArchive, withArchive } from "../firebase";
 import { tr } from "../i18n";
 
 import { ThemeContext, GOLD, GREEN, RED, TEAL, BLUE, PURPLE } from "../theme.js";
@@ -227,7 +227,8 @@ function SendModal({ tpl, onClose }) {
 
   useEffect(() => {
     // Клієнти — від останнього візиту до найдавнішого: кого просити про відгук, видно одразу
-    Promise.all([get(iRef("users")), get(iRef("bookings")).catch(() => null)]).then(([snap, bsnap]) => {
+    Promise.all([get(iRef("users")), get(iRef("bookings")).catch(() => null), loadBookingsArchive()]).then(([snap, bsnapLive, arch]) => {
+      const bsnap = { val: () => withArchive(bsnapLive?.val(), arch) };
       const d = snap.val() || {};
       const today = new Date().toISOString().slice(0, 10);
       const last = {};

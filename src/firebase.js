@@ -2,6 +2,7 @@ import { initializeApp } from "firebase/app";
 import { getAuth } from "firebase/auth";
 import { getDatabase, goOffline, ref, set, onValue, get, query, orderByChild, equalTo } from "firebase/database";
 import { DEMO } from "./demo/demoMode.js";
+import { markArchived } from "./firebaseDbGuard.js";
 
 // Multi-tenant: iid — це uid майстра, що зараз залогінений. Кожен
 // майстер бачить і пише тільки у свій instructors/{iid}/... (rules).
@@ -45,9 +46,38 @@ export function watchBookings(cb) {
   }, () => {});
   return () => { unUsers(); subs.forEach(u => u()); clearTimeout(timer); };
 }
-// Записи одного клієнта (власник — усі, майстер — лише свої)
+// Архів записів, старших за рік (bookings_archive, переносить сервер щоночі). Живої підписки на нього немає:
+// читається один раз за сесію, коли потрібна історія (статистика, картка клієнта, шаблони). Вигляд — як у bookings.
+let _archiveP = null, _archiveIid = null;
+const archiveQuery = (uid) => _masterToken ? query(iRef(`bookings_archive/${uid}`), orderByChild("masterId"), equalTo(_masterToken)) : iRef(`bookings_archive/${uid}`);
+const noteArchived = (data) => { markArchived(Object.entries(data || {}).flatMap(([uid, bs]) => Object.keys(bs || {}).map(id => `${uid}/${id}`))); return data || {}; };
+export function loadBookingsArchive() {
+  if (DEMO) return Promise.resolve({});
+  if (_archiveP && _archiveIid === _iid) return _archiveP;
+  _archiveIid = _iid;
+  _archiveP = (async () => {
+    if (!_masterToken) return noteArchived((await get(iRef("bookings_archive"))).val());
+    const uids = ["personal", ...Object.keys((await get(iRef("users"))).val() || {})];
+    const out = {};
+    await Promise.all(uids.map(async uid => { const v = (await get(archiveQuery(uid)).catch(() => null))?.val(); if (v) out[uid] = v; }));
+    return noteArchived(out);
+  })().catch(() => { _archiveP = null; return {}; });
+  return _archiveP;
+}
+// Живі записи + архів (для історії). Архівні ключі не перетинаються з живими.
+export const withArchive = (live, arch) => {
+  if (!arch || !Object.keys(arch).length) return live;
+  const out = { ...(live || {}) };
+  for (const [uid, bs] of Object.entries(arch)) out[uid] = { ...bs, ...(out[uid] || {}) };
+  return out;
+};
+// Записи одного клієнта (власник — усі, майстер — лише свої), разом з архівом
 export async function getUserBookings(uid) {
-  return (await get(_masterToken ? masterBookingsQuery(uid) : iRef(`bookings/${uid}`))).val() || {};
+  const live = (await get(_masterToken ? masterBookingsQuery(uid) : iRef(`bookings/${uid}`))).val() || {};
+  if (DEMO) return live;
+  const arch = (await get(archiveQuery(uid)).catch(() => null))?.val();
+  if (arch) markArchived(Object.keys(arch).map(id => `${uid}/${id}`));
+  return arch ? { ...arch, ...live } : live;
 }
 
 // chatMeta: тред «Салон» (chats/{uid}) — лише власник; майстер сюди доступу не має (його треди — chatMeta_m)

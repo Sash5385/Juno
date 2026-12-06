@@ -47,6 +47,9 @@ jobs:
       - name: Error monitoring and disabled LiqPay
         run: npx --yes firebase-tools@13 emulators:exec --only database --project demo-mon "node functions/test/monitoring.e2e.js"
 
+      - name: Bookings archive and indexed reminders
+        run: npx --yes firebase-tools@13 emulators:exec --only database --project demo-arc "node functions/test/archive.e2e.js"
+
   smoke:
     runs-on: ubuntu-24.04
     steps:

@@ -126,6 +126,15 @@ function start() {
   mo.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ATTRS })
 }
 
+// Окремий чанк на мову (див. i18nDictSplit у vite.config.js)
+const DICT = {
+  en: () => import('virtual:i18n-dict/en'),
+  pl: () => import('virtual:i18n-dict/pl'),
+  de: () => import('virtual:i18n-dict/de'),
+  es: () => import('virtual:i18n-dict/es'),
+  fr: () => import('virtual:i18n-dict/fr'),
+}
+
 export async function initI18n() {
   lang = detectLang()
   document.documentElement.lang = lang
@@ -140,7 +149,7 @@ export async function initI18n() {
   window.alert = (m) => nAlert.call(window, tr(String(m)))
   window.confirm = (m) => nConfirm.call(window, tr(String(m)))
   try {
-    const mod = await import('./dict.json')
+    const mod = await DICT[lang]()
     build(mod.default || mod, lang)
   } catch { return }
   const go = () => start()

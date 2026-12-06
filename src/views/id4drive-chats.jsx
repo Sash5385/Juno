@@ -1,6 +1,9 @@
 import { useState, useRef, useEffect, useCallback, useContext } from "react";
 import { MetalIcon } from "../MetalIcon";
-import { onValue, push, update, set, increment, remove, get } from "firebase/database";
+import { onValue, push, update, set, increment, remove, get, query, limitToLast } from "firebase/database";
+
+// Скільки останніх повідомлень відкритого чату тримати в живій підписці
+const CHAT_FULL = 300;
 import { iRef, auth, isMasterSession, watchChatMeta, watchChatMetaM } from "../firebase";
 import { LangContext } from "../App";
 import { DEMO, DEMO_USER } from "../demo/demoMode";
@@ -334,9 +337,18 @@ export default function ChatsView({ bookings = [], onViewStudent, navTo } = {}) 
     Object.keys(msgUnsubs.current).forEach(uid => {
       if (!currentIds.has(uid)) { msgUnsubs.current[uid]?.(); delete msgUnsubs.current[uid]; }
     });
-    if (!isMaster) contacts.forEach(c => {
-      if (msgUnsubs.current[c.id]) return;
-      const r = iRef( `chats/${c.id}`);
+    if (!isMaster) contacts.forEach(c => { if (!msgUnsubs.current[c.id]) subMsgs(c.id, openIdRef.current === c.id); });
+    return () => {};
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [contacts.length]);
+
+  // Відкритий чат — останні CHAT_FULL повідомлень; решта списку — лише останнє (для превʼю й сортування).
+  // Раніше кожен чат читався цілком, тобто вся історія листування з усіма клієнтами одразу.
+  const subMsgs = (uid, full) => {
+    msgUnsubs.current[uid]?.();
+    {
+      const c = { id: uid };
+      const r = query(iRef( `chats/${c.id}`), limitToLast(full ? CHAT_FULL : 1));
       const unsub = onValue(r, snap => {
         const msgs = Object.entries(snap.val()||{}).map(([id,m])=>({...m,id})).sort((a,b)=>(a.ts||0)-(b.ts||0)||(a.id>b.id?1:-1));
         setMessages(prev => ({...prev, [c.id]: msgs}));
@@ -348,10 +360,17 @@ export default function ChatsView({ bookings = [], onViewStudent, navTo } = {}) 
         }
       }, () => showErr("Немає доступу до чату з цим клієнтом."));
       msgUnsubs.current[c.id] = unsub;
-    });
-    return () => {};
+    }
+  };
+  const openIdRef = useRef(null);
+  useEffect(() => {
+    const prev = openIdRef.current;
+    openIdRef.current = openId;
+    if (isMaster) return;
+    if (prev && prev !== openId && msgUnsubs.current[prev]) subMsgs(prev, false);
+    if (openId && msgUnsubs.current[openId]) subMsgs(openId, true);
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [contacts.length]);
+  }, [openId]);
 
   useEffect(() => () => { Object.values(msgUnsubs.current).forEach(u=>u?.()); Object.values(threadUnsubs.current).forEach(u=>u?.()); }, []);
 
@@ -364,7 +383,7 @@ export default function ChatsView({ bookings = [], onViewStudent, navTo } = {}) 
     mcPairs.forEach(([mid, uid]) => {
       const k = `${mid}/${uid}`;
       if (threadUnsubs.current[k]) return;
-      threadUnsubs.current[k] = onValue(iRef(`chats_m/${k}`), snap => {
+      threadUnsubs.current[k] = onValue(query(iRef(`chats_m/${k}`), limitToLast(CHAT_FULL)), snap => {
         const msgs = Object.entries(snap.val()||{}).map(([id,m])=>({...m,id})).sort((a,b)=>(a.ts||0)-(b.ts||0)||(a.id>b.id?1:-1));
         setThreadMsgs(prev => ({...prev, [k]: msgs}));
         if (msgs.length > 0) {

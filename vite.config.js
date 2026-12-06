@@ -99,6 +99,26 @@ function versionGuard() {
 // Під-шлях (напр. /junoadmin/) — VITE_BASE; за замовчуванням '/' (без змін).
 const BASE = process.env.VITE_BASE || '/'
 
+// Словник перекладів (src/i18n/dict.json: { "<uk>": { en, pl, … } }) — окремим чанком на кожну мову:
+// i18n-dict-<мова>.js містить лише рядки цієї мови. Раніше одним файлом ішли всі мови разом.
+function i18nDictSplit() {
+  const PREFIX = 'virtual:i18n-dict/'
+  return {
+    name: 'juno-i18n-dict-split',
+    resolveId(id) { return id.startsWith(PREFIX) ? '\0i18n-dict-' + id.slice(PREFIX.length) + '.js' : null },
+    load(id) {
+      const m = /^\0i18n-dict-([a-z]+)\.js$/.exec(id)
+      if (!m) return null
+      const file = resolve(__dirname, 'src/i18n/dict.json')
+      this.addWatchFile(file)
+      const all = JSON.parse(readFileSync(file, 'utf8'))
+      const out = {}
+      for (const [k, v] of Object.entries(all)) if (v && v[m[1]]) out[k] = { [m[1]]: v[m[1]] }
+      return 'export default ' + JSON.stringify(out)
+    },
+  }
+}
+
 export default defineConfig({
   base: BASE,
   resolve: {
@@ -107,6 +127,7 @@ export default defineConfig({
   },
   plugins: [
     react(),
+    i18nDictSplit(),
     versionGuard(),
     VitePWA({
       registerType: 'prompt',
@@ -138,12 +159,18 @@ export default defineConfig({
         clientsClaim: true,
         globPatterns: ['**/*.{js,css,html,svg,png,ico}'],
         // Невикористані великі картинки не завантажуємо заздалегідь при встановленні застосунку
-        globIgnores: ['**/coffee-bg.png', '**/logo.png'],
+        globIgnores: ['**/*i18n-dict-*.js', '**/coffee-bg.png', '**/logo.png'],
         // Serve navigations network-first so an online client always gets the
         // freshest index.html (and thus the freshest bundle) through the SW,
         // instead of an indefinitely stale precached shell.
         navigateFallback: BASE + 'index.html',
         runtimeCaching: [
+          {
+            // Словник мови вантажиться лише тим, хто її обрав, і кешується після першого разу
+            urlPattern: /\/assets\/_?i18n-dict-[^/]+\.js$/,
+            handler: 'CacheFirst',
+            options: { cacheName: 'i18n-dict', expiration: { maxEntries: 10, maxAgeSeconds: 60 * 60 * 24 * 60 } }
+          },
           {
             urlPattern: ({ request }) => request.mode === 'navigate',
             handler: 'NetworkFirst',

@@ -173,7 +173,7 @@
           // у кожного клієнта ($uid) він запитує лише свої записи — orderByChild('masterId').equalTo(його uid); пише лише свої (masterId = його uid) — див. $bookingId
           ".read": "auth != null && auth.token.email === 'sash5385@gmail.com' && auth.token.email_verified === true",
           "$uid": {
-            ".indexOn": ["masterId"],
+            ".indexOn": ["masterId", "date"],
             ".read": "auth != null && (auth.uid === $uid || auth.uid === $iid || (root.child('instructors/'+$iid+'/staff/'+auth.uid+'/role').val() === 'master' && query.orderByChild === 'masterId' && query.equalTo === auth.uid))",
             ".write": "auth != null && auth.uid === $iid",
             // Клієнт: створює запис (лише status "pending", без службових полів) і далі змінює тільки
@@ -185,6 +185,14 @@
                 ".validate": "auth.uid === $iid || (root.child('instructors/'+$iid+'/staff/'+auth.uid+'/role').val() === 'master' && ($key !== 'masterId' || (newData.isString() && root.child('instructors/'+$iid+'/staff/'+newData.val()).exists()))) || newData.val() === data.val() || (!data.parent().exists() && ((($key === 'id' || $key === 'serviceType' || $key === 'serviceId' || $key === 'serviceName' || $key === 'packageId' || $key === 'packageName' || $key === 'packageUseId' || $key === 'groupKey' || $key === 'rescheduledFrom' || $key === 'studentName') && newData.isString() && newData.val().length <= 120) || ($key === 'date' && newData.isString() && newData.val().matches(/^20[0-9][0-9]-[01][0-9]-[0-3][0-9]$/)) || ($key === 'time' && newData.isString() && newData.val().matches(/^[0-2]?[0-9]:[0-5][0-9]$/)) || ($key === 'phone' && newData.isString() && newData.val().length <= 32) || ($key === 'studentNote' && newData.isString() && newData.val().length <= 1000) || (($key === 'price' || $key === 'surcharge' || $key === 'discountAmt' || $key === 'addonsPrice') && newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000000) || ($key === 'durationHours' && newData.isNumber() && newData.val() > 0 && newData.val() <= 12) || ($key === 'bufferMin' && newData.isNumber() && newData.val() >= 0 && newData.val() <= 240) || ($key === 'groupCap' && newData.isNumber() && newData.val() >= 1 && newData.val() <= 30) || $key === 'addons' || ($key === 'masterId' && newData.isString() && root.child('instructors/'+$iid+'/staff/'+newData.val()).exists()) || $key === 'createdAt' || ($key === 'status' && newData.val() === 'pending'))) || (data.parent().exists() && ($key === 'studentConfirmed' || ($key === 'rating' && newData.isNumber() && newData.val() >= 0 && newData.val() <= 5) || $key === 'goals' || ($key === 'studentNote' && newData.isString() && newData.val().length <= 1000) || $key === 'cancelledAt' || ($key === 'cancelledBy' && (newData.val() === 'student' || newData.val() === 'reschedule')) || ($key === 'status' && newData.val() === 'cancelled')))"
               }
             }
+          }
+        },
+        // Архів записів, старших за рік (переносить нічна функція archiveOldBookings; той самий вигляд, що й bookings).
+        // Читання — як у bookings: власник, сам клієнт, майстер салону лише свої (запит за masterId). Пише лише власник і сервер.
+        "bookings_archive": {
+          "$uid": {
+            ".indexOn": ["masterId"],
+            ".read": "auth != null && (auth.uid === $uid || auth.uid === $iid || (root.child('instructors/'+$iid+'/staff/'+auth.uid+'/role').val() === 'master' && query.orderByChild === 'masterId' && query.equalTo === auth.uid))"
           }
         },
         // Місця групових записів: { serviceId, capacity, count, seats: { bookingId: uid } }.
