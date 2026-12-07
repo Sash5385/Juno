@@ -451,8 +451,17 @@ async function auditBookingPrice(iid, uid, b) {
   return Math.abs(expected - got) > 1 ? { expected, got } : null;
 }
 
+// Перенесення справжнє, лише якщо в клієнта є інший запис на дату/час із rescheduledFrom (інакше поле — підробка,
+// напр. щоб обійти режим «лише читання»)
+async function isRealReschedule(iid, uid, bookingId, b) {
+  const [d, tm] = String(b.rescheduledFrom || "").split(" ");
+  if (!d || !tm) return false;
+  const snap = await iRef(iid, `bookings/${uid}`).orderByChild("date").equalTo(d).get().catch(() => null);
+  return Object.entries(snap?.val() || {}).some(([id, o]) => id !== bookingId && o && o.time === tm);
+}
+
 // Перевірка нового запису клієнта на сервері; повертає причину відмови або null
-async function rejectStudentBookingReason(iid, uid, b) {
+async function rejectStudentBookingReason(iid, uid, b, { group = false } = {}) {
   if (typeof b.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(b.date)) return "bad-date";
   if (typeof b.time !== "string" || !/^\d{1,2}:\d{2}$/.test(b.time)) return "bad-time";
   const [h, m] = b.time.split(":").map(Number);
@@ -469,7 +478,7 @@ async function rejectStudentBookingReason(iid, uid, b) {
   if (!r) return "bad-range";
   const day = await readSlotDay(iid, r.date, r.master);
   const node = day[slotIdAt(r.start)];
-  if (node && node.bookedBy && node.bookedBy !== uid) return "slot-taken";
+  if (!group && node && node.bookedBy && node.bookedBy !== uid) return "slot-taken";
   if (node && node.adminBlocked) return "slot-blocked";
   return null;
 }
@@ -563,9 +572,9 @@ async function ensureGroupSeat(iid, uid, bookingId, b) {
   if (!reason) return true;
   console.warn(`ensureGroupSeat: ${reason} iid=${iid} uid=${uid} booking=${bookingId}`);
   await iRef(iid, `bookings/${uid}/${bookingId}`).update({ status: "cancelled", cancelledBy: "group", groupError: reason }).catch(() => {});
-  // Групи в цей час немає (відхилили єдиний запис) — слоти, які він зайняв, повертаємо
+  // Групи в цей час немає (відхилили єдиний запис) — слоти, які зайняв САМЕ він, повертаємо (чужі не чіпаємо)
   if (!(await nodeRef.get().catch(() => null))?.exists()) {
-    const upd = await buildSlotUpdates(iid, b, true, null);
+    const upd = await buildSlotUpdates(iid, b, true, uid);
     if (Object.keys(upd).length) await iRef(iid).update(upd).catch(() => {});
   }
   await pushStudent(iid, uid, (L) => t(L, "⚠️ Запис недоступний"), (L) => t(L, "Не вдалося записати в групу: {reason}.", { reason: t(L, reason) }), { url: "https://aldemi.com.ua/junoclient/cabinet/bookings" }).catch(() => {});
@@ -575,22 +584,27 @@ async function ensureGroupSeat(iid, uid, bookingId, b) {
 
 // Прибирає місце запису; повертає, скільки учасників лишилось (0 — вузол видалено)
 async function removeGroupSeat(iid, bookingId, b) {
-  let left = 0;
+  let left = 0, had = false;
   await seatNodeRef(iid, b).transaction((cur) => {
+    had = false;
     if (!cur) { left = 0; return cur; }
     const seats = { ...(cur.seats || {}) };
+    had = !!seats[bookingId];
     delete seats[bookingId];
     left = Object.keys(seats).length;
     return left ? { ...cur, count: left, seats } : null;
   }).catch(() => {});
-  return left;
+  return { left, had };
 }
 
 // Звільняє слоти запису. Для групового — лише коли він був останнім учасником. Повертає, чи слоти звільнено.
 async function freeBookingSlots(iid, uid, bookingId, before) {
   if (before?.groupKey) {
-    if ((await removeGroupSeat(iid, bookingId, before)) > 0) return false;
-    const upd = await buildSlotUpdates(iid, before, true, null); // слоти групи тримав перший учасник/сервер — звільняємо всі
+    const { left, had } = await removeGroupSeat(iid, bookingId, before);
+    if (left > 0) return false;
+    // Слоти групи тримав перший учасник/сервер — звільняємо всі, але лише якщо запис справді мав місце в групі.
+    // Інакше (підроблений groupKey) — як звичайний запис: тільки свої слоти, щоб не відкрити чужий час.
+    const upd = await buildSlotUpdates(iid, before, true, had ? null : uid);
     if (Object.keys(upd).length) await iRef(iid).update(upd).catch(() => {});
     return true;
   }
@@ -765,7 +779,7 @@ exports.onBookingChanged = onValueWritten(
       // Режим читання (підписку не оплачено): клієнти не можуть записуватись. Клієнт
       // це вже не дозволяє, але застарілий кеш/прямий запит теж відсікаємо тут:
       // скасовуємо запис і повертаємо слоти. Записи адміна, особисті події та перенесення (старий запис уже скасовано) не чіпаємо.
-      if (after.createdBy !== "admin" && after.status !== "personal" && uid !== "admin" && !after.rescheduledFrom) {
+      if (after.createdBy !== "admin" && after.status !== "personal" && uid !== "admin" && !(after.rescheduledFrom && await isRealReschedule(iid, uid, bookingId, after))) {
         const lic = (await iRef(iid, "license").get().catch(() => null))?.val();
         if (isLicenseReadonly(lic)) {
           console.warn(`onBookingChanged: booking rejected, license readonly iid=${iid} uid=${uid}`);
@@ -779,8 +793,9 @@ exports.onBookingChanged = onValueWritten(
       }
       // Захист від підробленого запису клієнта (запит повз застосунок): битий формат, минула дата,
       // завелика тривалість або чужий/закритий майстром слот → скасовуємо без звільнення чужих слотів і без push.
-      if (after.createdBy !== "admin" && after.status !== "personal" && uid !== "admin" && !after.groupKey) {
-        const reason = await rejectStudentBookingReason(iid, uid, after);
+      // Груповий запис теж перевіряємо (раніше groupKey обходив усі перевірки), але без «чужого слота»: слоти групи займає її перший учасник
+      if (after.createdBy !== "admin" && after.status !== "personal" && uid !== "admin") {
+        const reason = await rejectStudentBookingReason(iid, uid, after, { group: !!after.groupKey });
         if (reason) {
           console.warn(`onBookingChanged: booking rejected (${reason}) iid=${iid} uid=${uid} id=${bookingId}`);
           await iRef(iid, `bookings/${uid}/${bookingId}`).update({ status: "cancelled", cancelledBy: "system" }).catch(() => {});

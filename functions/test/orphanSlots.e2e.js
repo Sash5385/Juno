@@ -71,6 +71,34 @@ const ev = (params, before, after) => ({ params, data: { before: { val: () => be
   await fns.releaseOrphanSlots.run({});
   check("повторний запуск нічого не ламає", (await val(`instructors/${I}/timeslots/${D}/slot0900`))?.available === false);
 
+  console.log("── підроблений groupKey не звільняє чужий слот");
+  await db.ref(`instructors/${I}`).update({
+    license: { status: "active", expiresAt: Date.now() + 30 * 86400000, plan: "monthly" },
+    "admin_data/services": [{ id: "svc1", name: "Стрижка", price: 100, durationHours: 1, active: true }],
+    "users/att": { profile: { name: "A" } },
+    [`timeslots/${D}/slot1800`]: { time: "18:00", available: false, bookedBy: "victim" },
+    [`bookings/victim/v1`]: { date: D, time: "18:00", durationHours: 1, status: "pending" },
+  });
+  const fake = { date: D, time: "18:00", durationHours: 1, groupKey: "x", serviceId: "svc1", status: "pending", price: 100, studentName: "A" };
+  await db.ref(`instructors/${I}/bookings/att/g1`).set(fake);
+  await fns.onBookingChanged.run(ev({ iid: I, uid: "att", bookingId: "g1" }, null, fake));
+  check("запис-підробку скасовано", (await val(`instructors/${I}/bookings/att/g1/status`)) === "cancelled");
+  check("слот жертви лишився зайнятим", (await val(`instructors/${I}/timeslots/${D}/slot1800`))?.bookedBy === "victim");
+  // скасування такої підробки клієнтом теж не відкриває чужий слот
+  await fns.onBookingChanged.run(ev({ iid: I, uid: "att", bookingId: "g1" }, fake, { ...fake, status: "cancelled", cancelledBy: "student" }));
+  check("скасування підробки не звільняє слот жертви", (await val(`instructors/${I}/timeslots/${D}/slot1800`))?.available === false);
+  const past = { ...fake, date: "2020-01-01" };
+  await db.ref(`instructors/${I}/bookings/att/g2`).set(past);
+  await fns.onBookingChanged.run(ev({ iid: I, uid: "att", bookingId: "g2" }, null, past));
+  check("груповий запис на минулу дату відхилено", (await val(`instructors/${I}/bookings/att/g2/cancelledBy`)) === "system");
+
+  console.log("── rescheduledFrom не обходить режим «лише читання»");
+  await db.ref(`instructors/${I}/license`).set({ status: "expired", expiresAt: Date.now() - 86400000, plan: "monthly" });
+  const rs = { date: D, time: "19:00", durationHours: 1, status: "pending", rescheduledFrom: `${D} 07:00`, studentName: "A" };
+  await db.ref(`instructors/${I}/bookings/att/r1`).set(rs);
+  await fns.onBookingChanged.run(ev({ iid: I, uid: "att", bookingId: "r1" }, null, rs));
+  check("підроблене перенесення при простроченій підписці скасовано", (await val(`instructors/${I}/bookings/att/r1/cancelledBy`)) === "license");
+
   console.log(failed ? `${failed} FAILED` : "ALL PASS");
   process.exit(failed ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });
