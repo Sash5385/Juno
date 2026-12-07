@@ -205,6 +205,18 @@ await t("student rating 5", A, () => update(R(S1, "instructors/inst1/bookings/st
 const QE = (k) => `instructors/inst1/queue/${k}/entries/stu1`;
 const QK = D + "_10:00";
 await t("student joins queue (waiting)", A, () => set(R(S1, QE(QK)), { uid: "stu1", studentType: "private", durationHours: 1, name: "S1", phone: "1", addedAt: NOW, status: "waiting" }));
+// ── Приватність черги: імена/телефони бачить лише майстер; клієнт — свій запис, кількість і своє місце
+await env.withSecurityRulesDisabled(async (c) => { await set(ref(c.database(), "instructors/inst1/queueStats/" + QK), { n: 2, pos: { stu1: 1, stuOther: 2 } }); });
+await t("student reads whole queue (other clients' phones)", X, () => get(R(S1, "instructors/inst1/queue")));
+await t("student reads queue entries of a slot", X, () => get(R(S1, "instructors/inst1/queue/" + QK + "/entries")));
+await t("student reads own queue entry", A, () => get(R(S1, QE(QK))));
+await t("student reads other's queue entry", X, () => get(R(S1, "instructors/inst1/queue/" + QK + "/entries/stuOther")));
+await t("instructor reads whole queue", A, () => get(R(I1, "instructors/inst1/queue")));
+await t("student reads waiting count", A, () => get(R(S1, "instructors/inst1/queueStats/" + QK + "/n")));
+await t("student reads own position", A, () => get(R(S1, "instructors/inst1/queueStats/" + QK + "/pos/stu1")));
+await t("student reads others' positions", X, () => get(R(S1, "instructors/inst1/queueStats/" + QK + "/pos")));
+await t("stranger reads waiting count", X, () => get(R(SX, "instructors/inst1/queueStats/" + QK + "/n")));
+await t("student writes queueStats", X, () => set(R(S1, "instructors/inst1/queueStats/" + QK + "/n"), 0));
 await t("student self-sets offered in queue", X, () => update(R(S1, QE(QK)), { status: "offered" }));
 await t("student sets booked without offer", X, () => update(R(S1, QE(QK)), { status: "booked" }));
 await t("student joins queue under junk slotKey", X, () => set(R(S1, QE("zzz")), { uid: "stu1", status: "waiting" }));

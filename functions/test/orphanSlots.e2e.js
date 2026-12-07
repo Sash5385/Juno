@@ -99,6 +99,29 @@ const ev = (params, before, after) => ({ params, data: { before: { val: () => be
   await fns.onBookingChanged.run(ev({ iid: I, uid: "att", bookingId: "r1" }, null, rs));
   check("підроблене перенесення при простроченій підписці скасовано", (await val(`instructors/${I}/bookings/att/r1/cancelledBy`)) === "license");
 
+  console.log("── черга: queueStats і userQueue");
+  const QK = `${D}_18:00`, QP = `instructors/${I}/queue/${QK}/entries`;
+  const e1 = { uid: "q1", name: "Q1", phone: "111", status: "waiting", addedAt: 1000 };
+  const e2 = { uid: "q2", name: "Q2", phone: "222", status: "waiting", addedAt: 500 };
+  await db.ref(QP).set({ q1: e1, q2: e2 });
+  await fns.onQueueEntryChanged.run(ev({ iid: I, slotKey: QK, uid: "q1" }, null, e1));
+  await fns.onQueueEntryChanged.run(ev({ iid: I, slotKey: QK, uid: "q2" }, null, e2));
+  let qs = await val(`instructors/${I}/queueStats/${QK}`);
+  check("кількість і місця в черзі (за часом)", qs?.n === 2 && qs.pos?.q2 === 1 && qs.pos?.q1 === 2, JSON.stringify(qs));
+  const m1 = await val(`instructors/${I}/userQueue/q1/${QK}`);
+  check("копія для клієнта без імені й телефону", m1?.status === "waiting" && !m1.phone && !m1.name);
+  await db.ref(`${QP}/q2`).remove();
+  await fns.onQueueEntryChanged.run(ev({ iid: I, slotKey: QK, uid: "q2" }, e2, null));
+  qs = await val(`instructors/${I}/queueStats/${QK}`);
+  check("вихід із черги оновлює місця і копію", qs?.n === 1 && qs.pos?.q1 === 1 && !qs.pos?.q2 && !(await val(`instructors/${I}/userQueue/q2/${QK}`)));
+  // перенесення наявних черг (без тригерів) і прибирання застарілого
+  await db.ref(`instructors/${I}/queue/${D}_19:00/entries/q3`).set({ uid: "q3", status: "offered", addedAt: 1, phone: "333" });
+  await db.ref(`instructors/${I}/userQueue/q9/${D}_07:00`).set({ status: "waiting" });
+  await db.ref(`instructors/${I}/queueStats/${D}_07:00`).set({ n: 5, pos: { q9: 1 } });
+  await fns.rebuildQueueMirrors.run({});
+  check("перебудова: нова черга з'явилась", (await val(`instructors/${I}/queueStats/${D}_19:00`))?.pos?.q3 === 1 && (await val(`instructors/${I}/userQueue/q3/${D}_19:00`))?.status === "offered");
+  check("перебудова: застаріле прибрано", !(await val(`instructors/${I}/userQueue/q9`)) && !(await val(`instructors/${I}/queueStats/${D}_07:00`)));
+
   console.log(failed ? `${failed} FAILED` : "ALL PASS");
   process.exit(failed ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

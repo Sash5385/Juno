@@ -251,16 +251,26 @@
           }
         },
         "queue": {
-          ".read": "auth != null && (auth.uid === $iid || root.child('instructors/'+$iid+'/users/'+auth.uid).exists())",
+          // Усю чергу (імена й телефони) бачить лише майстер; клієнт — тільки свій запис.
+          // Скільки людей чекає і своє місце клієнт читає з queueStats, свої черги — з userQueue (веде сервер, onQueueEntryChanged).
+          ".read": "auth != null && auth.uid === $iid",
           "$slotKey": {
             "entries": {
               // Клієнт: стає в чергу (waiting), прибирає себе, або забирає ЗАПРОПОНОВАНЕ йому місце (offered → booked).
               // Статус offered/reserved ставить лише сервер (onQueueInvite/cascadeQueueInvites, admin SDK) або майстер.
               "$uid": {
+                ".read": "auth != null && auth.uid === $uid",
                 ".write": "auth != null && (auth.uid === $iid || (auth.uid === $uid && (!newData.exists() || root.child('instructors/'+$iid+'/users/'+$uid+'/blocked').val() !== true) && $slotKey.matches(/^([A-Za-z0-9_-]+~)?20[0-9][0-9]-[01][0-9]-[0-3][0-9]_[0-2]?[0-9]:[0-5][0-9]$/) && (!newData.exists() || newData.child('status').val() === 'waiting' || (newData.child('status').val() === 'booked' && data.child('status').val() === 'offered'))))",
                 ".validate": "auth.uid === $iid || !newData.exists() || ((!newData.child('name').exists() || (newData.child('name').isString() && newData.child('name').val().length <= 120)) && (!newData.child('phone').exists() || (newData.child('phone').isString() && newData.child('phone').val().length <= 32)) && (!newData.child('durationHours').exists() || (newData.child('durationHours').isNumber() && newData.child('durationHours').val() > 0 && newData.child('durationHours').val() <= 12)) && (!newData.child('price').exists() || (newData.child('price').isNumber() && newData.child('price').val() >= 0 && newData.child('price').val() <= 1000000)))"
               }
             }
+          }
+        },
+        "queueStats": {
+          ".read": "auth != null && auth.uid === $iid",
+          "$slotKey": {
+            "n": { ".read": "auth != null && root.child('instructors/'+$iid+'/users/'+auth.uid).exists()" },
+            "pos": { "$uid": { ".read": "auth != null && auth.uid === $uid" } }
           }
         },
         "userQueue": {

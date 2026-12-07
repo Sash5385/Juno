@@ -1088,6 +1088,58 @@ exports.onQueueInvite = onValueUpdated(
 );
 
 
+// ── Черга без витоку даних: читати queue/{slotKey}/entries (імена, телефони) може лише майстер.
+// Клієнту сервер віддає: queueStats/{slotKey}/n — скільки чекають (бачать усі клієнти майстра),
+// queueStats/{slotKey}/pos/{uid} — його місце (бачить лише він), userQueue/{uid}/{slotKey} — копія його запису.
+async function syncQueueSlot(iid, slotKey) {
+  const entries = (await iRef(iid, `queue/${slotKey}/entries`).get().catch(() => null))?.val() || {};
+  const list = Object.entries(entries).filter(([, e]) => e && typeof e === "object")
+    .sort(([, a], [, b]) => (a.addedAt || 0) - (b.addedAt || 0));
+  if (!list.length) { await iRef(iid, `queueStats/${slotKey}`).remove().catch(() => {}); return; }
+  const pos = {};
+  list.forEach(([u], i) => { pos[u] = i + 1; });
+  await iRef(iid, `queueStats/${slotKey}`).set({ n: list.filter(([, e]) => e.status === "waiting").length, pos }).catch(() => {});
+}
+const queueMirror = (e) => {
+  const { name, phone, ...rest } = e || {}; // копія для самого клієнта — без зайвих персональних даних
+  return rest;
+};
+
+exports.onQueueEntryChanged = onValueWritten(
+  { ref: "instructors/{iid}/queue/{slotKey}/entries/{uid}", region: "europe-west1" },
+  async (event) => {
+    const { iid, slotKey, uid } = event.params;
+    const after = event.data.after.val();
+    const mirror = iRef(iid, `userQueue/${uid}/${slotKey}`);
+    await (after && typeof after === "object" ? mirror.set(queueMirror(after)) : mirror.remove()).catch(() => {});
+    await syncQueueSlot(iid, slotKey);
+  }
+);
+
+// Щогодини: звіряє queueStats і userQueue з чергою (перший запуск — перенесення наявних черг, далі — самовиправлення)
+async function rebuildQueueMirrorsRun() {
+  for (const iid of await listInstructorIds()) {
+    try {
+      const q = (await iRef(iid, "queue").get()).val() || {};
+      const stats = (await iRef(iid, "queueStats").get()).val() || {};
+      const uq = (await iRef(iid, "userQueue").get()).val() || {};
+      const upd = {};
+      for (const k of Object.keys(stats)) if (!q[k]?.entries) upd[`queueStats/${k}`] = null;
+      for (const [u, keys] of Object.entries(uq)) for (const k of Object.keys(keys || {})) if (!q[k]?.entries?.[u]) upd[`userQueue/${u}/${k}`] = null;
+      for (const [k, slot] of Object.entries(q)) {
+        const list = Object.entries(slot?.entries || {}).filter(([, e]) => e && typeof e === "object")
+          .sort(([, a], [, b]) => (a.addedAt || 0) - (b.addedAt || 0));
+        if (!list.length) { upd[`queueStats/${k}`] = null; continue; }
+        const pos = {};
+        list.forEach(([u, e], i) => { pos[u] = i + 1; upd[`userQueue/${u}/${k}`] = queueMirror(e); });
+        upd[`queueStats/${k}`] = { n: list.filter(([, e]) => e.status === "waiting").length, pos };
+      }
+      if (Object.keys(upd).length) await iRef(iid).update(upd);
+    } catch (e) { console.error(`rebuildQueueMirrors iid=${iid}`, e?.message || e); }
+  }
+}
+exports.rebuildQueueMirrors = onSchedule({ schedule: "every 1 hours", region: "europe-west1" }, async () => { await rebuildQueueMirrorsRun(); });
+
 // Кожні 10 хв: для кожного спроченого offeredTo → запрошує наступного
 // (першому резерв залишається — він може й надалі записатися)
 exports.cascadeQueueInvites = onSchedule({ schedule: "every 10 minutes", region: "europe-west1" }, async () => {
