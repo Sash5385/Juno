@@ -667,6 +667,35 @@ async function loadInst(iid, paths, fromDate) {
   }));
   return inst;
 }
+// Ключі вузла без даних (REST ?shallow=true). На емуляторі — його адреса й токен «owner». null — не вдалося.
+async function shallowKeys(path) {
+  try {
+    const emu = process.env.FIREBASE_DATABASE_EMULATOR_HOST;
+    const ns = new URL(admin.app().options.databaseURL).hostname.split(".")[0];
+    const base = emu ? `http://${emu}` : String(db.ref().toString()).replace(/\/+$/, "");
+    const tok = emu ? "owner" : (await admin.app().options.credential.getAccessToken()).access_token;
+    const res = await fetch(`${base}/${path}.json?shallow=true${emu ? `&ns=${ns}` : ""}`, { headers: { Authorization: `Bearer ${tok}` } });
+    if (!res.ok) throw new Error("shallow HTTP " + res.status);
+    return Object.keys((await res.json()) || {});
+  } catch (e) {
+    console.warn("shallowKeys", path, e && e.message);
+    return null;
+  }
+}
+// Лише майбутні записи (date ≥ fromDate) у формі bookings/{uid}/{id}: список клієнтів без даних, далі запит за датою
+// по кожному (індекс bookings/$uid .indexOn date). Замість усієї історії — десятки КБ. Не вдалося — повне читання.
+async function loadFutureBookings(iid, fromDate) {
+  const uids = await shallowKeys(`instructors/${iid}/bookings`);
+  if (!uids) return (await db.ref(`instructors/${iid}/bookings`).get()).val();
+  const out = {};
+  for (let i = 0; i < uids.length; i += 25) {
+    await Promise.all(uids.slice(i, i + 25).map(async (uid) => {
+      const v = (await db.ref(`instructors/${iid}/bookings/${uid}`).orderByChild("date").startAt(fromDate).get()).val();
+      if (v) out[uid] = v;
+    }));
+  }
+  return out;
+}
 // Loads the rest only when at least one of the gate nodes exists.
 async function loadGated(iid, gates, rest) {
   const g = await loadInst(iid, gates);
@@ -1172,10 +1201,11 @@ const { planAutoSlots, flattenBookings, masterOf, calendarsOf } = require("./aut
 async function autoOpenSlotsFor(iid, today) {
   // Спершу прапорець, повні дані — лише тим, у кого автослоти
   if ((await iRef(iid, "admin_settings/autoSlots").get()).val() !== true) return 0;
-  const base = await loadInst(iid, ["admin_settings", "license", "bookings", "autoSlotsDone", "timeslots", "staff", "master_settings"], today);
+  const base = await loadInst(iid, ["admin_settings", "license", "autoSlotsDone", "timeslots", "staff", "master_settings"], today);
   const settings = base?.admin_settings;
   if (!settings || settings.autoSlots !== true) return 0;
   if (isLicenseReadonly(base?.license)) return 0;
+  base.bookings = await loadFutureBookings(iid, today); // слотам потрібні лише записи від сьогодні
   const cals = calendarsOf(iid, settings, base.staff, base.master_settings);
   const extra = cals.filter((c) => c.mid !== iid).flatMap((c) => [c.root, c.doneRoot]);
   const inst = extra.length ? Object.assign(await loadInst(iid, extra, today), base) : base;

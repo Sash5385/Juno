@@ -15,6 +15,13 @@ const val = async (p) => (await db.ref(p).get()).val();
 const kyivDay = (ms) => new Date(ms).toLocaleDateString("sv-SE", { timeZone: "Europe/Kyiv" });
 
 (async () => {
+  // Правила проєкту (з .indexOn date) — у простір імен емулятора; без індексу admin SDK читав би всі записи
+  const ns = new URL(admin.app().options.databaseURL).hostname.split(".")[0];
+  const rules = require("fs").readFileSync(require("path").join(__dirname, "../../database.rules.json"), "utf8");
+  const put = await fetch(`http://${process.env.FIREBASE_DATABASE_EMULATOR_HOST}/.settings/rules.json?ns=${ns}`, { method: "PUT", headers: { Authorization: "Bearer owner" }, body: rules });
+  if (!put.ok) throw new Error("rules upload " + put.status);
+  // ловимо попередження: має не бути ні відкату на повне читання, ні «Using an unspecified index»
+  const warns = []; const w0 = console.warn; console.warn = (...a) => { warns.push(a.join(" ")); w0(...a); };
   await db.ref("/").set(null);
   const today = kyivDay(Date.now()), tomorrow = kyivDay(Date.now() + 86400000);
   const week = Array.from({ length: 7 }, () => ({ enabled: true, start: 9, end: 12, lunchEnabled: false }));
@@ -29,7 +36,8 @@ const kyivDay = (ms) => new Date(ms).toLocaleDateString("sv-SE", { timeZone: "Eu
       bookings: { u1: {
         a: { date: tomorrow, time: "15:00", durMin: 60, status: "confirmed", masterId: "m1" }, // запис майстра
         b: { date: tomorrow, time: "10:00", durMin: 60, status: "confirmed" },               // запис власника
-      } },
+        old: { date: "2025-01-10", time: "10:00", durMin: 60, status: "confirmed" },        // минулий — не потрібен
+      }, u2: { c: { date: tomorrow, time: "11:00", durMin: 60, status: "confirmed" } } },
       // день, заведений вручну, — не чіпаємо
       timeslots: { [today]: { slot1100: { time: "11:00", available: true } } },
     },
@@ -47,6 +55,9 @@ const kyivDay = (ms) => new Date(ms).toLocaleDateString("sv-SE", { timeZone: "Eu
   check("салон, майстер: свій графік 14–17", (await val(`instructors/sal/timeslots_m/m1/${tomorrow}/slot1400/available`)) === true && !(await val(`instructors/sal/timeslots_m/m1/${tomorrow}/slot0900`)));
   check("салон, майстер: лише його запис (15:00 зайнятий, 10:00 немає)", (await val(`instructors/sal/timeslots_m/m1/${tomorrow}/slot1500/available`)) === false && !(await val(`instructors/sal/timeslots_m/m1/${tomorrow}/slot1000`)));
   check("салон, майстер: мітки в autoSlotsDone_m", !!(await val(`instructors/sal/autoSlotsDone_m/m1/${tomorrow}`)) && !(await val(`instructors/sal/autoSlotsDone/${tomorrow}`))?.includes?.("14:00"));
+
+  check("салон, власник: запис іншого клієнта 11:00 зайнятий", (await val(`instructors/sal/timeslots/${tomorrow}/slot1100/available`)) === false);
+  check("записи читались за датою (без повного читання й без попереджень про індекс)", !warns.some((x) => /shallowKeys|unspecified index/i.test(x)), warns.join(" | "));
 
   // повторний запуск нічого не змінює (ідемпотентність): вручну видалений слот не повертається
   await db.ref(`instructors/sal/timeslots_m/m1/${tomorrow}/slot1400`).remove();
