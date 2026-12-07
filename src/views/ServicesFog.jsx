@@ -55,7 +55,7 @@ export default function ServicesFog({ services, colorOf, fmt, capOf, isProtected
             }}>
               <div style={{ fontSize: 11, fontWeight: 700, paddingRight: 18, display: "flex", alignItems: "flex-start", gap: 5 }}>
                 <span aria-hidden="true" style={{ flexShrink: 0, width: 8, height: 8, borderRadius: "50%", background: c, marginTop: 3 }} />
-                <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{svc.name}</span>
+                <span style={{ minWidth: 0, overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflowWrap: "anywhere", lineHeight: 1.3 }}>{svc.name}</span>
               </div>
               <div style={{ fontSize: 11, fontWeight: 500, opacity: 0.92, marginTop: 1, overflowWrap: "anywhere" }}>
                 {fmt(svc.duration)} · {money(svc.price || 0, ' ')}{capOf(svc) > 1 ? ` · група ${capOf(svc)}` : ""}

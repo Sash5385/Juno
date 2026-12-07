@@ -2345,7 +2345,8 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
           }}
           onContextMenu={e=>e.preventDefault()}
           className={`schedule-scroll cal-neon${settings.tileStyle !== "gel" ? " tile-flat" : ""}`}
-          style={{flex:1, overflowX:"auto", overflowY:"auto", touchAction:"pan-x pan-y", WebkitOverflowScrolling:"touch", userSelect:"none", WebkitUserSelect:"none", scrollbarWidth:"none", willChange:"scroll-position"}}
+          // maxWidth — рівно N колонок: інакше залишок від округлення COL_W показував 2–6px наступного дня (обрізаний правий край)
+          style={{flex:1, maxWidth: settings.daysShown * (COL_W + 4) - 4, overflowX:"auto", overflowY:"auto", touchAction:"pan-x pan-y", WebkitOverflowScrolling:"touch", userSelect:"none", WebkitUserSelect:"none", scrollbarWidth:"none", willChange:"scroll-position"}}
         >
           <div ref={gridWrapRef} style={{display:"flex", paddingTop:2}}>
           <VirtualCols vRangeRef={vRangeRef} subRef={vRangeSubRef} colW={COL_W} nDays={N_DAYS} renderCol={(colIdx)=>{

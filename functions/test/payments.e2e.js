@@ -43,7 +43,7 @@ const lic = async (iid) => (await db.ref(`instructors/${iid}/license`).get()).va
   console.log("── LiqPay");
   let r = await call(fns.liqpayCallback, { body: lpBody({ order_id: `drivepad-i1-${now}`, status: "success", payment_id: 111 }) });
   let l = await lic("i1");
-  check("valid signature → 200, trial becomes active (~31 days)", r.code === 200 && l.status === "active" && l.provider === "liqpay" && Math.abs(l.expiresAt - (now + 31 * DAY)) < 60000, JSON.stringify(l));
+  check("valid signature → 200, trial becomes active (31 days after the 3 trial days left)", r.code === 200 && l.status === "active" && l.provider === "liqpay" && Math.abs(l.expiresAt - (now + 34 * DAY)) < 60000, JSON.stringify(l));
   const exp1 = l.expiresAt;
   await call(fns.liqpayCallback, { body: lpBody({ order_id: `drivepad-i1-${now}`, status: "success", payment_id: 111 }) });
   check("duplicate webhook (same payment_id) does not extend again", (await lic("i1")).expiresAt === exp1);
@@ -83,7 +83,7 @@ const lic = async (iid) => (await db.ref(`instructors/${iid}/license`).get()).va
   await db.ref("instructors/i4/license").set({ status: "trial", trialEndsAt: now + 1 * DAY });
   r = await monoCall({ invoiceId: "inv1", status: "success", reference: `drivepad-i4-${now}` });
   l = await lic("i4");
-  check("valid X-Sign → 200, license active (~31 days)", r.code === 200 && l.status === "active" && l.provider === "monobank" && Math.abs(l.expiresAt - (now + 31 * DAY)) < 60000, JSON.stringify(l));
+  check("valid X-Sign → 200, license active (31 days after the 1 trial day left)", r.code === 200 && l.status === "active" && l.provider === "monobank" && Math.abs(l.expiresAt - (now + 32 * DAY)) < 60000, JSON.stringify(l));
   const m1 = l.expiresAt;
   await monoCall({ invoiceId: "inv1", status: "success", reference: `drivepad-i4-${now}` });
   check("duplicate invoice does not extend again", (await lic("i4")).expiresAt === m1);

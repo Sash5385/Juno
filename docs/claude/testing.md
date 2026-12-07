@@ -8,3 +8,5 @@
 - Playwright: `/opt/node-tools/node_modules/playwright/index.mjs`, chromium `/opt/pw-browsers/chromium`. Не використовувати `pkill -f` (вбиває власний shell) — лише kill PID.
 
 - Сервер: `functions/index.js` — лише реекспорт; код у `functions/src/` за темами (base → notify → … → payments, без циклів). Новий спільний помічник — у нижчий шар. Серверні сценарії — `functions/test/server.e2e.js`.
+
+- Аудит інтерфейсу (вручну, не в CI): `node tests/smoke/ui-audit.mjs <admin|salon|client> <URL> <папка> [320,390,1280]` — скриншоти + JSON: обрізаний текст, вихід за край, перекрите навбаром у кінці прокрутки, контраст, дрібний шрифт.

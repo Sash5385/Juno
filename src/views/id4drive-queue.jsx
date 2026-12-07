@@ -225,8 +225,9 @@ export default function QueueView({ settings }) {
           const m = isSalonQ ? masterById(g.master || ownerUid) : null;
           return (
             <div key={g.key} style={card}>
-              <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:4}}>
-                <span style={{fontSize:14.5,fontWeight:800,color:TEXT}}>{slotTitle(g.date, g.time)}</span>
+              {/* вузький екран: майстер і статус переносяться рядком нижче, а не стискають дату до «Ан…» */}
+              <div style={{display:"flex",alignItems:"center",flexWrap:"wrap",gap:"4px 8px",marginBottom:4}}>
+                <span style={{fontSize:14.5,fontWeight:800,color:TEXT,whiteSpace:"nowrap"}}>{slotTitle(g.date, g.time)}</span>
                 {m && <span style={{display:"inline-flex",alignItems:"center",gap:4,fontSize:11.5,color:DIM,minWidth:0}}><span style={{width:8,height:8,borderRadius:"50%",background:m.color,flexShrink:0}}/><span style={{overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{m.name}</span></span>}
                 <span style={{marginLeft:"auto",fontSize:11,fontWeight:800,padding:"3px 8px",borderRadius:99,whiteSpace:"nowrap",
                   background: free ? `color-mix(in srgb,${GREEN} 22%,transparent)` : "rgba(127,127,127,0.15)", color: free ? GREEN : DIM }}>

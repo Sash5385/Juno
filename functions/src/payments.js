@@ -46,7 +46,9 @@ async function extendLicense(iid, provider, dedupeKey, extra = {}, plan = "month
   }
   const snap = await iRef(iid, "license").get();
   const lic = snap.val() || {};
-  const base = lic.status === "active" && lic.expiresAt > now ? lic.expiresAt : now;
+  // Оплачений період починається після поточного: активної підписки або невикористаного пробного періоду
+  const curUntil = lic.status === "active" ? lic.expiresAt : lic.status === "trial" ? lic.trialEndsAt : null;
+  const base = curUntil > now ? curUntil : now;
   const periodMs = plan === "year" ? LICENSE_YEAR_PERIOD_MS : LICENSE_PERIOD_MS;
   const newExpiresAt = base + periodMs;
   const patch = {

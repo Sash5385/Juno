@@ -23,7 +23,7 @@ const UK_MONTHS     = ["Січень","Лютий","Березень","Квіт�
 const UK_WEEK_LABELS= ["Пн","Вт","Ср","Чт","Пт","Сб"];
 
 // ─── HELPERS ────────────────────────────────────────────────────
-const fmtK = n => money(Math.round(n || 0), ' '); // повна сума, без скорочення «к»
+const fmtK = n => money(String(Math.round(n || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, " "), ' '); // повна сума з розділювачем тисяч («96 400 ₴»), як у розкладі
 
 // «20 записів» / «2 записи» / «1 запис» — українська множина
 function zapysiv(n) {
@@ -725,11 +725,11 @@ export default function StatsView({ onViewStudent, direction } = {}) {
           {[
             {label:"Дохід",        value:fmtK(totalIncome),               color:GOLD,  trend:trendPct(cur.income,  prev.income)},
             {label:"Записів",       value:totalLessons,                    color:BLUE,  trend:trendPct(cur.lessons, prev.lessons)},
-            {label:"Години",       value:totalHours,                      color:GREEN, trend:trendPct(totalHours, prevHours)},
+            {label:"Години",       value:String(totalHours).replace(".", ","),                      color:GREEN, trend:trendPct(totalHours, prevHours)},
           ].map((k, i) => (
             <Card key={i} className="fu" style={{padding:"10px 9px",textAlign:"center"}}>
               <div style={{fontSize:11,color:DIM,letterSpacing:0.6,textTransform:"uppercase",fontWeight:600,marginBottom:6}}>{k.label}</div>
-              <div style={{fontSize:"min(21px,4.5vw)",fontWeight:800,color:TEXT,letterSpacing:-0.3,lineHeight:1.05,whiteSpace:"nowrap"}}>{k.value}</div>
+              <div style={{fontSize:String(k.value).length > 8 ? "min(18px,3.7vw)" : "min(21px,4.5vw)",fontWeight:800,color:TEXT,letterSpacing:-0.3,lineHeight:1.05,whiteSpace:"nowrap"}}>{k.value}</div>
               {(k.extra || (k.trend != null && k.trend !== 0)) && (
                 <div style={{display:"flex",justifyContent:"center",alignItems:"center",gap:5,marginTop:5,flexWrap:"wrap"}}>
                   {k.extra && <span style={{fontSize:11,color:"rgba(255,255,255,0.74)",fontWeight:600}}>{k.extra}</span>}

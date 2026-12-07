@@ -375,7 +375,8 @@ export function buildDemoTree() {
   const weekday = { enabled: true, start: 9, end: 19, lunchEnabled: true, lunchStart: 13, lunchEnd: 14 };
   const admin_settings = {
     profile: { name: "Андрій Мельник", phone: "+380990000000", address: "Київ, Оболонь", experience: 12, photo: null, slug: "demo", city: "Київ", ...(PRESET?.profile || {}) },
-    workStart: 8, workEnd: 20, weekends: [6], daysShown: 5, snapMin: 30, interval: 30, slotCreateStep: 30,
+    workStart: 8, workEnd: 20, weekends: [6], daysShown: (typeof window !== "undefined" && window.innerWidth < 480 ? 3 : 5), // телефон — 3 дні (як за замовчуванням), інакше текст 6–8px
+    snapMin: 30, interval: 30, slotCreateStep: 30,
     hourHeightPx: 60, autoHourHeight: true,
     lunchEnabled: true, lunchStart: 13, lunchEnd: 14,
     weekSchedule: [weekday, weekday, weekday, weekday, weekday, { enabled: true, start: 10, end: 16, lunchEnabled: false, lunchStart: 13, lunchEnd: 14 }, { enabled: false, start: 9, end: 18, lunchEnabled: false, lunchStart: 13, lunchEnd: 14 }],

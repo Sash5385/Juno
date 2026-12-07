@@ -89,10 +89,12 @@ exports.deleteAccount = onRequest({ region: "europe-west1", cors: true, timeoutS
       if (self) {
         // самовидалення: прибираємо дані в усіх майстрів, де є цей клієнт, і сам обліковий запис
         const idx = Object.keys((await db.ref("instructor_index").get()).val() || {});
-        for (const id of idx) {
-          if ((await iRef(id, `users/${target}`).get()).exists() || (await iRef(id, `bookings/${target}`).get()).exists()) {
-            await deleteStudentData(id, target);
-          }
+        // Перевіряємо майстрів пачками паралельно (по одному — повільно, коли майстрів тисячі)
+        const has = async (id) => (await iRef(id, `users/${target}`).get()).exists() || (await iRef(id, `bookings/${target}`).get()).exists();
+        for (let i = 0; i < idx.length; i += 25) {
+          const part = idx.slice(i, i + 25);
+          const hits = await Promise.all(part.map((id) => has(id).catch(() => false)));
+          for (let j = 0; j < part.length; j++) if (hits[j]) await deleteStudentData(part[j], target);
         }
         await db.ref(`passkeys/${target}`).remove().catch(() => {}); // ключі входу за Face ID / відбитком
         try { await admin.auth().deleteUser(target); } catch (e) { console.warn("deleteAccount: auth", e.code); }
