@@ -50,6 +50,9 @@ jobs:
       - name: Bookings archive and indexed reminders
         run: npx --yes firebase-tools@13 emulators:exec --only database --project demo-arc "node functions/test/archive.e2e.js"
 
+      - name: Nightly auto-open slots (solo and salon)
+        run: npx --yes firebase-tools@13 emulators:exec --only database --project demo-as "node functions/test/autoSlots.e2e.js"
+
   smoke:
     runs-on: ubuntu-24.04
     steps:

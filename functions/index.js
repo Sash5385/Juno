@@ -657,7 +657,8 @@ async function loadInst(iid, paths, fromDate) {
   const inst = {};
   await Promise.all(paths.map(async (p) => {
     const ref = db.ref(`instructors/${iid}/${p}`);
-    const v = (await ((p === "timeslots" || p === "autoSlotsDone") && fromDate ? ref.orderByKey().startAt(fromDate) : ref).get()).val();
+    const byDate = p === "timeslots" || p === "autoSlotsDone" || p.startsWith("timeslots_m/") || p.startsWith("autoSlotsDone_m/");
+    const v = (await (byDate && fromDate ? ref.orderByKey().startAt(fromDate) : ref).get()).val();
     if (v == null) return;
     const parts = p.split("/");
     let o = inst;
@@ -1165,34 +1166,44 @@ exports.unlockVipSlots = onSchedule("every 1 hours", async () => {
 // «Автовідкриття слотів» на сервері: щодня заповнює дні в межах slotGenDays за тижневим шаблоном,
 // навіть якщо майстер не заходив в адмінку. Той самий алгоритм і позначки autoSlotsDone, що й у адмінці
 // (functions/autoSlots.js ↔ AutoSlots у id4drive-admin-v5.jsx), тож вони не конфліктують.
-const { planAutoSlots } = require("./autoSlots");
+const { planAutoSlots, flattenBookings, masterOf, calendarsOf } = require("./autoSlots");
+// Один простір: «Один майстер» — календар власника; салон — власник + кожен майстер (власний графік з master_settings,
+// календар timeslots_m/{mid}, мітки autoSlotsDone_m/{mid}, лише його записи). Тест: functions/test/autoSlots.e2e.js.
+async function autoOpenSlotsFor(iid, today) {
+  // Спершу прапорець, повні дані — лише тим, у кого автослоти
+  if ((await iRef(iid, "admin_settings/autoSlots").get()).val() !== true) return 0;
+  const base = await loadInst(iid, ["admin_settings", "license", "bookings", "autoSlotsDone", "timeslots", "staff", "master_settings"], today);
+  const settings = base?.admin_settings;
+  if (!settings || settings.autoSlots !== true) return 0;
+  if (isLicenseReadonly(base?.license)) return 0;
+  const cals = calendarsOf(iid, settings, base.staff, base.master_settings);
+  const extra = cals.filter((c) => c.mid !== iid).flatMap((c) => [c.root, c.doneRoot]);
+  const inst = extra.length ? Object.assign(await loadInst(iid, extra, today), base) : base;
+  const read = async (path) => {
+    let v = inst;
+    for (const k of path.split("/")) { v = v?.[k]; if (v == null) return null; }
+    return v;
+  };
+  const allBookings = flattenBookings(inst.bookings);
+  const chunked = async (u) => { const e = Object.entries(u); for (let i = 0; i < e.length; i += 400) await iRef(iid).update(Object.fromEntries(e.slice(i, i + 400))); };
+  let touched = 0;
+  for (const c of cals) {
+    const bookings = cals.length > 1 ? allBookings.filter((b) => masterOf(b, iid) === c.mid) : allBookings;
+    const { removals, all, marks } = await planAutoSlots({ settings: c.settings, bookings, today, read, root: c.root, doneRoot: c.doneRoot });
+    if (Object.keys(removals).length) await chunked(removals);
+    if (Object.keys(all).length) { await chunked(all); await iRef(iid).update(marks); touched++; }
+  }
+  return touched;
+}
 exports.autoOpenSlots = onSchedule(
   { schedule: "every day 04:30", timeZone: "Europe/Kyiv", region: "europe-west1", timeoutSeconds: 540, memory: "512MiB" },
   async () => {
     const today = kyivDay(Date.now());
     let touched = 0;
     for (const iid of await listInstructorIds()) {
-      try {
-        // Раніше читалось усе дерево instructors (з чатами); тепер — прапорець, а повні дані лише тим, у кого автослоти
-        if ((await iRef(iid, "admin_settings/autoSlots").get()).val() !== true) continue;
-        const inst = await loadInst(iid, ["admin_settings", "license", "bookings", "autoSlotsDone", "timeslots"], today);
-        const settings = inst?.admin_settings;
-        if (!settings || settings.autoSlots !== true) continue;
-        if (settings.accountType === "salon") continue; // салон: слоти по майстрах — лише з адмінки
-        if (isLicenseReadonly(inst?.license)) continue;
-        const read = async (path) => {
-          const parts = path.split("/");
-          let v = inst;
-          for (const k of parts) { v = v?.[k]; if (v == null) return null; }
-          return v;
-        };
-        const { removals, all, marks } = await planAutoSlots({ settings, bookingsData: inst.bookings, today, read });
-        const chunked = async (u) => { const e = Object.entries(u); for (let i = 0; i < e.length; i += 400) await iRef(iid).update(Object.fromEntries(e.slice(i, i + 400))); };
-        if (Object.keys(removals).length) await chunked(removals);
-        if (Object.keys(all).length) { await chunked(all); await iRef(iid).update(marks); touched++; }
-      } catch (e) { console.error("autoOpenSlots", iid, e); }
+      try { touched += await autoOpenSlotsFor(iid, today); } catch (e) { console.error("autoOpenSlots", iid, e); }
     }
-    console.log(`autoOpenSlots: оновлено майстрів — ${touched}`);
+    console.log(`autoOpenSlots: оновлено календарів — ${touched}`);
   }
 );
 

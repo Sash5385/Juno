@@ -10,7 +10,7 @@ import { bufferOf } from "../../addons";
 function computeDayUpdatesFor(settings, bookings, dateStr, existing, force = false, overridesParam) {
     const d = new Date(dateStr + "T12:00:00");
     const dow = (d.getDay() + 6) % 7; // Mon=0..Sun=6
-    const ov = (overridesParam ?? settings.dateOverrides ?? []).find(o => o.date === dateStr);
+    const ov = (overridesParam ?? settings.dateOverrides ?? []).find(o => o && o.date === dateStr); // у масиві RTDB бувають «дірки» (null)
     if (ov?.type === "closed") return null;
     const ws = (settings.weekSchedule || [])[dow] || {};
     // Явний override на конкретну дату (напр. "custom", доданий при відкритті
@@ -29,17 +29,15 @@ function computeDayUpdatesFor(settings, bookings, dateStr, existing, force = fal
     // без проміжного 18:00 — тільки старти, розведені рівно на годину.
     const step = 60;
     const updates = {};
-    let afterLunch = false;
     for (let min = Math.round(start * 60); min < Math.round(end * 60); min += step) {
       // Слот, що перетинає обід (навіть частково), не створюємо; сітка після
       // обіду стартує рівно з його кінця (обід 12:30–13:00 → ...11:00, 13:00, 14:00).
       if (lunchEnabled && lunchEnd > lunchStart && min < lunchEnd * 60 && min + step > lunchStart * 60) {
         min = lunchEnd * 60 - step;
-        afterLunch = true;
         continue;
       }
-      // Після обіду слот не повинен виходити за кінець робочого дня.
-      if (afterLunch && min + step > end * 60) break;
+      // Слот (1 год) не виходить за кінець робочого дня — однаково з обідом і без (як functions/autoSlots.js)
+      if (min + step > Math.round(end * 60)) break;
       const h = String(Math.floor(min / 60)).padStart(2, "0");
       const m = String(min % 60).padStart(2, "0");
       const id = `slot${h}${m}`;
@@ -144,9 +142,16 @@ export function AutoSlots({ settings, bookings, masterId }) { // masterId — я
     // Кнопка «Заповнити зараз» у налаштуваннях: подія з callback, що отримує підсумок
     const onManual = (e) => { run().then(r => e.detail?.cb?.(r)); };
     window.addEventListener("autoslots-run", onManual);
+    // Застосунок відкритий кілька днів: настала нова дата — зсуваємо вікно днів (перевірка при поверненні на вкладку й щогодини)
+    let lastDay = dateStrAhead(0);
+    const onNewDay = () => { if (document.visibilityState === "visible" && dateStrAhead(0) !== lastDay) { lastDay = dateStrAhead(0); run(); } };
+    document.addEventListener("visibilitychange", onNewDay);
+    const iv = setInterval(onNewDay, 3600000);
     const t = setTimeout(run, 400);
-    return () => { clearTimeout(t); window.removeEventListener("autoslots-run", onManual); };
-  }, [settings.autoSlots, settings.slotGenDays, JSON.stringify(settings.weekSchedule), JSON.stringify(settings.dateOverrides)]); // eslint-disable-line react-hooks/exhaustive-deps
+    return () => { clearTimeout(t); clearInterval(iv); document.removeEventListener("visibilitychange", onNewDay); window.removeEventListener("autoslots-run", onManual); };
+  }, [settings.autoSlots, settings.slotGenDays, JSON.stringify(settings.weekSchedule), JSON.stringify(settings.dateOverrides), // eslint-disable-line react-hooks/exhaustive-deps
+      // загальні години, обід і вихідні (діють, коли в тижневому графіку дня їх немає)
+      settings.workStart, settings.workEnd, settings.lunchEnabled, settings.lunchStart, settings.lunchEnd, JSON.stringify(settings.weekends), settings.snapMin]);
   return null;
 }
 

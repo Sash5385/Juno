@@ -27,14 +27,12 @@ function computeDayUpdatesFor(settings, bookings, dateStr, existing, root = "tim
   const lunchEnd = ov?.lunchEnd ?? ws.lunchEnd ?? settings.lunchEnd ?? 13;
   const step = 60;
   const updates = {};
-  let afterLunch = false;
   for (let min = Math.round(start * 60); min < Math.round(end * 60); min += step) {
     if (lunchEnabled && lunchEnd > lunchStart && min < lunchEnd * 60 && min + step > lunchStart * 60) {
       min = lunchEnd * 60 - step;
-      afterLunch = true;
       continue;
     }
-    if (afterLunch && min + step > end * 60) break;
+    if (min + step > Math.round(end * 60)) break; // слот (1 год) не виходить за кінець робочого дня — з обідом і без
     const h = pad2(Math.floor(min / 60)), m = pad2(min % 60);
     const id = `slot${h}${m}`;
     if (!existing[id]?.adminBlocked) {
@@ -80,18 +78,20 @@ const freeAuto = (sl) => sl?.available === true && !sl.vipOnly && !sl.privateOnl
 
 // Обчислює записи для одного майстра. today — YYYY-MM-DD (Київ).
 // Повертає { removals, all, marks } (шляхи відносно instructors/{iid}/); read(path) → значення (async).
-async function planAutoSlots({ settings, bookingsData, today, read, root = "timeslots" }) {
+// root/doneRoot: власник — timeslots + autoSlotsDone; майстер салону — timeslots_m/{mid} + autoSlotsDone_m/{mid}.
+// bookings — готовий список (напр. лише записи цього майстра); інакше береться з bookingsData.
+async function planAutoSlots({ settings, bookingsData, bookings: list, today, read, root = "timeslots", doneRoot = "autoSlotsDone" }) {
   const limit = settings.slotGenDays || 30;
   const days = Array.from({ length: limit + 1 }, (_, i) => addDays(today, i));
-  const bookings = flattenBookings(bookingsData);
+  const bookings = list || flattenBookings(bookingsData);
   const removals = {}, all = {}, marks = {};
   for (const dateStr of days) {
-    const [done, existingRaw] = await Promise.all([read(`autoSlotsDone/${dateStr}`), read(`${root}/${dateStr}`)]);
+    const [done, existingRaw] = await Promise.all([read(`${doneRoot}/${dateStr}`), read(`${root}/${dateStr}`)]);
     const existing = existingRaw || {};
     const result = computeDayUpdatesFor(settings, bookings, dateStr, existing, root);
     if (!result) {
       Object.entries(existing).forEach(([slotId, sl]) => { if (freeAuto(sl)) removals[`${root}/${dateStr}/${slotId}`] = null; });
-      if (done != null) removals[`autoSlotsDone/${dateStr}`] = null;
+      if (done != null) removals[`${doneRoot}/${dateStr}`] = null;
       continue;
     }
     const sig = Object.entries(result.updates).filter(([k]) => k.endsWith("/time")).map(([, v]) => v).sort().join(",");
@@ -102,10 +102,29 @@ async function planAutoSlots({ settings, bookingsData, today, read, root = "time
         if (!(`${root}/${dateStr}/${slotId}/time` in result.updates) && freeAuto(sl)) removals[`${root}/${dateStr}/${slotId}`] = null;
       });
       Object.assign(all, result.updates);
-      marks[`autoSlotsDone/${dateStr}`] = sig;
+      marks[`${doneRoot}/${dateStr}`] = sig;
     }
   }
   return { removals, all, marks };
 }
 
-module.exports = { computeDayUpdatesFor, flattenBookings, planAutoSlots, addDays };
+// Графік майстра салону поверх налаштувань салону — як mergeMasterSchedule у src/masterSettings.js
+const MS_SCHEDULE_KEYS = ["workStart", "workEnd", "weekSchedule", "lunchEnabled", "lunchStart", "lunchEnd"];
+function mergeMasterSchedule(settings, ms) {
+  if (!ms || !Array.isArray(ms.weekSchedule) || !ms.weekSchedule.length) return settings;
+  const out = { ...settings };
+  for (const k of MS_SCHEDULE_KEYS) if (ms[k] != null) out[k] = ms[k];
+  return out;
+}
+// Чий запис: masterId, без нього — власник (як masterOf у src/workspace.js)
+const masterOf = (b, ownerIid) => (b && typeof b.masterId === "string" && b.masterId) || ownerIid;
+
+// Календарі простору: «Один майстер» — лише власник; салон — власник + кожен майстер зі складу (staff)
+function calendarsOf(iid, settings, staff, masterSettings) {
+  if (settings.accountType !== "salon") return [{ mid: iid, settings, root: "timeslots", doneRoot: "autoSlotsDone" }];
+  const ids = Object.entries(staff || {}).filter(([id, v]) => v && (v.role === "master" || v.role === "owner") && id !== iid).map(([id]) => id);
+  return [{ mid: iid, settings, root: "timeslots", doneRoot: "autoSlotsDone" }]
+    .concat(ids.map((mid) => ({ mid, settings: mergeMasterSchedule(settings, (masterSettings || {})[mid]), root: `timeslots_m/${mid}`, doneRoot: `autoSlotsDone_m/${mid}` })));
+}
+
+module.exports = { computeDayUpdatesFor, flattenBookings, planAutoSlots, addDays, mergeMasterSchedule, masterOf, calendarsOf };
