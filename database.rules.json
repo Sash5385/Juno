@@ -81,6 +81,10 @@
               "price":    { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 1000000" },
               "duration": { ".validate": "newData.isNumber() && newData.val() >= 5 && newData.val() <= 1440" },
               "active":   { ".validate": "newData.isBoolean()" }
+            } },
+            // Портфоліо майстра: works/{id} = { url, ts } — фото з нашого Storage (instructors/{iid}/works/{mid}/…)
+            "works": { "$wid": {
+              ".validate": "newData.hasChildren(['url','ts']) && newData.child('url').isString() && newData.child('url').val().length <= 600 && newData.child('url').val().beginsWith('https://firebasestorage.googleapis.com/') && newData.child('ts').isNumber()"
             } }
           }
         },

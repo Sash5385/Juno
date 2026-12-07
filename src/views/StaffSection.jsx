@@ -6,6 +6,7 @@ import { ref } from "firebase/database";
 import { ThemeContext } from "../theme.js";
 import { useConfirm } from "../ConfirmModal";
 const MasterOverrides = lazy(() => import("./MasterOverrides"));
+const MasterWorks = lazy(() => import("./MasterWorks"));
 import {
   ACCOUNT_SALON, MAX_MASTERS, MASTER_COLORS, accountTypeOf, normStaff, ownerRow,
   newWorkspaceToken, workspaceInviteUrl, WS_INVITE_DAYS,
@@ -20,6 +21,7 @@ export default function StaffSection({ settings, upd }) {
   const [staff, setStaff] = useState([]);
   const [edit, setEdit] = useState(null); // { id, name, color }
   const [ovFor, setOvFor] = useState(null); // майстер, чиї графік і ціни відкриті
+  const [wkFor, setWkFor] = useState(null); // майстер, чиї роботи (портфоліо) відкриті
   const [invite, setInvite] = useState(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
@@ -123,12 +125,14 @@ export default function StaffSection({ settings, upd }) {
                 </div>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 6, flex: "1 1 auto" }}>
                   {!m.owner && <button onClick={() => setOvFor(ovFor === m.id ? null : m.id)} style={{ ...btn(false), flex: "1 1 auto", whiteSpace: "nowrap", padding: "10px 12px", fontSize: 12 }}>{ovFor === m.id ? "Сховати" : "Графік і ціни"}</button>}
+                  <button onClick={() => setWkFor(wkFor === m.id ? null : m.id)} style={{ ...btn(false), flex: "1 1 auto", whiteSpace: "nowrap", padding: "10px 12px", fontSize: 12 }}>{wkFor === m.id ? "Сховати" : "Роботи"}</button>
                   <button onClick={() => setEdit({ id: m.id, name: m.name, color: m.color })} style={{ ...btn(false), flex: "1 1 auto", whiteSpace: "nowrap", padding: "10px 12px", fontSize: 12 }}>Змінити</button>
                   {!m.owner && <button aria-label={`Прибрати ${m.name}`} onClick={() => removeMaster(m)} style={{ ...btn(false, RED), flex: "0 0 44px", padding: "10px 0", fontSize: 12 }}>✕</button>}
                 </div>
               </div>
             )}
             {ovFor === m.id && !m.owner && <div style={{ marginTop: 12 }}><Suspense fallback={null}><MasterOverrides mid={m.id} /></Suspense></div>}
+            {wkFor === m.id && <div style={{ marginTop: 12 }}><Suspense fallback={null}><MasterWorks mid={m.id} /></Suspense></div>}
           </div>
         ))}
       </div>

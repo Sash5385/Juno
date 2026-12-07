@@ -13,5 +13,12 @@ service firebase.storage {
         && (request.resource == null || (request.resource.size < 5 * 1024 * 1024
           && request.resource.contentType.matches('image/.*')));
     }
+    // Портфоліо майстрів салону (master_settings/{mid}/works). Поки що завантажує лише власник простору.
+    match /instructors/{iid}/works/{mid}/{file} {
+      allow read: if true;
+      allow write, delete: if request.auth != null && request.auth.uid == iid
+        && (request.resource == null || (request.resource.size < 2 * 1024 * 1024
+          && request.resource.contentType.matches('image/.*')));
+    }
   }
 }

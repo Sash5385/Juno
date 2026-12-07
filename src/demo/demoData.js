@@ -110,6 +110,16 @@ function dayTemplate(date) {
   return { starts: [9, 10, 11, 14, 15, 16, 17, 18].map((h) => h * 60), end: 19 * 60, lunch: [13 * 60, 14 * 60] };
 }
 
+// Демо-«фото робіт»: SVG-плитки з градієнтом (справжніх фото в демо немає); так само в клієнтському демо
+const DEMO_WORK_COLS = [["#f9a8d4", "#be185d"], ["#c4b5fd", "#6d28d9"], ["#fcd34d", "#b45309"], ["#99f6e4", "#0f766e"], ["#fca5a5", "#b91c1c"], ["#bae6fd", "#0369a1"], ["#d9f99d", "#4d7c0f"]];
+function demoWorks(seed, count, nowTs) {
+  return Object.fromEntries(Array.from({ length: count }, (_, i) => {
+    const [a, b] = DEMO_WORK_COLS[(seed + i * 3) % DEMO_WORK_COLS.length];
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600"><defs><radialGradient id="g" cx="35%" cy="30%" r="80%"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></radialGradient></defs><rect width="600" height="600" fill="url(#g)"/><g fill="rgba(255,255,255,0.35)">${[0, 1, 2, 3, 4].map(k => `<ellipse cx="${120 + k * 90}" cy="${300 + ((k + i) % 3 - 1) * 40}" rx="34" ry="62"/>`).join("")}</g></svg>`;
+    return [`w${i}`, { url: "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg), ts: nowTs - i * 86400000 }];
+  }));
+}
+
 export function buildDemoTree() {
   const rnd = rng(20260210);
   const today = new Date(); today.setHours(0, 0, 0, 0);
@@ -462,7 +472,9 @@ export function buildDemoTree() {
       } else {
         Object.values(bookings).forEach(list2 => Object.values(list2 || {}).forEach(b => { if (b && b.status !== "cancelled" && n++ % 3) b.masterId = n % 2 ? "demo-master-1" : "demo-master-2"; }));
       }
-      salonExtra = { staff, masters: Object.fromEntries(Object.entries(staff).map(([id, m]) => [id, { name: m.name, color: m.color, owner: m.role === "owner" }])), ...(timeslotsM ? { timeslots_m: timeslotsM } : {}) };
+      const master_settings = {};
+      ids.forEach((mid, i) => { if (i % 2 === 0) master_settings[mid] = { ...(salonExtra.master_settings?.[mid] || {}), works: demoWorks(i, 3 + (i % 5) * 2, nowTs) }; });
+      salonExtra = { master_settings, staff, masters: Object.fromEntries(Object.entries(staff).map(([id, m]) => [id, { name: m.name, color: m.color, owner: m.role === "owner" }])), ...(timeslotsM ? { timeslots_m: timeslotsM } : {}) };
     }
   } catch { /* лише демо */ }
 

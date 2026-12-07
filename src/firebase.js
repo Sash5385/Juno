@@ -132,6 +132,8 @@ export const iStorageRef = async () => { const { getStorage, ref } = await loadS
 // profile.jpg, тут не потрібне перезаписування — фото додаються/видаляються
 // незалежно одне від одного).
 export const iGalleryStorageRef = async (fileName) => { const { getStorage, ref } = await loadStorage(); return ref(getStorage(app), `instructors/${getCurrentIid()}/gallery/${fileName}`); };
+// Портфоліо майстра салону: instructors/{iid}/works/{mid}/{file}
+export const iWorksStorageRef = async (mid, fileName) => { const { getStorage, ref } = await loadStorage(); return ref(getStorage(app), `instructors/${getCurrentIid()}/works/${mid}/${fileName}`); };
 
 // Стабільний id цього браузера/пристрою — щоб токени з різних пристроїв
 // (ПК і телефон адміна) не перезаписували один одного в БД.
