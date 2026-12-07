@@ -45,3 +45,11 @@ export const WEEKDAYS_FULL = ["неділя", "понеділок", "вівто�
 export const dateShort = (d) => `${String(d.getDate()).padStart(2, "0")}.${String(d.getMonth() + 1).padStart(2, "0")}`;
 // «7 грудня»
 export const dateText = (d) => `${d.getDate()} ${MONTHS_GEN[d.getMonth()]}`;
+// після «за»/«на»: «за 1 годину», «за 21 хвилину»
+export const hoursAcc = (n) => hoursText(n).replace(/ година$/, " годину");
+export const minutesAcc = (n) => minutesText(n).replace(/ хвилина$/, " хвилину");
+// після «до»: «до 1 години», «до 5 годин»
+export const hoursGen = (n) => {
+  const one = !Number.isInteger(n) || (n % 10 === 1 && n % 100 !== 11);
+  return hoursText(n).replace(/ \S+$/, one ? " години" : " годин");
+};

@@ -1,5 +1,5 @@
 import { useState, useEffect, useContext, useRef } from "react";
-import { durHoursText, hoursText, plural, BOOKINGS } from "../units.js";
+import { durHoursText, hoursText, hoursGen, hoursAcc, plural, BOOKINGS } from "../units.js";
 import { MetalIcon } from "../MetalIcon";
 import { onValue, get, update, push, increment } from "firebase/database";
 import { iRef, auth, loadBookingsArchive, withArchive } from "../firebase";
@@ -836,7 +836,7 @@ export default function StatsView({ onViewStudent, direction } = {}) {
             })}
           </div>
           <div style={{display:"flex",gap:10,justifyContent:"center",flexWrap:"wrap",rowGap:4,marginTop:8}}>
-            {[[CAL_SCALE[0],`до ${hoursText(calTiers.r)}`],[CAL_SCALE[1],`до ${hoursText(calTiers.y)}`],[CAL_SCALE[2],`понад ${hoursText(calTiers.y)}`]].map(([c,l])=>(
+            {[[CAL_SCALE[0],`до ${hoursGen(calTiers.r)}`],[CAL_SCALE[1],`до ${hoursGen(calTiers.y)}`],[CAL_SCALE[2],`понад ${hoursText(calTiers.y)}`]].map(([c,l])=>(
               <button key={c} type="button" onClick={()=>setTiersEdit(v=>!v)} style={{fontSize:11,color:FAINT,fontWeight:700,display:"flex",alignItems:"center",gap:4,background:"none",border:"none",padding:0,cursor:"pointer",fontFamily:"inherit"}}>
                 <i style={{width:8,height:8,borderRadius:3,background:c,display:"inline-block"}}/>{l}
               </button>
@@ -861,7 +861,7 @@ export default function StatsView({ onViewStudent, direction } = {}) {
                 <div style={{fontSize:11,color:DIM,fontWeight:700,letterSpacing:0.5,textTransform:"uppercase"}}>Кольори днів за годинами роботи</div>
                 {stepper("Світлий — до, годин", CAL_SCALE[0], calTiers.r, v=>saveTiers({ r:v, y:Math.max(calTiers.y, v+1) }), 1, 23)}
                 {stepper("Середній — до, годин", CAL_SCALE[1], calTiers.y, v=>saveTiers({ r:Math.min(calTiers.r, v-1), y:v }), 2, 24)}
-                <div style={{fontSize:11.5,color:DIM}}>{`Насичений — понад ${hoursText(calTiers.y)}`}</div>
+                <div style={{fontSize:11.5,color:DIM}}>{`Насичений — понад ${hoursAcc(calTiers.y)}`}</div>
               </div>
             );
           })()}
