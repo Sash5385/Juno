@@ -1,5 +1,5 @@
 import { useState, useRef, useContext, useEffect } from "react";
-import { hoursText, hoursAcc, minutesText } from "../units.js";
+import { hoursText, hoursAcc, unabbrev } from "../units.js";
 import { MetalIcon } from "../MetalIcon";
 import { get, set, push, update, increment } from "firebase/database";
 import { iRef, loadBookingsArchive, withArchive } from "../firebase";
@@ -662,11 +662,7 @@ export default function TemplatesView() {
         const fixed = d.map(x => {
           // назви без скорочень: «за 24 год» → «за 24 години», «15 хв» → «15 хвилин»
           if (x && typeof x.title === "string") {
-            const t = x.title.replace(/(за\s+)?(\d+(?:,\d+)?)\s?(год|хв)\.?(?![а-яіїєґ'])/giu, (_, za, n, u) => {
-              const v = Number(n.replace(",", "."));
-              const w = u.toLowerCase() === "год" ? hoursText(v) : minutesText(v);
-              return za ? za + w.replace(/ година$/, " годину").replace(/ хвилина$/, " хвилину") : w; // «за 1 годину»
-            });
+            const t = unabbrev(x.title);
             if (t !== x.title) x = { ...x, title: t };
           }
           if (!x || typeof x.body !== "string") return x;

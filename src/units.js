@@ -53,3 +53,12 @@ export const hoursGen = (n) => {
   const one = !Number.isInteger(n) || (n % 10 === 1 && n % 100 !== 11);
   return hoursText(n).replace(/ \S+$/, one ? " години" : " годин");
 };
+// Старі збережені назви без скорочень: «Стандарт 1 год» → «Стандарт 1 година», «за 1 год» → «за 1 годину», «+30 хв» → «+30 хвилин»
+export function unabbrev(s) {
+  if (typeof s !== "string") return s;
+  return s.replace(/(за\s+)?(\d+(?:[.,]\d+)?)\s?(год|хв)\.?(?![а-яіїєґ'])/giu, (_, za, n, u) => {
+    const v = Number(n.replace(",", "."));
+    const w = u.toLowerCase() === "год" ? hoursText(v) : minutesText(v);
+    return za ? za + w.replace(/ година$/, " годину").replace(/ хвилина$/, " хвилину") : w;
+  });
+}

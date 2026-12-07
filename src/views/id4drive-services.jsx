@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useContext } from "react";
-import { durText, minutesText } from "../units.js";
+import { durText, minutesText, unabbrev } from "../units.js";
 import { MetalIcon } from "../MetalIcon";
 import { get, set } from "firebase/database";
 import { iRef } from "../firebase";
@@ -461,8 +461,16 @@ function ServicesBody() {
   const dirtyRef = useRef(false); // true щойно юзер щось поміняв — щоб пізній get() не затер це старими даними
   const { getHandlers } = useDragReorder(services, setServices);
 
+  // старі назви зі скороченнями («1 год», «+30 хв») → повні; зберігаються автоматично
+  const fixSvcNames = (x) => {
+    if (!x || typeof x !== "object") return x;
+    let y = x;
+    if (typeof x.name === "string" && unabbrev(x.name) !== x.name) y = { ...y, name: unabbrev(x.name) };
+    if (Array.isArray(x.addons) && x.addons.some(a => a && unabbrev(a.name) !== a.name)) y = { ...y, addons: x.addons.map(a => a && typeof a.name === "string" ? { ...a, name: unabbrev(a.name) } : a) };
+    return y;
+  };
   useEffect(() => {
-    get(iRef('admin_data/services')).then(snap=>{const d=snap.val();if(!dirtyRef.current && Array.isArray(d))setServices(d);setLoaded(true);}).catch(()=>setLoaded(true));
+    get(iRef('admin_data/services')).then(snap=>{const d=snap.val();if(!dirtyRef.current && Array.isArray(d))setServices(d.map(fixSvcNames));setLoaded(true);}).catch(()=>setLoaded(true));
   }, []);
 
   useEffect(() => {
