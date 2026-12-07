@@ -375,6 +375,7 @@ function StudentDetailSheet({ settings, s, st, onClose, onUpdate, onDelete, onBl
                 const chips = [
                   ...(s.isVip ? [["👑 VIP", "#c084fc"]] : []),
                   ...(s.blocked ? [["заблоковано", "#f87171"]] : []),
+                  ...(s.tg ? [["✈️ Telegram", "#229ED9"]] : []),
                   [(st?.visits || 0) >= 2 ? "постійний" : "новий", (st?.visits || 0) >= 2 ? GREEN : BLUE],
                   ...(lastSvc ? [[lastSvc, DIM]] : []),
                 ];
@@ -762,7 +763,7 @@ export default function StudentsView({ studentJump, onStudentJumpHandled, bookin
           id:uid, name:p.name||u.name||"Клієнт", phone:p.phone||u.phone||"",
           type:p.type||u.type||"private",
           hours:u.hours||0,
-          discount:u.discount||0, customPrice:u.customPrice??null, notes:u.notes||"", blocked:u.blocked||false, isVip:u.isVip||false,
+          discount:u.discount||0, customPrice:u.customPrice??null, notes:u.notes||"", blocked:u.blocked||false, isVip:u.isVip||false, tg:!!u.telegram?.chatId,
           noIntervalLimit:u.noIntervalLimit||false,
           photo:p.photo||null,
           packages:u.packages||null,
@@ -874,6 +875,7 @@ export default function StudentsView({ studentJump, onStudentJumpHandled, bookin
     ["regular", "Постійні", (s) => (cStats[s.id]?.visits || 0) >= 2],
     ["sleep", "Давно не були", (s) => { const st = cStats[s.id]; return !!st?.last && !st.next && daysSince(st.last) > SLEEP_DAYS; }],
     ["vip", "VIP", (s) => s.isVip],
+    ["tg", "Telegram", (s) => s.tg],
     ["blocked", "Заблоковані", (s) => s.blocked],
   ];
   const segFn = (SEGMENTS.find(x => x[0] === filterType) || SEGMENTS[0])[2];

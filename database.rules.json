@@ -41,6 +41,16 @@
         ".validate": "newData.hasChildren(['salon','ownerIid','expiresAt']) && newData.child('expiresAt').isNumber() && newData.child('expiresAt').val() <= now + 1209600000"
       }
     },
+    // Telegram-бот: tg_codes/{code} — разовий код прив'язки (пише сам клієнт, читає лише сервер);
+    // tg_bot/username — публічне ім'я бота (пише сервер); _config і tg_chats — лише сервер (правил немає → доступ закрито).
+    "tg_codes": {
+      "$code": {
+        ".write": "auth != null && !data.exists() && newData.child('uid').val() === auth.uid",
+        ".validate": "$code.matches(/^[A-Za-z0-9]{16,40}$/) && newData.hasChildren(['iid','uid','at']) && newData.child('iid').isString() && newData.child('iid').val().length <= 128 && newData.child('at').isNumber() && newData.child('at').val() <= now + 60000",
+        "$other": { ".validate": "$other === 'iid' || $other === 'uid' || $other === 'at'" }
+      }
+    },
+    "tg_bot": { ".read": true },
     "slugs": {
       ".read": true,
       "$slug": {
@@ -251,6 +261,8 @@
             "lang":          { ".write": "auth != null && auth.uid === $uid", ".validate": "newData.val() === null || (newData.isString() && newData.val().matches(/^(uk|en|pl|de|es|fr)$/))" },
             "queueOffers":   { ".write": "auth != null && auth.uid === $uid" },
             "fcmTokens":     { ".write": "auth != null && auth.uid === $uid" },
+            // Telegram (chatId пише лише сервер через webhook); клієнт може тільки відключити
+            "telegram":      { ".write": "auth != null && auth.uid === $uid && !newData.exists()" },
             "internalExam":  { ".write": "auth != null && auth.uid === $uid" },
             // Анкета клієнта: { at, items: [{ id, label, value }] } — до 12 рядків, довжини обмежені
             "intake":        { ".write": "auth != null && auth.uid === $uid",
