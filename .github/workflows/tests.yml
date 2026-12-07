@@ -35,6 +35,9 @@ jobs:
           (cd functions && npm ci)
           (cd tests/rules && npm install --no-audit --no-fund)
 
+      - name: Functions unit tests
+        run: cd functions && node --test test/autoSlots.test.js test/rebook.test.js test/i18n.test.js test/telegram.test.js
+
       - name: Database rules
         run: npx --yes firebase-tools@13 emulators:exec --only database --project demo-rt "node tests/rules/rules.test.mjs"
 
@@ -52,6 +55,9 @@ jobs:
 
       - name: Nightly auto-open slots (solo and salon)
         run: npx --yes firebase-tools@13 emulators:exec --only database --project demo-as "node functions/test/autoSlots.e2e.js"
+
+      - name: Orphan slots (claimed without booking)
+        run: npx --yes firebase-tools@13 emulators:exec --only database --project demo-orph "node functions/test/orphanSlots.e2e.js"
 
   smoke:
     runs-on: ubuntu-24.04

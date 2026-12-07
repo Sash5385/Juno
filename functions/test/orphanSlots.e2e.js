@@ -1,0 +1,76 @@
+// Слоти, зайняті клієнтом без запису (захист від «зайняти весь розклад») — на ЕМУЛЯТОРІ Realtime Database.
+// Запуск (з кореня репо): npx firebase-tools emulators:exec --only database --project demo-orph "node functions/test/orphanSlots.e2e.js"
+process.env.GCLOUD_PROJECT = "demo-orph";
+process.env.FIREBASE_DATABASE_EMULATOR_HOST = process.env.FIREBASE_DATABASE_EMULATOR_HOST || "127.0.0.1:9000";
+process.env.FIREBASE_AUTH_EMULATOR_HOST = "127.0.0.1:1";
+process.env.LIQPAY_PRIVATE_KEY = "k"; process.env.LIQPAY_PUBLIC_KEY = "k"; process.env.MONOBANK_TOKEN = "k";
+
+const admin = require("firebase-admin");
+const fns = require("../index.js");
+const db = admin.database();
+let failed = 0;
+const check = (name, cond, extra = "") => { if (!cond) failed++; console.log(`${cond ? "ok  " : "FAIL"} ${name}${cond ? "" : "  " + extra}`); };
+const I = "inst1";
+const val = async (p) => (await db.ref(p).get()).val();
+const ev = (params, before, after) => ({ params, data: { before: { val: () => before }, after: { val: () => after } } });
+
+(async () => {
+  // Правила проєкту (з .indexOn) — у простір імен емулятора: запит bookings за date потребує індексу
+  const ns = new URL(admin.app().options.databaseURL).hostname.split(".")[0];
+  const rules = require("fs").readFileSync(require("path").join(__dirname, "../../database.rules.json"), "utf8");
+  const put = await fetch(`http://${process.env.FIREBASE_DATABASE_EMULATOR_HOST}/.settings/rules.json?ns=${ns}`, { method: "PUT", headers: { Authorization: "Bearer owner" }, body: rules });
+  if (!put.ok) throw new Error("rules upload " + put.status);
+  await db.ref("/").set(null);
+  const D = new Date(Date.now() + 3 * 86400000).toLocaleDateString("sv-SE", { timeZone: "Europe/Kyiv" });
+  const old = Date.now() - 20 * 60000;
+
+  console.log("── noteSlotClaim (через тригери слотів)");
+  await fns.onSlotFreed.run(ev({ iid: I, date: D, slotId: "slot1000" }, { time: "10:00", available: true }, { time: "10:00", available: false, bookedBy: "u1" }));
+  check("зайняття клієнтом зареєстровано", (await val(`system/slotClaims/${I}/-~${D}~slot1000`))?.uid === "u1");
+  await fns.onSlotFreed.run(ev({ iid: I, date: D, slotId: "slot1100" }, null, { time: "11:00", available: false, bookedBy: I }));
+  check("зайняття самим майстром не реєструється", !(await val(`system/slotClaims/${I}/-~${D}~slot1100`)));
+  await fns.onMasterSlotFreed.run(ev({ iid: I, mid: "mA", date: D, slotId: "slot1000" }, null, { time: "10:00", available: false, bookedBy: "u2", phantom: true }));
+  check("зайняття в календарі майстра салону зареєстровано", (await val(`system/slotClaims/${I}/mA~${D}~slot1000`))?.uid === "u2");
+
+  console.log("── releaseOrphanSlots");
+  await db.ref(`instructors/${I}`).set({
+    timeslots: { [D]: {
+      slot0900: { time: "09:00", available: false, bookedBy: "u1" },               // є запис 09:00 (1 год)
+      slot0930: { time: "09:30", available: false, bookedBy: "u1", phantom: true }, // покритий тим самим записом
+      slot1200: { time: "12:00", available: false, bookedBy: "u1" },               // без запису → звільнити
+      slot1230: { time: "12:30", available: false, bookedBy: "u1", phantom: true }, // без запису, phantom → видалити
+      slot1400: { time: "14:00", available: false, bookedBy: "u1" },               // запис скасовано → звільнити
+      slot1500: { time: "15:00", available: false, bookedBy: "u1" },               // свіже зайняття (< 15 хв) → не чіпати
+      slot1600: { time: "16:00", available: false, bookedBy: "u3" },               // уже зайняв інший → заявку u1 прибрати
+    } },
+    timeslots_m: { mA: { [D]: { slot1000: { time: "10:00", available: false, bookedBy: "u2", phantom: true } } } },
+    bookings: {
+      u1: {
+        b1: { date: D, time: "09:00", durationHours: 1, status: "pending" },
+        b2: { date: D, time: "14:00", durationHours: 1, status: "cancelled" },
+      },
+      u2: { m1: { date: D, time: "10:00", durationHours: 1, status: "pending", masterId: "mA" } },
+    },
+  });
+  const C = (k, uid, at = old) => db.ref(`system/slotClaims/${I}/${k}`).set({ uid, at });
+  await db.ref("system/slotClaims").set(null);
+  for (const s of ["slot0900", "slot0930", "slot1200", "slot1230", "slot1400", "slot1600"]) await C(`-~${D}~${s}`, "u1");
+  await C(`-~${D}~slot1500`, "u1", Date.now());
+  await C(`mA~${D}~slot1000`, "u2");
+  await fns.releaseOrphanSlots.run({});
+  const day = await val(`instructors/${I}/timeslots/${D}`);
+  check("слот із записом лишається зайнятим", day.slot0900?.available === false && day.slot0930?.available === false);
+  check("слот без запису звільнено", day.slot1200?.available === true && !day.slot1200?.bookedBy);
+  check("phantom без запису видалено", !day.slot1230);
+  check("слот під скасованим записом звільнено", day.slot1400?.available === true);
+  check("свіже зайняття не чіпаємо", day.slot1500?.available === false);
+  check("слот іншого клієнта не чіпаємо", day.slot1600?.bookedBy === "u3");
+  check("слот майстра салону із записом лишився", (await val(`instructors/${I}/timeslots_m/mA/${D}/slot1000`))?.available === false);
+  const left = Object.keys((await val(`system/slotClaims/${I}`)) || {});
+  check("оброблені заявки прибрано, свіжа лишилась", left.length === 1 && left[0].endsWith("slot1500"), JSON.stringify(left));
+  await fns.releaseOrphanSlots.run({});
+  check("повторний запуск нічого не ламає", (await val(`instructors/${I}/timeslots/${D}/slot0900`))?.available === false);
+
+  console.log(failed ? `${failed} FAILED` : "ALL PASS");
+  process.exit(failed ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });

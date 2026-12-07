@@ -17,6 +17,8 @@ const SLOTS = {
           slot1900: { time: "19:00", available: true, reservedFor: "stu1", reservedUntil: NOW + DAY, offeredTo: { stu1: true, stuB: true } },
           slot2000: { time: "20:00", available: false, phantom: true, bookedBy: "stuB" },
           slot1300: { time: "13:00", available: true, vipOnly: true, surcharge: 100, durMin: 120 },
+          // поля-об'єкти від адмінки (довільне $other з вкладеними даними) + чужий viewing
+          slot1330: { time: "13:30", available: true, meta: { note: "x", tags: { a: true } }, viewing: { stuB: NOW } },
 };
 await env.withSecurityRulesDisabled(async (ctx) => {
   const db = ctx.database();
@@ -95,6 +97,9 @@ const tx = async (db, path, fn) => { await get(R(db, path)); const r = await run
 await t("student claims slot via runTransaction (client claimSlot)", A, () => tx(S1, P + "/slot1000", (cur) => ({ ...cur, available: false, bookingStart: true, bookedBy: "stu1" })));
 await t("student claims vip+surcharge slot via runTransaction keeping fields", A, () => tx(S1, P + "/slot1300", (cur) => ({ ...cur, available: false, bookedBy: "stu1" })));
 await t("student runTransaction that drops admin fields", X, () => tx(S1, P + "/slot1300", (cur) => { const { vipOnly, surcharge, ...rest } = cur; return { ...rest, available: true }; }));
+await t("student claims slot with object field via runTransaction keeping it", A, () => tx(S1, P + "/slot1330", (cur) => ({ ...cur, available: false, bookingStart: true, bookedBy: "stu1" })));
+await t("student changes nested object field of slot", X, () => set(R(S1, P + "/slot1330/meta/tags/a"), false));
+await t("student replaces object field of slot", X, () => set(R(S1, P + "/slot1330/meta"), { note: "y" }));
 await t("student runTransaction that changes durMin", X, () => tx(S1, P + "/slot1300", (cur) => ({ ...cur, durMin: 30 })));
 await t("student releases slot (restoreRange style)", A, () => update(R(S1, P), { "slot1000/available": true, "slot1000/time": "10:00", "slot1000/phantom": null, "slot1000/bookingStart": null, "slot1000/bookedBy": null }));
 await t("student sets viewing", A, () => set(R(S1, P + "/slot1000/viewing/stu1"), 1234));

@@ -1266,11 +1266,64 @@ exports.autoOpenSlots = onSchedule(
 );
 
 // Слот у найближчі 10 днів звільнився → ставимо в чергу, пуш через 5 хв
+// ── Слоти, зайняті клієнтом без запису ─────────────────────────────────────────
+// Клієнт спершу займає слот (bookedBy = він), потім створює запис. Правила БД не можуть зв'язати одне з одним,
+// тож зловмисник міг би зайняти всі вільні слоти без записів. Кожне таке зайняття реєструємо
+// (system/slotClaims), а releaseOrphanSlots через 15 хв звільняє слоти, під якими так і не з'явився запис.
+const ORPHAN_GRACE_MS = 15 * 60 * 1000;
+async function noteSlotClaim(iid, mid, date, slotId, before, after) {
+  if (!after || after.available !== false || typeof after.bookedBy !== "string") return;
+  if (after.bookedBy === iid || after.bookedBy === mid || after.bookedBy === before?.bookedBy || after.adminBlocked) return;
+  await db.ref(`system/slotClaims/${iid}/${mid || "-"}~${date}~${slotId}`).set({ uid: after.bookedBy, at: Date.now() }).catch(() => {});
+}
+const slotMinOf = (slot, slotId) => {
+  const m = String(slot?.time || "").match(/^(\d{1,2}):(\d{2})$/) || String(slotId).match(/^slot(\d{1,2})(\d{2})$/);
+  return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+};
+async function releaseOrphanSlotsRun(now = Date.now()) {
+  const all = (await db.ref("system/slotClaims").get()).val() || {};
+  const today = new Date(now).toLocaleDateString("sv-SE", { timeZone: "Europe/Kyiv" });
+  let freedTotal = 0, checked = 0;
+  for (const [iid, claims] of Object.entries(all)) {
+    let freed = 0;
+    for (const [key, c] of Object.entries(claims || {})) {
+      if (checked >= 500) break;
+      if (!c || now - (Number(c.at) || 0) < ORPHAN_GRACE_MS) continue;
+      checked++;
+      const done = () => db.ref(`system/slotClaims/${iid}/${key}`).remove().catch(() => {});
+      const [midRaw, date, slotId] = key.split("~");
+      const mid = midRaw === "-" ? null : midRaw;
+      if (!date || !slotId || date < today) { await done(); continue; }
+      const slotPath = mid ? `timeslots_m/${mid}/${date}/${slotId}` : `timeslots/${date}/${slotId}`;
+      const slot = (await iRef(iid, slotPath).get()).val();
+      if (!slot || slot.available !== false || slot.bookedBy !== c.uid || slot.adminBlocked) { await done(); continue; }
+      const min = slotMinOf(slot, slotId);
+      const books = (await iRef(iid, `bookings/${c.uid}`).orderByChild("date").equalTo(date).get()).val() || {};
+      // Будь-який активний запис клієнта на цей час (у будь-якому календарі) — слот не чіпаємо (обережно: краще не звільнити, ніж звільнити зайвий)
+      const covered = min == null || Object.values(books).some((b) => {
+        if (!b || b.status === "cancelled") return false;
+        const r = bookingRange(b);
+        return r && min >= r.start && min < r.start + r.dur + r.buffer;
+      });
+      if (covered) { await done(); continue; }
+      const upd = slot.phantom ? null : { ...slot, available: true, bookedBy: null, bookingStart: null };
+      await iRef(iid, slotPath).set(upd).catch((e) => console.error("releaseOrphanSlots set", e?.message));
+      console.warn(`releaseOrphanSlots: iid=${iid} ${slotPath} uid=${c.uid} — зайнято без запису, звільнено`);
+      freed++; freedTotal++;
+      await done();
+    }
+    if (freed) await pushAdmin(iid, "🧹 Звільнено слоти без запису", `Клієнт зайняв ${freed} слот(и) і не створив запис — їх знову відкрито.`).catch(() => {});
+  }
+  return { checked, freed: freedTotal };
+}
+exports.releaseOrphanSlots = onSchedule({ schedule: "every 10 minutes", region: "europe-west1" }, async () => { await releaseOrphanSlotsRun(); });
+
 exports.onSlotFreed = onValueWritten(
   { ref: "instructors/{iid}/timeslots/{date}/{slotId}", region: "europe-west1" },
   async (event) => {
     const before = event.data.before?.val();
     const after  = event.data.after?.val();
+    await noteSlotClaim(event.params.iid, null, event.params.date, event.params.slotId, before, after);
 
     // Перехід до available: true (звільнився або з'явився новий слот)
     if (before?.available === true) return; // вже був вільний — не дублюємо
@@ -1317,6 +1370,7 @@ exports.onMasterSlotFreed = onValueWritten(
   async (event) => {
     const before = event.data.before?.val();
     const after  = event.data.after?.val();
+    await noteSlotClaim(event.params.iid, event.params.mid, event.params.date, event.params.slotId, before, after);
     if (before?.available === true) return;
     if (!after || after.available !== true) return;
 

@@ -95,10 +95,16 @@ function retargetUpdate(r, values) {
 
 // Помилки запису (немає доступу, мережа тощо) часто «ковтаються» в коді через .catch(() => {}) — тут вони хоча б
 // потрапляють у журнал помилок (reportError, з обмеженням на сесію). Сама обіцянка повертається без змін.
-function watchWrite(p, r) {
+// Відмова доступу — з шляхом у тексті (інакше всі PERMISSION_DENIED злипаються в один запис журналу).
+function watchWrite(p, r, op = "write") {
   p.then(undefined, (e) => {
     if (e?.code === "license_readonly") return;
-    import("./errorReporter.js").then((m) => m.reportError(e, `write ${pathOf(r) || ""}`)).catch(() => {});
+    let err = e;
+    if (/permission.denied/i.test(`${e?.code || ""} ${e?.message || ""}`)) {
+      err = new Error(`permission_denied: ${op} ${pathOf(r) || ""}`);
+      err.stack = `${err.message}\n${e?.stack || ""}`;
+    }
+    import("./errorReporter.js").then((m) => m.reportError(err, `write ${pathOf(r) || ""}`)).catch(() => {});
   });
   return p;
 }
@@ -111,7 +117,7 @@ export const update = (r, values) => {
   return watchWrite(realUpdate(r2, v2), r);
 };
 export const remove = (r) => DEMO ? demo().then((m) => m.remove(r)) : isBlocked(r) ? Promise.reject(denyError()) : watchWrite(realRemove(retarget(r)), r);
-export const runTransaction = (r, fn, opts) => DEMO ? demo().then((m) => m.runTransaction(r, fn)) : isBlocked(r) ? Promise.reject(denyError()) : realRunTransaction(r, fn, opts);
+export const runTransaction = (r, fn, opts) => DEMO ? demo().then((m) => m.runTransaction(r, fn)) : isBlocked(r) ? Promise.reject(denyError()) : watchWrite(realRunTransaction(r, fn, opts), r, "transaction");
 export const push = (r, value) => {
   if (DEMO) {
     // push(ref) лише генерує ключ; із значенням — пишемо в пам'ять
@@ -120,7 +126,8 @@ export const push = (r, value) => {
     return pr;
   }
   // push(ref) без значення лише генерує ключ — нічого не пише
-  if (value === undefined || !isBlocked(r)) return realPush(r, value);
+  if (value === undefined) return realPush(r);
+  if (!isBlocked(r)) { const pr = realPush(r, value); watchWrite(pr, r, "push"); return pr; }
   const key = realPush(r).key;
   const p = Promise.reject(denyError());
   p.catch(() => {});
