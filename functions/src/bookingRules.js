@@ -1,0 +1,84 @@
+// Перевірка нового запису клієнта: ціна, підробки, ліміти.
+// Частина Cloud Functions (точка входу — functions/index.js).
+const { BOOKINGS_PER_DAY, bookingRange, hitRate, iRef, slotIdAt, t } = require("./base");
+const { readSlotDay } = require("./slotOps");
+
+// Звірка ціни запису клієнта з цінами послуги (та сама формула, що в клієнті BookTab.jsx).
+// ТИХИЙ РЕЖИМ: лише лог + system/priceAudit, запис не змінюється. Повертає { expected, got } або null.
+const PRICE_AUDIT_ONLY = true;
+async function auditBookingPrice(iid, uid, b) {
+  if (b.groupKey) return null;
+  const list = (await iRef(iid, "admin_data/services").get()).val();
+  const arr = Array.isArray(list) ? list : Object.values(list || {});
+  let svc = arr.find((x) => x && x.id === b.serviceId);
+  if (!svc) return null; // запасні послуги без ціни / видалена послуга — не звіряємо
+  if (typeof b.masterId === "string" && b.masterId) {
+    const o = (await iRef(iid, `master_settings/${b.masterId}/svc/${svc.id}`).get()).val();
+    if (o && Number.isFinite(Number(o.price)) && Number(o.price) >= 0) svc = { ...svc, price: Number(o.price) };
+    if (o && Number.isFinite(Number(o.duration)) && Number(o.duration) > 0) svc = { ...svc, duration: Number(o.duration) };
+  }
+  const user = (await iRef(iid, `users/${uid}`).get()).val() || {};
+  const discount = Number(user.discount) || 0;
+  const custom = Number(user.customPrice) > 0 ? Number(user.customPrice) : null;
+  // Допуслуги: ціни беремо з послуги за id зі знімка запису
+  const svcAddons = Array.isArray(svc.addons) ? svc.addons : Object.values(svc.addons || {});
+  const ids = (Array.isArray(b.addons) ? b.addons : Object.values(b.addons || {})).map((a) => a && a.id).filter(Boolean);
+  const chosen = svcAddons.filter((a, i) => a && ids.includes(String(a.id || `ad${i}`)));
+  const addonPrice = chosen.reduce((t, a) => t + Math.round(Math.max(0, Number(a.price) || 0)), 0);
+  const addonMin = chosen.reduce((t, a) => t + Math.min(240, Math.round(Math.max(0, Number(a.minutes) || 0))), 0);
+  const dur = Number(b.durationHours) || 1;
+  const baseHours = Math.max(0, Math.round(dur * 60 - addonMin)) / 60;
+  const baseDur = (Number(svc.duration) || 60) / 60;
+  const svcPrice = svc.nextPrice != null && svc.nextPriceFrom && b.date >= svc.nextPriceFrom ? Number(svc.nextPrice) : Number(svc.price) || 0;
+  const r = bookingRange(b);
+  const day = r ? await readSlotDay(iid, r.date, r.master) : {};
+  let sur = 0;
+  for (let i = 0; r && i < Math.ceil(baseHours + addonMin / 60); i++) sur += Number(day[slotIdAt(r.start + i * 60)]?.surcharge) || 0;
+  const fixed = r ? day[slotIdAt(r.start)]?.fixedPrice : null;
+  let lesson;
+  if (b.packageId) lesson = 0;
+  else if (fixed != null) lesson = Number(fixed);
+  else if (custom != null) lesson = Math.round(custom * baseHours) + sur;
+  else {
+    const base = Math.round(svcPrice * (baseHours / baseDur)) + sur;
+    lesson = discount > 0 ? Math.max(0, Math.round(base - discount * baseHours)) : base;
+  }
+  const expected = lesson + addonPrice;
+  const got = Number(b.price) || 0;
+  return Math.abs(expected - got) > 1 ? { expected, got } : null;
+}
+
+// Перенесення справжнє, лише якщо в клієнта є інший запис на дату/час із rescheduledFrom (інакше поле — підробка,
+// напр. щоб обійти режим «лише читання»)
+async function isRealReschedule(iid, uid, bookingId, b) {
+  const [d, tm] = String(b.rescheduledFrom || "").split(" ");
+  if (!d || !tm) return false;
+  const snap = await iRef(iid, `bookings/${uid}`).orderByChild("date").equalTo(d).get().catch(() => null);
+  return Object.entries(snap?.val() || {}).some(([id, o]) => id !== bookingId && o && o.time === tm);
+}
+
+// Перевірка нового запису клієнта на сервері; повертає причину відмови або null
+async function rejectStudentBookingReason(iid, uid, b, { group = false } = {}) {
+  if (typeof b.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(b.date)) return "bad-date";
+  if (typeof b.time !== "string" || !/^\d{1,2}:\d{2}$/.test(b.time)) return "bad-time";
+  const [h, m] = b.time.split(":").map(Number);
+  if (h > 23 || m > 59) return "bad-time";
+  const dur = Number(b.durationHours ?? 1);
+  if (!Number.isFinite(dur) || dur <= 0 || dur > 12) return "bad-duration";
+  // Клієнт у чорному списку майстра (users/{uid}/blocked) — застосунок не пускає, а прямий запит відсікаємо тут
+  const blocked = (await iRef(iid, `users/${uid}/blocked`).get().catch(() => null))?.val();
+  if (blocked === true) return "blocked";
+  if ((await hitRate(iid, uid, "bk", 24 * 3600000)) > BOOKINGS_PER_DAY) return "rate-limit";
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Kiev" }).format(new Date());
+  if (b.date < today) return "past-date";
+  const r = bookingRange(b);
+  if (!r) return "bad-range";
+  const day = await readSlotDay(iid, r.date, r.master);
+  const node = day[slotIdAt(r.start)];
+  if (!group && node && node.bookedBy && node.bookedBy !== uid) return "slot-taken";
+  if (node && node.adminBlocked) return "slot-blocked";
+  return null;
+}
+
+// Для інших модулів functions/src
+Object.assign(exports, { PRICE_AUDIT_ONLY, auditBookingPrice, isRealReschedule, rejectStudentBookingReason });

@@ -1,0 +1,117 @@
+// Чати й розсилки шаблонів.
+// Частина Cloud Functions (точка входу — functions/index.js).
+const { iRef, onValueCreated, t } = require("./base");
+const { getInstructorName, pushAdmin, pushMaster, pushStudent, saveNotification, shouldPushStudentMsg } = require("./notify");
+
+// Студент надіслав повідомлення → пуш адміну
+exports.onStudentMessage = onValueCreated(
+  { ref: "instructors/{iid}/chats/{uid}/{msgId}", region: "europe-west1" },
+  async (event) => {
+    const msg = event.data.val();
+    if (!msg || msg.from !== "student") return;
+
+    const { iid, uid } = event.params;
+    // Загальний чат (uid="general") кладе ім'я прямо в повідомлення —
+    // users/general/profile не існує, тож інакше завжди був би "Студент".
+    let name = msg.name;
+    if (!name) {
+      const profileSnap = await iRef(iid, `users/${uid}/profile`).get();
+      name = profileSnap.val()?.name;
+    }
+
+    const text = msg.text || "";
+    if (uid !== "general" && !(await shouldPushStudentMsg(iid, uid))) return;
+    await pushAdmin(iid, (L) => `💬 ${name || t(L, "Студент")}`, text.length > 100 ? text.slice(0, 100) + "…" : text);
+  }
+);
+
+// Адмін надіслав повідомлення (ручний чат, розсилка, ручна відправка
+// шаблону з вкладки "Шаблони") → пуш клієнту. Раніше такого тригера не було
+// взагалі — ці повідомлення лише записувались у chats/{uid}, а push
+// студенту ніколи не йшов. auto:true пропускаємо — ті повідомлення вже
+// отримали власний push з sendActiveTemplates (auto_confirm/auto_cancel),
+// інакше клієнт отримав би два пуші на одне й те саме повідомлення.
+exports.onInstructorMessage = onValueCreated(
+  { ref: "instructors/{iid}/chats/{uid}/{msgId}", region: "europe-west1" },
+  async (event) => {
+    const msg = event.data.val();
+    if (!msg || msg.from !== "admin" || msg.auto) return;
+
+    const { iid, uid } = event.params;
+    if (uid === "general") return;
+
+    const text = msg.text || "";
+    if (!text) return;
+    const name = (typeof msg.senderName === "string" && msg.senderName.trim()) || await getInstructorName(iid);
+    const chatTitle = (L) => `💬 ${name || t(L, "Майстер")}`, chatBody = text.length > 100 ? text.slice(0, 100) + "…" : text;
+    await pushStudent(iid, uid, chatTitle, chatBody, {
+      url: "https://aldemi.com.ua/junoclient/cabinet/chat",
+    });
+    // «Події» клієнта: відповідь у чаті видно й без push (немає токена / вимкнено)
+    await saveNotification(iid, uid, chatTitle, chatBody, "admin_message").catch(() => {});
+  }
+);
+
+// Салон: окремі треди клієнта з майстром — chats_m/{mid}/{uid}. Непрочитані й push — по треду (chatMeta_m/{mid}/{uid}).
+// Клієнт написав майстру → push саме цьому майстру (власник бачить тред в адмінці й без push)
+exports.onStudentMasterMessage = onValueCreated(
+  { ref: "instructors/{iid}/chats_m/{mid}/{uid}/{msgId}", region: "europe-west1" },
+  async (event) => {
+    const msg = event.data.val();
+    if (!msg || msg.from !== "student") return;
+    const { iid, mid, uid } = event.params;
+    let name = msg.name;
+    if (!name) name = (await iRef(iid, `users/${uid}/profile`).get()).val()?.name;
+    const text = msg.text || "";
+    if (!(await shouldPushStudentMsg(iid, uid))) return;
+    await pushMaster(iid, mid, (L) => `💬 ${name || t(L, "Студент")}`, text.length > 100 ? text.slice(0, 100) + "…" : text);
+  }
+);
+
+// Майстер (або власник) написав у тред з майстром → push клієнту з посиланням на цей тред
+exports.onMasterThreadMessage = onValueCreated(
+  { ref: "instructors/{iid}/chats_m/{mid}/{uid}/{msgId}", region: "europe-west1" },
+  async (event) => {
+    const msg = event.data.val();
+    if (!msg || msg.from !== "admin" || msg.auto) return;
+    const { iid, mid, uid } = event.params;
+    const text = msg.text || "";
+    if (!text) return;
+    let name = typeof msg.senderName === "string" && msg.senderName.trim();
+    if (!name) name = (await iRef(iid, `staff/${mid}/name`).get()).val() || (await getInstructorName(iid));
+    const chatTitle = (L) => `💬 ${name || t(L, "Майстер")}`, chatBody = text.length > 100 ? text.slice(0, 100) + "…" : text;
+    await pushStudent(iid, uid, chatTitle, chatBody, {
+      url: `https://aldemi.com.ua/junoclient/cabinet/chat?m=${encodeURIComponent(mid)}`,
+    });
+    await saveNotification(iid, uid, chatTitle, chatBody, "admin_message").catch(() => {});
+  }
+);
+
+// Ручна відправка шаблону з каналом "push" (вкладка "Шаблони") — клієнт
+// отримує лише push-сповіщення, без запису повідомлення в чат. Клієнт
+// пише в цей тимчасовий вузол, функція шле push і одразу прибирає запис.
+exports.onTemplatePush = onValueCreated(
+  { ref: "instructors/{iid}/templatePush/{uid}/{pushId}", region: "europe-west1" },
+  async (event) => {
+    const req = event.data.val();
+    const { iid, uid, pushId } = event.params;
+    if (req && req.title) {
+      await pushStudent(iid, uid, req.title, req.body || "", {});
+      await saveNotification(iid, uid, req.title, req.body || "", "template").catch(() => {});
+    }
+    await iRef(iid, `templatePush/${uid}/${pushId}`).remove().catch(() => {});
+  }
+);
+
+// «Надіслати тест собі» з вкладки «Шаблони»: майстер бачить, як прийде сповіщення клієнту
+exports.onTemplateTest = onValueCreated(
+  { ref: "instructors/{iid}/templateTest/{id}", region: "europe-west1" },
+  async (event) => {
+    const { iid, id } = event.params;
+    const req = event.data.val();
+    if (req && typeof req.title === "string" && typeof req.body === "string") {
+      await pushAdmin(iid, `🧪 ${req.title.slice(0, 100)}`, req.body.slice(0, 1000), {}).catch(() => false);
+    }
+    await iRef(iid, `templateTest/${id}`).remove().catch(() => {});
+  }
+);

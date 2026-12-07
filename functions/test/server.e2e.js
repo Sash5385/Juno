@@ -1,5 +1,5 @@
-// Слоти, зайняті клієнтом без запису (захист від «зайняти весь розклад») — на ЕМУЛЯТОРІ Realtime Database.
-// Запуск (з кореня репо): npx firebase-tools emulators:exec --only database --project demo-orph "node functions/test/orphanSlots.e2e.js"
+// Серверна логіка: слоти без запису, підроблені групи/перенесення, приватність черги, каскад запрошень — на ЕМУЛЯТОРІ Realtime Database.
+// Запуск (з кореня репо): npx firebase-tools emulators:exec --only database --project demo-orph "node functions/test/server.e2e.js"
 process.env.GCLOUD_PROJECT = "demo-orph";
 process.env.FIREBASE_DATABASE_EMULATOR_HOST = process.env.FIREBASE_DATABASE_EMULATOR_HOST || "127.0.0.1:9000";
 process.env.FIREBASE_AUTH_EMULATOR_HOST = "127.0.0.1:1";
@@ -121,6 +121,19 @@ const ev = (params, before, after) => ({ params, data: { before: { val: () => be
   await fns.rebuildQueueMirrors.run({});
   check("перебудова: нова черга з'явилась", (await val(`instructors/${I}/queueStats/${D}_19:00`))?.pos?.q3 === 1 && (await val(`instructors/${I}/userQueue/q3/${D}_19:00`))?.status === "offered");
   check("перебудова: застаріле прибрано", !(await val(`instructors/${I}/userQueue/q9`)) && !(await val(`instructors/${I}/queueStats/${D}_07:00`)));
+
+  console.log("── каскад черги: наступного — лише коли всі запрошення прострочені");
+  await db.ref(`instructors/${I}/license`).set({ status: "active", expiresAt: Date.now() + 30 * 86400000, plan: "monthly" });
+  const CK = `${D}_20:00`, now0 = Date.now();
+  await db.ref(`instructors/${I}/timeslots/${D}/slot2000`).set({ time: "20:00", available: true, offeredTo: { a: { until: now0 - 60000 }, b: { until: now0 + 20 * 60000 } } });
+  await db.ref(`instructors/${I}/queue/${CK}/entries`).set({
+    a: { uid: "a", status: "offered", addedAt: 1 }, b: { uid: "b", status: "offered", addedAt: 2 }, c: { uid: "c", status: "waiting", addedAt: 3 },
+  });
+  await fns.cascadeQueueInvites.run({});
+  check("поки в b ще йдуть його 30 хв — c не запрошуємо", (await val(`instructors/${I}/queue/${CK}/entries/c/status`)) === "waiting");
+  await db.ref(`instructors/${I}/timeslots/${D}/slot2000/offeredTo/b/until`).set(now0 - 1000);
+  await fns.cascadeQueueInvites.run({});
+  check("усі запрошення прострочені — запрошуємо c", (await val(`instructors/${I}/queue/${CK}/entries/c/status`)) === "offered");
 
   console.log(failed ? `${failed} FAILED` : "ALL PASS");
   process.exit(failed ? 1 : 0);

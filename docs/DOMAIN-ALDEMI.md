@@ -27,7 +27,7 @@
 
 ## Що робить Claude після цього
 Замінює `juno-booking-*.web.app` на нові адреси: `src/salon.js` (обидва репо), посилання запису/запрошення в адмінці,
-`landing/js/config.js` (кнопка «Спробувати»), og:image/canonical лендингу, посилання в пушах і оплатах у `functions/index.js`.
+`landing/js/config.js` (кнопка «Спробувати»), og:image/canonical лендингу, посилання в пушах і оплатах у `functions/src/*.js`.
 Старі `*.web.app` адреси продовжать працювати.
 
 Вже зроблено заздалегідь: маршрут `/juno` на лендингу, service worker'и відкривають сповіщення на поточному домені, вхід на iPhone працює і з aldemi.com.ua.

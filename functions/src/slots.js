@@ -1,0 +1,359 @@
+// Розклад: VIP, автовідкриття, слоти без запису, звільнені слоти.
+// Частина Cloud Functions (точка входу — functions/index.js).
+const { admin, bookingRange, db, fmtDateLong, iRef, isLicenseReadonly, kyivLocalToMs, listInstructorIds, loadFutureBookings, loadGated, loadInst, normLang, onSchedule, onValueWritten, t, tr, yesterdayKey } = require("./base");
+const { getActiveTemplateRaw, hasTplTrigger, pushAdmin, pushStudent, renderTemplateBody, saveNotification, sendActiveTemplates } = require("./notify");
+const { slotsRootOf } = require("./slotOps");
+const { kyivDay } = require("./packages");
+
+// Runs every hour — unlocks VIP slots within 48h and sends push to all non-VIP students
+exports.unlockVipSlots = onSchedule("every 1 hours", async () => {
+  const now = Date.now();
+  const threshold = now + 48 * 60 * 60 * 1000;
+
+
+  for (const iid of await listInstructorIds()) {
+      try {
+      const inst = await loadInst(iid, ["license", "timeslots", "studentTokens"], yesterdayKey());
+
+    if (isLicenseReadonly(inst?.license)) continue;
+    const slotsData = inst?.timeslots || {};
+    const updates = {};
+    let unlocked = false;
+
+    for (const [date, dateSlots] of Object.entries(slotsData)) {
+      if (!dateSlots || typeof dateSlots !== "object") continue;
+      for (const [slotId, slot] of Object.entries(dateSlots)) {
+        if (!slot.vipOnly || slot.available === false) continue;
+        const time = slot.time;
+        if (!time) continue;
+        const slotMs = kyivLocalToMs(date, time);
+        if (slotMs > now && slotMs <= threshold) {
+          updates[`timeslots/${date}/${slotId}/vipOnly`] = false;
+          unlocked = true;
+        }
+      }
+    }
+
+    if (!unlocked) continue;
+    await iRef(iid).update(updates);
+
+    const tokens = Object.values(inst?.studentTokens || {})
+      .flatMap(devices => Object.values(devices || {}))
+      .filter(Boolean);
+    if (!tokens.length) continue;
+
+    for (let i = 0; i < tokens.length; i += 500) {
+      // Data-only push (title/body в data) — див. onPushTask/SW щодо дублів.
+      await admin.messaging().sendEachForMulticast({
+        tokens: tokens.slice(i, i + 500),
+        data: {
+          title: await tr(iid, "📅 З'явились нові слоти!"),
+          body: await tr(iid, "Відкрились нові години для запису. Поспішай!"),
+          url: "https://aldemi.com.ua/junoclient/cabinet",
+        },
+        webpush: {
+          fcmOptions: { link: "https://aldemi.com.ua/junoclient/cabinet" },
+        },
+      }).catch(() => {});
+    }
+        } catch (e) { console.error(`tenant ${iid} failed:`, e?.message || e); }
+    }
+});
+
+// «Автовідкриття слотів» на сервері: щодня заповнює дні в межах slotGenDays за тижневим шаблоном,
+// навіть якщо майстер не заходив в адмінку. Той самий алгоритм і позначки autoSlotsDone, що й у адмінці
+// (functions/autoSlots.js ↔ AutoSlots у id4drive-admin-v5.jsx), тож вони не конфліктують.
+const { planAutoSlots, flattenBookings, masterOf, calendarsOf } = require("../autoSlots");
+// Один простір: «Один майстер» — календар власника; салон — власник + кожен майстер (власний графік з master_settings,
+// календар timeslots_m/{mid}, мітки autoSlotsDone_m/{mid}, лише його записи). Тест: functions/test/autoSlots.e2e.js.
+async function autoOpenSlotsFor(iid, today) {
+  // Спершу прапорець, повні дані — лише тим, у кого автослоти
+  if ((await iRef(iid, "admin_settings/autoSlots").get()).val() !== true) return 0;
+  const base = await loadInst(iid, ["admin_settings", "license", "autoSlotsDone", "timeslots", "staff", "master_settings"], today);
+  const settings = base?.admin_settings;
+  if (!settings || settings.autoSlots !== true) return 0;
+  if (isLicenseReadonly(base?.license)) return 0;
+  base.bookings = await loadFutureBookings(iid, today); // слотам потрібні лише записи від сьогодні
+  const cals = calendarsOf(iid, settings, base.staff, base.master_settings);
+  const extra = cals.filter((c) => c.mid !== iid).flatMap((c) => [c.root, c.doneRoot]);
+  const inst = extra.length ? Object.assign(await loadInst(iid, extra, today), base) : base;
+  const read = async (path) => {
+    let v = inst;
+    for (const k of path.split("/")) { v = v?.[k]; if (v == null) return null; }
+    return v;
+  };
+  const allBookings = flattenBookings(inst.bookings);
+  const chunked = async (u) => { const e = Object.entries(u); for (let i = 0; i < e.length; i += 400) await iRef(iid).update(Object.fromEntries(e.slice(i, i + 400))); };
+  let touched = 0;
+  for (const c of cals) {
+    const bookings = cals.length > 1 ? allBookings.filter((b) => masterOf(b, iid) === c.mid) : allBookings;
+    const { removals, all, marks } = await planAutoSlots({ settings: c.settings, bookings, today, read, root: c.root, doneRoot: c.doneRoot });
+    if (Object.keys(removals).length) await chunked(removals);
+    if (Object.keys(all).length) { await chunked(all); await iRef(iid).update(marks); touched++; }
+  }
+  return touched;
+}
+exports.autoOpenSlots = onSchedule(
+  { schedule: "every day 04:30", timeZone: "Europe/Kyiv", region: "europe-west1", timeoutSeconds: 540, memory: "512MiB" },
+  async () => {
+    const today = kyivDay(Date.now());
+    let touched = 0;
+    for (const iid of await listInstructorIds()) {
+      try { touched += await autoOpenSlotsFor(iid, today); } catch (e) { console.error("autoOpenSlots", iid, e); }
+    }
+    console.log(`autoOpenSlots: оновлено календарів — ${touched}`);
+  }
+);
+
+// Слот у найближчі 10 днів звільнився → ставимо в чергу, пуш через 5 хв
+// ── Слоти, зайняті клієнтом без запису ─────────────────────────────────────────
+// Клієнт спершу займає слот (bookedBy = він), потім створює запис. Правила БД не можуть зв'язати одне з одним,
+// тож зловмисник міг би зайняти всі вільні слоти без записів. Кожне таке зайняття реєструємо
+// (system/slotClaims), а releaseOrphanSlots через 15 хв звільняє слоти, під якими так і не з'явився запис.
+const ORPHAN_GRACE_MS = 15 * 60 * 1000;
+async function noteSlotClaim(iid, mid, date, slotId, before, after) {
+  if (!after || after.available !== false || typeof after.bookedBy !== "string") return;
+  if (after.bookedBy === iid || after.bookedBy === mid || after.bookedBy === before?.bookedBy || after.adminBlocked) return;
+  await db.ref(`system/slotClaims/${iid}/${mid || "-"}~${date}~${slotId}`).set({ uid: after.bookedBy, at: Date.now() }).catch(() => {});
+}
+const slotMinOf = (slot, slotId) => {
+  const m = String(slot?.time || "").match(/^(\d{1,2}):(\d{2})$/) || String(slotId).match(/^slot(\d{1,2})(\d{2})$/);
+  return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+};
+async function releaseOrphanSlotsRun(now = Date.now()) {
+  const all = (await db.ref("system/slotClaims").get()).val() || {};
+  const today = new Date(now).toLocaleDateString("sv-SE", { timeZone: "Europe/Kyiv" });
+  let freedTotal = 0, checked = 0;
+  for (const [iid, claims] of Object.entries(all)) {
+    let freed = 0;
+    for (const [key, c] of Object.entries(claims || {})) {
+      if (checked >= 500) break;
+      if (!c || now - (Number(c.at) || 0) < ORPHAN_GRACE_MS) continue;
+      checked++;
+      const done = () => db.ref(`system/slotClaims/${iid}/${key}`).remove().catch(() => {});
+      const [midRaw, date, slotId] = key.split("~");
+      const mid = midRaw === "-" ? null : midRaw;
+      if (!date || !slotId || date < today) { await done(); continue; }
+      const slotPath = mid ? `timeslots_m/${mid}/${date}/${slotId}` : `timeslots/${date}/${slotId}`;
+      const slot = (await iRef(iid, slotPath).get()).val();
+      if (!slot || slot.available !== false || slot.bookedBy !== c.uid || slot.adminBlocked) { await done(); continue; }
+      const min = slotMinOf(slot, slotId);
+      const books = (await iRef(iid, `bookings/${c.uid}`).orderByChild("date").equalTo(date).get()).val() || {};
+      // Будь-який активний запис клієнта на цей час (у будь-якому календарі) — слот не чіпаємо (обережно: краще не звільнити, ніж звільнити зайвий)
+      const covered = min == null || Object.values(books).some((b) => {
+        if (!b || b.status === "cancelled") return false;
+        const r = bookingRange(b);
+        return r && min >= r.start && min < r.start + r.dur + r.buffer;
+      });
+      if (covered) { await done(); continue; }
+      const upd = slot.phantom ? null : { ...slot, available: true, bookedBy: null, bookingStart: null };
+      await iRef(iid, slotPath).set(upd).catch((e) => console.error("releaseOrphanSlots set", e?.message));
+      console.warn(`releaseOrphanSlots: iid=${iid} ${slotPath} uid=${c.uid} — зайнято без запису, звільнено`);
+      freed++; freedTotal++;
+      await done();
+    }
+    if (freed) await pushAdmin(iid, "🧹 Звільнено слоти без запису", `Клієнт зайняв ${freed} слот(и) і не створив запис — їх знову відкрито.`).catch(() => {});
+  }
+  return { checked, freed: freedTotal };
+}
+exports.releaseOrphanSlots = onSchedule({ schedule: "every 10 minutes", region: "europe-west1" }, async () => { await releaseOrphanSlotsRun(); });
+
+exports.onSlotFreed = onValueWritten(
+  { ref: "instructors/{iid}/timeslots/{date}/{slotId}", region: "europe-west1" },
+  async (event) => {
+    const before = event.data.before?.val();
+    const after  = event.data.after?.val();
+    await noteSlotClaim(event.params.iid, null, event.params.date, event.params.slotId, before, after);
+
+    // Перехід до available: true (звільнився або з'явився новий слот)
+    if (before?.available === true) return; // вже був вільний — не дублюємо
+    if (!after || after.available !== true) return;
+
+    const { iid, date, slotId } = event.params;
+
+    const enabledSnap = await iRef(iid, "admin_settings/slotFreedPushEnabled").get();
+    if (enabledSnap.exists() && enabledSnap.val() === false) return;
+
+    // Тільки найближчі 10 днів
+    const slotDate = new Date(date + "T00:00:00");
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const diffDays = Math.round((slotDate - today) / 86400000);
+    if (diffDays < 0 || diffDays > 10) return;
+
+    const time = after.time;
+    if (!time) return;
+
+    const slotKey = `${date}_${time}`;
+    // Записуємо в чергу — пуш відправиться через 5 хв якщо слот ще вільний
+    await iRef(iid, `slotFreedQueue/${slotKey}`).set({
+      date, time, sendAfter: Date.now() + 5 * 60 * 1000,
+    }).catch(() => {});
+
+    // Якщо в цьому слоті був phone-only запис — скасовуємо його
+    const slotBookingSnap = await iRef(iid, `slotBookings/${date}/${slotId}`).get();
+    if (slotBookingSnap.exists()) {
+      const { phone, bookingId } = slotBookingSnap.val();
+      if (phone && bookingId) {
+        await iRef(iid, `bookings_by_phone/${phone}/${bookingId}`).update({
+          status: "cancelled", cancelledAt: Date.now(), cancelledBy: "admin"
+        }).catch(() => {});
+        await iRef(iid, `slotBookings/${date}/${slotId}`).remove().catch(() => {});
+      }
+    }
+  }
+);
+
+// Те саме для календаря майстра салону (timeslots_m/{mid}): слот звільнився → пуш клієнтам через 5 хв, якщо ще вільний
+exports.onMasterSlotFreed = onValueWritten(
+  { ref: "instructors/{iid}/timeslots_m/{mid}/{date}/{slotId}", region: "europe-west1" },
+  async (event) => {
+    const before = event.data.before?.val();
+    const after  = event.data.after?.val();
+    await noteSlotClaim(event.params.iid, event.params.mid, event.params.date, event.params.slotId, before, after);
+    if (before?.available === true) return;
+    if (!after || after.available !== true) return;
+
+    const { iid, mid, date, slotId } = event.params;
+    const enabledSnap = await iRef(iid, "admin_settings/slotFreedPushEnabled").get();
+    if (enabledSnap.exists() && enabledSnap.val() === false) return;
+
+    const slotDate = new Date(date + "T00:00:00");
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const diffDays = Math.round((slotDate - today) / 86400000);
+    if (diffDays < 0 || diffDays > 10) return;
+    const time = after.time;
+    if (!time) return;
+
+    await iRef(iid, `slotFreedQueue/${mid}__${date}_${time}`).set({
+      date, time, master: mid, sendAfter: Date.now() + 5 * 60 * 1000,
+    }).catch(() => {});
+
+    // Phone-only запис у цьому слоті майстра — скасовуємо, як і для календаря власника
+    const sb = await iRef(iid, `slotBookings_m/${mid}/${date}/${slotId}`).get();
+    if (sb.exists()) {
+      const { phone, bookingId } = sb.val();
+      if (phone && bookingId) {
+        await iRef(iid, `bookings_by_phone/${phone}/${bookingId}`).update({ status: "cancelled", cancelledAt: Date.now(), cancelledBy: "admin" }).catch(() => {});
+        await iRef(iid, `slotBookings_m/${mid}/${date}/${slotId}`).remove().catch(() => {});
+      }
+    }
+  }
+);
+
+// Кожну хвилину: відправляємо відкладені пуші про звільнені слоти
+exports.flushSlotFreedQueue = onSchedule(
+  { schedule: "every 1 minutes", region: "europe-west1" },
+  async () => {
+    // Тихі години 23:00–6:00 за Києвом
+    const kyivHour = parseInt(new Date().toLocaleString("uk", { timeZone: "Europe/Kiev", hour: "2-digit", hour12: false }), 10);
+    if (kyivHour >= 23 || kyivHour < 6) return;
+
+    const now = Date.now();
+
+    for (const iid of await listInstructorIds()) {
+      try {
+      const inst = await loadGated(iid, ["slotFreedQueue"], ["license", "studentTokens", "lastSlotNotif", "users", "staff", "admin_settings/profile"]);
+
+      if (isLicenseReadonly(inst?.license)) continue;
+      const queueData = inst?.slotFreedQueue;
+      if (!queueData) continue;
+
+      const tasks = Object.entries(queueData)
+        .filter(([, val]) => val && val.sendAfter <= now)
+        .map(([key, val]) => ({ key, ...val }));
+      if (!tasks.length) continue;
+
+      // Всі студенти з увімкненими push-сповіщеннями
+      const notifyUids = Object.keys(inst?.studentTokens || {});
+      if (!notifyUids.length) continue;
+
+      // Rate-limit: не слати одному студенту частіше ніж раз на 30 хвилин
+      const lastNotifData = inst?.lastSlotNotif || {};
+      const RATE_LIMIT_MS = 30 * 60 * 1000;
+
+      for (const { key, date, time, master } of tasks) {
+        await iRef(iid, `slotFreedQueue/${key}`).remove().catch(() => {});
+
+        // Перевіряємо що слот ще вільний (у календарі власника або майстра салону)
+        const slotId = `slot${time.replace(":", "")}`;
+        const slotSnap = await iRef(iid, `${slotsRootOf(iid, master)}/${date}/${slotId}`).get();
+        const slot = slotSnap.val();
+        if (!slot || slot.available !== true) continue;
+
+        // Broadcast на всіх клієнтів — беремо СИРИЙ текст першого активного
+        // шаблону auto_queue (без запису в чат, щоб не заспамити чат усіх
+        // клієнтів), а {ім'я} підставляємо нижче окремо для кожного клієнта.
+        const tpl = await getActiveTemplateRaw(iid, "auto_queue").catch(() => null);
+        const rawTitle = tpl?.title || "📅 Звільнився слот!";
+        const rawBody  = tpl?.body  || "{date} о {time} — є вільне місце";
+        const url   = `https://aldemi.com.ua/junoclient/cabinet?date=${date}${master && master !== iid ? `&master=${master}` : ""}`;
+
+        for (const uid of notifyUids) {
+          if (lastNotifData[uid] && now - lastNotifData[uid] < RATE_LIMIT_MS) continue;
+          const profileSnap = await iRef(iid, `users/${uid}/profile`).get().catch(() => null);
+          const L = normLang(inst?.users?.[uid]?.lang);
+          const dateFormatted = fmtDateLong(L, date);
+          const vars = { "дата": dateFormatted, "час": time, "ім'я": profileSnap?.val()?.name || t(L, "Клієнт"), "майстер": (master && inst?.staff?.[master]?.name) || inst?.admin_settings?.profile?.name || "", "інструктор": inst?.admin_settings?.profile?.name || "" };
+          // типовий (не змінений майстром) шаблон перекладається, текст майстра — як є
+          const title = renderTemplateBody(t(L, rawTitle), vars);
+          const body  = renderTemplateBody(tpl ? t(L, rawBody) : t(L, rawBody, { date: dateFormatted, time }), vars);
+          const sent = await pushStudent(iid, uid, title, body, { url, date, time }).catch(() => false);
+          if (!sent) continue; // токен мертвий/не знайдено — не займаємо rate-limit слот даремно
+          await saveNotification(iid, uid, title, body, "slot_freed").catch(() => {});
+          lastNotifData[uid] = now; // локально щоб не спамити кілька слотів за один запуск
+          await iRef(iid, `lastSlotNotif/${uid}`).set(now).catch(() => {});
+        }
+      }
+          } catch (e) { console.error(`tenant ${iid} failed:`, e?.message || e); }
+    }
+  }
+);
+
+// Відправляє відкладені повідомлення про перенос запису (дебаунс 1 хвилина)
+exports.flushRescheduleQueue = onSchedule(
+  { schedule: "every 1 minutes", region: "europe-west1" },
+  async () => {
+    const now = Date.now();
+
+    for (const iid of await listInstructorIds()) {
+      try {
+      const inst = await loadGated(iid, ["rescheduleQueue"], ["license", "users", "admin_data/templates"]);
+
+      if (isLicenseReadonly(inst?.license)) continue;
+      const queueData = inst?.rescheduleQueue;
+      if (!queueData) continue;
+
+      const tasks = [];
+      for (const [uid, userQueue] of Object.entries(queueData)) {
+        for (const [bookingId, entry] of Object.entries(userQueue || {})) {
+          if (entry && entry.sendAfter <= now) tasks.push({ uid, bookingId, body: entry.body, entry });
+        }
+      }
+      await Promise.all(tasks.map(async ({ uid, bookingId, body, entry }) => {
+        const tTitle = (L) => t(L, "🔄 Запис перенесено");
+        // Є дані перенесення — збираємо текст мовою клієнта; старі записи черги (лише body) йдуть українською
+        const tBody = entry.date ? (L) => t(L, "Новий час: {date} о {time} (було {oldDate} о {oldTime})", {
+          date: fmtDateLong(L, entry.date), time: entry.time, oldDate: fmtDateLong(L, entry.oldDate), oldTime: entry.oldTime,
+        }) : body;
+        // Активний шаблон «Запис перенесено» (Шаблони) — текст майстра в чат + push; інакше — стандартний push
+        let usedTpl = false;
+        if (entry.date && hasTplTrigger(inst?.admin_data?.templates, "auto_reschedule")) {
+          const nm = inst?.users?.[uid]?.profile?.name || "";
+          usedTpl = await sendActiveTemplates(iid, uid, "auto_reschedule", (L) => ({
+            "ім'я": nm || t(L, "Клієнт"), "дата": fmtDateLong(L, entry.date), "час": entry.time,
+            "стара дата": fmtDateLong(L, entry.oldDate), "старий час": entry.oldTime,
+          })).catch(() => false);
+        }
+        if (!usedTpl) {
+          await pushStudent(iid, uid, tTitle, tBody, { url: "https://aldemi.com.ua/junoclient/cabinet/bookings" });
+          await saveNotification(iid, uid, tTitle, tBody, "booking_rescheduled");
+        }
+        await iRef(iid, `rescheduleQueue/${uid}/${bookingId}`).remove();
+        console.log(`flushRescheduleQueue: sent to iid=${iid} uid=${uid} bookingId=${bookingId}`);
+      }));
+          } catch (e) { console.error(`tenant ${iid} failed:`, e?.message || e); }
+    }
+  }
+);

@@ -56,8 +56,8 @@ jobs:
       - name: Nightly auto-open slots (solo and salon)
         run: npx --yes firebase-tools@13 emulators:exec --only database --project demo-as "node functions/test/autoSlots.e2e.js"
 
-      - name: Orphan slots (claimed without booking)
-        run: npx --yes firebase-tools@13 emulators:exec --only database --project demo-orph "node functions/test/orphanSlots.e2e.js"
+      - name: Server logic (orphan slots, fake group/reschedule, queue privacy, cascade)
+        run: npx --yes firebase-tools@13 emulators:exec --only database --project demo-orph "node functions/test/server.e2e.js"
 
   smoke:
     runs-on: ubuntu-24.04

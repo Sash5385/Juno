@@ -1,0 +1,94 @@
+// Клієнти: реєстрація, злиття з карткою гостя, пробна ліцензія.
+// Частина Cloud Functions (точка входу — functions/index.js).
+const { admin, iRef, onValueCreated, t } = require("./base");
+const { buildAdminLink, pushAdmin, sendActiveTemplates } = require("./notify");
+
+// Нормалізує телефон до самих цифр для порівняння (+380 67 123-45-67 -> 380671234567)
+function normPhone(p) {
+  return (p || "").replace(/\D/g, "");
+}
+
+// Клієнт, доданий вручну адміном (картка клієнта без .profile), запросив
+// себе через посилання ("🔗 Запросити" в картці клієнта) або просто
+// самостійно зареєструвався з тим самим номером телефону — зливаємо
+// операційні поля (знижку/фікс.ціну/нотатки/години/VIP/медалі) в щойно
+// зареєстрований акаунт. Історію записів/чатів навмисно НЕ переносимо —
+// це критичний модуль, ризик вищий за користь для типового кейсу
+// (запрошення надсилають ДО першого запису).
+async function mergeInvitedStudentRecord(iid, uid, profile) {
+  try {
+    let oldKey = null;
+    const token = profile?.inviteToken;
+    if (token) {
+      const invite = (await iRef(iid, `invites/${token}`).get()).val();
+      if (invite?.studentKey) oldKey = invite.studentKey;
+    }
+    if (!oldKey) {
+      // Без запрошення зливаємо лише за ПІДТВЕРДЖЕНИМ телефоном акаунта (вхід за SMS):
+      // номер з анкети може ввести будь-хто і так забрати чужу картку (знижку, VIP, нотатки).
+      const authPhone = await admin.auth().getUser(uid).then((u) => normPhone(u.phoneNumber)).catch(() => null);
+      const phone = authPhone && authPhone === normPhone(profile?.phone) ? authPhone : null;
+      if (phone) {
+        const usersVal = (await iRef(iid, "users").get()).val() || {};
+        const matches = Object.entries(usersVal).filter(([key, u]) =>
+          key !== uid && !u.profile && normPhone(u.phone) === phone
+        );
+        if (matches.length === 1) oldKey = matches[0][0];
+      }
+    }
+    if (token) await iRef(iid, `invites/${token}`).remove().catch(() => {});
+    if (!oldKey || oldKey === uid) return;
+
+    const old = (await iRef(iid, `users/${oldKey}`).get()).val();
+    // Захист: зливаємо тільки із "заглушки" адміна (без .profile) —
+    // ніколи не чіпаємо чужий реальний зареєстрований акаунт.
+    if (!old || old.profile) return;
+
+    const patch = {};
+    [
+      "discount", "customPrice", "notes", "hours", "hoursOffset",
+      "isVip", "noIntervalLimit", "blocked", "badges",
+      "maneuverCounts", "maneuverSuccessCounts", "createdAt",
+    ].forEach((f) => { if (old[f] !== undefined) patch[`users/${uid}/${f}`] = old[f]; });
+    patch[`users/${oldKey}`] = null;
+    patch[`users/${uid}/profile/inviteToken`] = null;
+    await iRef(iid).update(patch);
+    console.log(`mergeInvitedStudentRecord: iid=${iid} merged ${oldKey} -> ${uid}`);
+  } catch (e) {
+    console.error("mergeInvitedStudentRecord failed:", e);
+  }
+}
+
+// Новий майстер/салон (створено профіль) — гарантуємо пробний період на сервері.
+// Інакше, обійшовши екран налаштування (прямий запис у БД), можна лишитись без вузла license,
+// а без нього обмеження підписки не діють. Наявну ліцензію не чіпаємо; старі простори без license — теж (тригер лише на створення).
+const SERVER_TRIAL_DAYS = 14;
+exports.ensureTrialLicense = onValueCreated(
+  { ref: "instructors/{iid}/admin_settings/profile", region: "europe-west1" },
+  async (event) => {
+    const { iid } = event.params;
+    const res = await iRef(iid, "license").transaction((cur) => {
+      if (cur) return; // уже є — нічого не міняємо
+      return { status: "trial", trialEndsAt: Date.now() + SERVER_TRIAL_DAYS * 24 * 3600 * 1000, createdBy: "server" };
+    }).catch((e) => { console.error("ensureTrialLicense failed", e); return null; });
+    if (res?.committed) console.log(`ensureTrialLicense: trial created by server iid=${iid}`);
+  }
+);
+
+// Новий клієнт зареєструвався (заповнив анкету) — сповіщаємо адміна
+exports.onNewStudentRegistered = onValueCreated(
+  { ref: "instructors/{iid}/users/{uid}/profile", region: "europe-west1" },
+  async (event) => {
+    const profile = event.data.val();
+    const { iid, uid } = event.params;
+    await mergeInvitedStudentRecord(iid, uid, profile);
+    const name  = profile?.name  || "Новий клієнт";
+    const phone = profile?.phone || "";
+    console.log(`onNewStudentRegistered: iid=${iid} uid=${uid} name="${name}"`);
+    const nameFor = (L) => profile?.name || t(L, "Новий клієнт");
+    await pushAdmin(iid, (L) => t(L, "🎉 Новий клієнт"), (L) => (phone ? `${nameFor(L)} · ${phone}` : nameFor(L)), {
+      url: buildAdminLink("https://aldemi.com.ua/junoadmin", { uid }),
+    });
+    await sendActiveTemplates(iid, uid, "auto_welcome", (L) => ({ "ім'я": nameFor(L) })).catch(() => {});
+  }
+);

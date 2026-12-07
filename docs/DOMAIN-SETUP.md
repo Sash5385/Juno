@@ -37,7 +37,7 @@
 ## Крок 5. Оновити адреси в коді (це зроблю я, коли скажете домен)
 - `landing/js/config.js` → `appUrl` (посилання «Спробувати»);
 - `landing/*.html` → `og:image`, canonical;
-- `functions/index.js` → `CLIENT_URL` / `ADMIN_URL` (посилання в листах/повідомленнях), `BACKUP_BUCKET` не міняється;
+- `functions/src/*.js` (grep за доменом) → `CLIENT_URL` / `ADMIN_URL` (посилання в листах/повідомленнях), `BACKUP_BUCKET` не міняється;
 - `public/firebase-messaging-sw.js`, `src/firebase.js` → `authDomain` лишається `juno-booking.firebaseapp.com` (або свій домен, якщо налаштуєте custom auth domain);
 - PWA-маніфести (`start_url`) — відносні, змін не потребують;
 - CORS у функціях (`cors: true`) змін не потребує.
