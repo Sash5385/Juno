@@ -340,6 +340,12 @@ const mm = (t) => { const [h, m] = t.split(":").map(Number); return h * 60 + m; 
   await adb.ref(`instructors/${IID}/bookings/${UA}/${k4}`).update({ status: "cancelled", cancelledBy: "admin" });
   await fire(UA, k4, bef4, await bk(UA, k4));
   check("скасування адміном повертає запис у пакет", (await usesN()) === 0);
+  // Атака: другий запис із packageUseId активного запису й вигаданим rescheduledFrom — не має пройти безкоштовно
+  const kPA = await bookPkg("09:00");
+  const okX = await C.claimSlot(D1, "14:00", 1, 30);
+  const kX = await C.createBooking(UA, { date: D1, time: "14:00", serviceType: "private", serviceId: "sv1", durationHours: 1, studentName: "X", phone: "1", packageId: "p1", packageName: "2 записи", packageUseId: kPA, rescheduledFrom: `${D1} 23:00` });
+  await fire(UA, kX, null, await bk(UA, kX));
+  check("підроблене перенесення з чужим ключем списує окремий запис", okX && (await usesN()) === 2 && (await bk(UA, kX))?.packageUseKey === kX && (await bk(UA, kPA))?.status !== "cancelled");
 
   console.log("── 14. Групові записи (місця, спільні слоти, звільнення останнім)");
   await seedDays();

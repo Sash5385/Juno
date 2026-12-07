@@ -43,7 +43,7 @@ assert.equal(fmtDate("en", "—"), "—");
 assert.equal(fmtDate("en", "2026-10-21"), "21/10/2026");
 assert.equal(fmtDate("de", "2026-10-21"), "21.10.2026");
 assert.equal(fmtDate("pl", "2026-10-21"), "21.10.2026");
-assert.equal(fmtDateLong("uk", "2026-10-21"), new Date("2026-10-21T00:00:00").toLocaleDateString("uk", { day: "numeric", month: "long", weekday: "short" }));
+assert.equal(fmtDateLong("uk", "2026-10-21"), new Date("2026-10-21T00:00:00").toLocaleDateString("uk", { day: "numeric", month: "long", weekday: "long" }));
 assert.match(fmtDateLong("de", "2026-10-21"), /Okt/);
 assert.match(fmtDateLong("fr", "2026-10-21"), /octobre/);
 assert.match(fmtDateLong("es", "2026-10-21"), /octubre/);

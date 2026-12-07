@@ -99,6 +99,16 @@ await t("student runTransaction that changes durMin", X, () => tx(S1, P + "/slot
 await t("student releases slot (restoreRange style)", A, () => update(R(S1, P), { "slot1000/available": true, "slot1000/time": "10:00", "slot1000/phantom": null, "slot1000/bookingStart": null, "slot1000/bookedBy": null }));
 await t("student sets viewing", A, () => set(R(S1, P + "/slot1000/viewing/stu1"), 1234));
 await t("authed user w/o profile sets viewing", A, () => set(R(SNEW.constructor === Object ? SNEW : as("stuNobody"), P + "/slot1000/viewing/stuNobody"), 1));
+// ── Лазійки, закриті 07.12.2026 (аудит «зловмисник»)
+await t("viewing: not a timestamp (junk object)", X, () => set(R(S1, P + "/slot1000/viewing/stu1"), { junk: "x".repeat(100) }));
+await t("viewing: creates node on non-existent slot", X, () => set(R(S1, P + "/slot0500/viewing/stu1"), 1));
+await t("viewing: junk date key", X, () => set(R(S1, "instructors/inst1/timeslots/zzz/slot1000/viewing/stu1"), 1));
+await t("student adds offeredTo for self", X, () => set(R(S1, P + "/slot1000/offeredTo/stu1"), true));
+await t("student writes reservedFor = self", X, () => set(R(S1, P + "/slot1000/reservedFor"), "stu1"));
+await t("student adds junk field to public slot", X, () => update(R(S1, P + "/slot1000"), { junk: "x".repeat(1000) }));
+await t("student claims slot with junk date key", X, () => set(R(S1, "instructors/inst1/timeslots/zzz/slot1000"), { available: false, phantom: true, bookedBy: "stu1", time: "10:00" }));
+await t("student claims slot with junk slot id", X, () => set(R(S1, P + "/evil"), { available: false, phantom: true, bookedBy: "stu1", time: "10:00" }));
+await t("student sets available to a string", X, () => update(R(S1, P + "/slot1000"), { available: "no", bookedBy: "stu1" }));
 await t("student unblocks admin-blocked slot", X, () => update(R(S1, P + "/slot1100"), { adminBlocked: false, available: true }));
 await t("student deletes adminBlocked flag", X, () => remove(R(S1, P + "/slot1100/adminBlocked")));
 await t("student removes vipOnly", X, () => remove(R(S1, P + "/slot1300/vipOnly")));
@@ -357,6 +367,15 @@ await t("master writes own slotBookings_m", A, () => set(R(MA, "instructors/inst
 await t("master writes another's slotBookings_m", X, () => set(R(MA, "instructors/inst1/slotBookings_m/mBob/" + D + "/slot1000"), { phone: "1", bookingId: "x" }));
 console.log("── MASTER CHAT (майстер пише лише клієнтам зі свого masterClients)");
 await env.withSecurityRulesDisabled(async (ctx) => { const db = ctx.database(); await set(ref(db, "instructors/inst1/masterClients/mAnna/stu1"), true); await set(ref(db, "instructors/inst1/chats/stu1/m0"), { from: "student", text: "hi", ts: NOW }); await set(ref(db, "instructors/inst1/chats/stuB/m0"), { from: "student", text: "secret", ts: NOW }); await set(ref(db, "instructors/inst1/chatMeta/stu1"), { unreadForAdmin: 1 }); });
+await t("user grabs reserved slug 'admin'", X, () => set(R(S1, "slugs/admin"), { iid: "stu1" }));
+await t("user grabs slug with bad chars", X, () => set(R(S1, "slugs/Bad_Slug"), { iid: "stu1" }));
+await t("user claims normal free slug", A, () => set(R(S1, "slugs/my-salon-123"), { iid: "stu1" }));
+await t("stranger (no client card) posts chat to master", X, () => set(R(as("stuNobody"), "instructors/inst1/chats/stuNobody/m1"), { from: "student", text: "spam", ts: NOW }));
+await t("stranger writes chatMeta", X, () => set(R(as("stuNobody"), "instructors/inst1/chatMeta/stuNobody"), { unread: 999 }));
+await t("student writes own userQueue", X, () => set(R(S1, "instructors/inst1/userQueue/stu1/x"), { junk: 1 }));
+await t("student writes junk into studentTokens", X, () => set(R(S1, "instructors/inst1/studentTokens/stu1/dev1"), { junk: "x" }));
+await t("student writes push token", A, () => set(R(S1, "instructors/inst1/studentTokens/stu1/dev1"), "tok-123"));
+await t("client posts chat (allowed)", A, () => set(R(S1, "instructors/inst1/chats/stu1/ok1"), { from: "student", text: "Привіт", ts: NOW }));
 await t("student posts chat as admin (spoof)", X, () => set(R(S1, "instructors/inst1/chats/stu1/sp1"), { from: "admin", text: "Я адмін", ts: NOW }));
 await t("student posts 5000-char chat message", X, () => set(R(S1, "instructors/inst1/chats/stu1/sp2"), { from: "student", text: "x".repeat(5000), ts: NOW }));
 await t("student posts normal chat message", A, () => set(R(S1, "instructors/inst1/chats/stu1/sp3"), { from: "student", text: "Привіт", time: "10:00", ts: NOW }));

@@ -605,9 +605,26 @@ async function freeBookingSlots(iid, uid, bookingId, before) {
 const kyivDay = (ms) => new Date(ms).toLocaleDateString("sv-SE", { timeZone: "Europe/Kyiv" });
 
 async function consumePackage(iid, uid, bookingId, b) {
-  const useKey = b.rescheduledFrom && b.packageUseId ? String(b.packageUseId) : bookingId;
+  let wantKey = b.rescheduledFrom && b.packageUseId ? String(b.packageUseId) : bookingId;
+  // Перенесення переймає ключ списання старого запису. Захист від «безкоштовного» запису з підставленим
+  // packageUseId: ключ віддає лише запис цього ж пакета з тими самими датою й часом, що в rescheduledFrom,
+  // і лише одному новому запису. Якщо старий ще активний — скасовуємо його як перенесений (так і робить клієнт).
+  if (wantKey !== bookingId) {
+    const all = (await iRef(iid, `bookings/${uid}`).get()).val() || {};
+    const keyOf = (id, x) => String(x.packageUseKey || x.packageUseId || id);
+    const holders = Object.entries(all).filter(([id, x]) => id !== bookingId && x && x.packageId === b.packageId && keyOf(id, x) === wantKey);
+    const old = holders.find(([, x]) => `${x.date} ${x.time}` === b.rescheduledFrom && (x.status !== "cancelled" || x.cancelledBy === "reschedule"));
+    const otherActive = holders.some(([id, x]) => x.status !== "cancelled" && (!old || id !== old[0]));
+    if (!old || otherActive) {
+      console.warn(`consumePackage: недійсне перенесення пакета iid=${iid} uid=${uid} booking=${bookingId} key=${wantKey}`);
+      wantKey = bookingId;
+    } else if (old[1].status !== "cancelled") {
+      await iRef(iid, `bookings/${uid}/${old[0]}`).update({ status: "cancelled", cancelledBy: "reschedule", cancelledAt: Date.now() }).catch(() => {});
+    }
+  }
   const pRef = iRef(iid, `users/${uid}/packages/${b.packageId}`);
   let reason = null;
+  const useKey = wantKey;
   const res = await pRef.transaction((cur) => {
     reason = null;
     if (cur === null) return cur; // ще не в кеші — SDK повторить зі справжнім значенням
@@ -627,13 +644,14 @@ async function consumePackage(iid, uid, bookingId, b) {
     await pushAdmin(iid, "⚠️ Пакет не списано", `${b.studentName || "Клієнт"} · ${b.date || ""} о ${b.time || ""}: ${reason}`).catch(() => {});
     return false;
   }
-  await bRef.update({ packageUsed: true }).catch(() => {});
+  await bRef.update({ packageUsed: true, packageUseKey: useKey }).catch(() => {});
   return true;
 }
 
 async function releasePackage(iid, uid, bookingId, b) {
   if (!b?.packageId || b.packageError) return;
-  const useKey = b.packageUseId ? String(b.packageUseId) : bookingId;
+  // packageUseKey — фактичний ключ списання (пише лише сервер); старі записи без нього — як раніше
+  const useKey = b.packageUseKey ? String(b.packageUseKey) : b.packageUseId ? String(b.packageUseId) : bookingId;
   await iRef(iid, `users/${uid}/packages/${b.packageId}`).transaction((cur) => {
     if (cur === null) return cur;
     if (!cur.uses || !cur.uses[useKey]) return undefined;
@@ -782,6 +800,11 @@ exports.onBookingChanged = onValueWritten(
           console.warn(`price-mismatch iid=${iid} uid=${uid} id=${bookingId} expected=${mism.expected} got=${mism.got}`);
           await db.ref(`system/priceAudit/${iid}_${bookingId}`).set({ iid, uid, bookingId, ...mism, serviceId: after.serviceId || null, ts: Date.now() }).catch(() => {});
           if (!PRICE_AUDIT_ONLY) await iRef(iid, `bookings/${uid}/${bookingId}`).update({ price: mism.expected, clientPrice: mism.got, priceFixed: true }).catch(() => {});
+          // Занижена ціна (підробка або похибка) — майстер має знати одразу, ціну він вирішить сам
+          else if (mism.got < mism.expected) {
+            await iRef(iid, `bookings/${uid}/${bookingId}`).update({ priceExpected: mism.expected }).catch(() => {});
+            await pushAdmin(iid, "⚠️ Ціна запису нижча за розрахункову", `${after.studentName || "Клієнт"} · ${after.date || ""} о ${after.time || ""}: ${mism.got} замість ${mism.expected}`).catch(() => {});
+          }
         }
       }
       const slotUpd = await buildSlotUpdates(iid, after, false);
@@ -2053,6 +2076,13 @@ exports.cleanupErrorLog = onSchedule({ schedule: "every 24 hours", region: "euro
   for (const [k, v] of Object.entries(log)) if (!v || (v.last || 0) < now - 14 * 86400000) upd[`system/errorLog/${k}`] = null;
   const rate = (await db.ref("system/errorRate").get()).val() || {};
   for (const [k, v] of Object.entries(rate)) if (!v || (v.w || 0) < now - 3600000) upd[`system/errorRate/${k}`] = null;
+  const pkRate = (await db.ref("system/passkeyRate").get()).val() || {};
+  for (const [k, v] of Object.entries(pkRate)) if (!v || (v.w || 0) < now - 3600000) upd[`system/passkeyRate/${k}`] = null;
+  // Невикористані челенджі passkey (живуть 5 хв) — щоб запити без входу не роздували базу
+  try {
+    const oldCh = (await db.ref("passkey_challenges").orderByChild("at").endAt(now - 3600000).limitToFirst(5000).get()).val() || {};
+    for (const k of Object.keys(oldCh)) upd[`passkey_challenges/${k}`] = null;
+  } catch (e) { console.warn("cleanup passkey_challenges:", e.message); } // без індексу (старі правила) — пропускаємо, решта чистки йде далі
   if (Object.keys(upd).length) await db.ref().update(upd);
 });
 

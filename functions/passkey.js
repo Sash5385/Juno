@@ -63,6 +63,18 @@ exports.handler = async (req, res) => {
   try {
     // ----- без авторизації: вхід -----
     if (action === "authOptions") {
+      // Без входу — тож ліміт за IP: не більше 30 челенджів за хвилину (інакше бот роздуває базу)
+      const ip = String(req.headers["x-forwarded-for"] || req.ip || "").split(",")[0].trim();
+      const ipHash = require("crypto").createHash("sha256").update(ip).digest("hex").slice(0, 16);
+      const now = Date.now();
+      const rate = await db.ref(`system/passkeyRate/${ipHash}`).transaction((c) => {
+        c = c || { w: now, n: 0 };
+        if (now - c.w > 60000) { c.w = now; c.n = 0; }
+        if (c.n >= 30) return; // ліміт — скасовуємо транзакцію
+        c.n += 1;
+        return c;
+      });
+      if (!rate.committed) { res.status(429).json({ error: "rate" }); return; }
       const options = await generateAuthenticationOptions({ rpID, userVerification: "required" });
       await db.ref(`passkey_challenges/${options.challenge}`).set({ type: "auth", origin, at: Date.now() });
       res.json({ options }); return;

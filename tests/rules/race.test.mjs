@@ -16,7 +16,7 @@ await env.withSecurityRulesDisabled(async (ctx) => {
 });
 const claimTx = (uid, slotH) => (current) => {
   if (current && current.available === false) return undefined;
-  return { ...(current || {}), ...(current ? {} : { phantom: true }), available: false, time: slotH, bookedBy: uid };
+  return { ...(current || {}), ...(current ? {} : { phantom: true }), available: false, time: String(slotH).replace(/^slot(\d\d)(\d\d)$/, "$1:$2"), bookedBy: uid };
 };
 let fails = 0; const ok = (c, m) => { console.log(`${c ? "ok  " : "FAIL"} ${m}`); if (!c) fails++; };
 // 1) N клієнтів на один слот

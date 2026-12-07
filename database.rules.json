@@ -54,7 +54,9 @@
     "slugs": {
       ".read": true,
       "$slug": {
-        ".write": "auth != null && (data.exists() ? data.child('iid').val() === auth.uid : newData.child('iid').val() === auth.uid)"
+        ".write": "auth != null && (data.exists() ? data.child('iid').val() === auth.uid : newData.child('iid').val() === auth.uid)",
+        // Формат адреси і службові слова — не лише в інтерфейсі, а й у базі (інакше «admin», «support» тощо можна зайняти напряму)
+        ".validate": "newData.hasChildren(['iid']) && newData.child('iid').isString() && $slug.matches(/^[a-z0-9-]{3,60}$/) && !$slug.matches(/^(admin|api|www|drivepad|juno|login|auth|cabinet|schedule|home|about|settings|support|help|test|demo)$/)"
       }
     },
     "instructors": {
@@ -126,12 +128,20 @@
               //  • ЗАЙНЯТИЙ слот чіпає лише той, хто його зайняв (bookedBy === uid): чужий слот не звільнити і не перезаписати;
               //  • bookedBy можна виставити лише собі; слот, зарезервований для іншого (reservedFor) до reservedUntil, не зайняти.
               // Звільнення слотів при скасуванні і так робить сервер (onBookingChanged, admin SDK).
-              ".write": "auth != null && ((auth.uid === $iid || (auth.uid === $mid && root.child('instructors/'+$iid+'/staff/'+auth.uid+'/role').val() === 'master')) || (root.child('instructors/'+$iid+'/users/'+auth.uid).exists() && (data.exists() || newData.child('available').val() === false) && (newData.exists() || (data.child('phantom').val() === true && data.child('bookedBy').val() === auth.uid)) && (data.child('available').val() !== false || data.child('bookedBy').val() === auth.uid) && (newData.child('bookedBy').val() === data.child('bookedBy').val() || newData.child('bookedBy').val() === auth.uid || newData.child('bookedBy').val() === null) && (!data.child('reservedFor').exists() || data.child('reservedFor').val() === auth.uid || data.child('reservedUntil').val() < now) && newData.child('adminBlocked').val() === data.child('adminBlocked').val() && newData.child('vipOnly').val() === data.child('vipOnly').val() && newData.child('privateOnly').val() === data.child('privateOnly').val() && newData.child('surcharge').val() === data.child('surcharge').val() && newData.child('fixedPrice').val() === data.child('fixedPrice').val() && newData.child('lunchOverride').val() === data.child('lunchOverride').val() && newData.child('durMin').val() === data.child('durMin').val() && newData.child('personal').val() === data.child('personal').val()))",
-              "viewing":   { "$uid": { ".write": "auth != null && auth.uid === $uid" } },
-              // Гілки черги: клієнт прибирає лише СВОЇ маркери (пропозиція/резерв), коли забирає або відхиляє слот
-              "offeredTo": { "$uid": { ".write": "auth != null && auth.uid === $uid" } },
-              "reservedFor":   { ".write": "auth != null && data.val() === auth.uid" },
-              "reservedUntil": { ".write": "auth != null && root.child('instructors/'+$iid+'/timeslots/'+$date+'/'+$slotId+'/reservedFor').val() === auth.uid" },
+              ".write": "auth != null && ((auth.uid === $iid || (auth.uid === $mid && root.child('instructors/'+$iid+'/staff/'+auth.uid+'/role').val() === 'master')) || (root.child('instructors/'+$iid+'/users/'+auth.uid).exists() && root.child('instructors/'+$iid+'/users/'+auth.uid+'/blocked').val() !== true && $date.matches(/^20[0-9][0-9]-[01][0-9]-[0-3][0-9]$/) && $slotId.matches(/^slot[0-9]{3,4}$/) && (data.exists() || newData.child('available').val() === false) && (newData.exists() || (data.child('phantom').val() === true && data.child('bookedBy').val() === auth.uid)) && (data.child('available').val() !== false || data.child('bookedBy').val() === auth.uid) && (newData.child('bookedBy').val() === data.child('bookedBy').val() || newData.child('bookedBy').val() === auth.uid || newData.child('bookedBy').val() === null) && (!data.child('reservedFor').exists() || data.child('reservedFor').val() === auth.uid || data.child('reservedUntil').val() < now) && newData.child('adminBlocked').val() === data.child('adminBlocked').val() && newData.child('vipOnly').val() === data.child('vipOnly').val() && newData.child('privateOnly').val() === data.child('privateOnly').val() && newData.child('surcharge').val() === data.child('surcharge').val() && newData.child('fixedPrice').val() === data.child('fixedPrice').val() && newData.child('lunchOverride').val() === data.child('lunchOverride').val() && newData.child('durMin').val() === data.child('durMin').val() && newData.child('personal').val() === data.child('personal').val()))",
+              // «Хтось дивиться слот»: лише мітка часу на наявному слоті (слоти читають усі — без сміття й нових вузлів)
+              "viewing":   { "$uid": { ".write": "auth != null && auth.uid === $uid && (!newData.exists() || data.parent().parent().exists())", ".validate": "newData.isNumber() && newData.val() <= now + 60000" } },
+              // Гілки черги: клієнт лише ПРИБИРАЄ свої маркери (пропозиція/резерв); ставить і подовжує їх тільки сервер або майстер
+              "offeredTo": { "$uid": { ".write": "auth != null && auth.uid === $uid && !newData.exists()", ".validate": "(auth.uid === $iid || (auth.uid === $mid && root.child('instructors/'+$iid+'/staff/'+auth.uid+'/role').val() === 'master')) || newData.val() === data.val()" } },
+              "reservedFor":   { ".write": "auth != null && data.val() === auth.uid && !newData.exists()", ".validate": "(auth.uid === $iid || (auth.uid === $mid && root.child('instructors/'+$iid+'/staff/'+auth.uid+'/role').val() === 'master')) || newData.val() === data.val()" },
+              "reservedUntil": { ".write": "auth != null && data.parent().child('reservedFor').val() === auth.uid && !newData.exists()", ".validate": "(auth.uid === $iid || (auth.uid === $mid && root.child('instructors/'+$iid+'/staff/'+auth.uid+'/role').val() === 'master')) || newData.val() === data.val()" },
+              // Поля, які клієнт може писати сам (claimSlot/звільнення); решта — лише без змін
+              "available": { ".validate": "(auth.uid === $iid || (auth.uid === $mid && root.child('instructors/'+$iid+'/staff/'+auth.uid+'/role').val() === 'master')) || newData.isBoolean()" },
+              "phantom":   { ".validate": "(auth.uid === $iid || (auth.uid === $mid && root.child('instructors/'+$iid+'/staff/'+auth.uid+'/role').val() === 'master')) || newData.val() === true" },
+              "bookingStart": { ".validate": "(auth.uid === $iid || (auth.uid === $mid && root.child('instructors/'+$iid+'/staff/'+auth.uid+'/role').val() === 'master')) || newData.isBoolean()" },
+              "time":      { ".validate": "(auth.uid === $iid || (auth.uid === $mid && root.child('instructors/'+$iid+'/staff/'+auth.uid+'/role').val() === 'master')) || newData.val() === data.val() || (newData.isString() && newData.val().length <= 5)" },
+              "bookedBy":  { ".validate": "(auth.uid === $iid || (auth.uid === $mid && root.child('instructors/'+$iid+'/staff/'+auth.uid+'/role').val() === 'master')) || newData.val() === data.val() || (newData.isString() && newData.val().length <= 128)" },
+              "$other":    { ".validate": "(auth.uid === $iid || (auth.uid === $mid && root.child('instructors/'+$iid+'/staff/'+auth.uid+'/role').val() === 'master')) || newData.val() === data.val()" },
               "vipOnly":       { ".validate": "(auth.uid === $iid || (auth.uid === $mid && root.child('instructors/'+$iid+'/staff/'+auth.uid+'/role').val() === 'master')) || newData.val() === data.val()" },
               "adminBlocked":  { ".validate": "(auth.uid === $iid || (auth.uid === $mid && root.child('instructors/'+$iid+'/staff/'+auth.uid+'/role').val() === 'master')) || newData.val() === data.val()" },
               "privateOnly":   { ".validate": "(auth.uid === $iid || (auth.uid === $mid && root.child('instructors/'+$iid+'/staff/'+auth.uid+'/role').val() === 'master')) || newData.val() === data.val()" },
@@ -166,12 +176,20 @@
               //  • ЗАЙНЯТИЙ слот чіпає лише той, хто його зайняв (bookedBy === uid): чужий слот не звільнити і не перезаписати;
               //  • bookedBy можна виставити лише собі; слот, зарезервований для іншого (reservedFor) до reservedUntil, не зайняти.
               // Звільнення слотів при скасуванні і так робить сервер (onBookingChanged, admin SDK).
-              ".write": "auth != null && (auth.uid === $iid || (root.child('instructors/'+$iid+'/users/'+auth.uid).exists() && (data.exists() || newData.child('available').val() === false) && (newData.exists() || (data.child('phantom').val() === true && data.child('bookedBy').val() === auth.uid)) && (data.child('available').val() !== false || data.child('bookedBy').val() === auth.uid) && (newData.child('bookedBy').val() === data.child('bookedBy').val() || newData.child('bookedBy').val() === auth.uid || newData.child('bookedBy').val() === null) && (!data.child('reservedFor').exists() || data.child('reservedFor').val() === auth.uid || data.child('reservedUntil').val() < now) && newData.child('adminBlocked').val() === data.child('adminBlocked').val() && newData.child('vipOnly').val() === data.child('vipOnly').val() && newData.child('privateOnly').val() === data.child('privateOnly').val() && newData.child('surcharge').val() === data.child('surcharge').val() && newData.child('fixedPrice').val() === data.child('fixedPrice').val() && newData.child('lunchOverride').val() === data.child('lunchOverride').val() && newData.child('durMin').val() === data.child('durMin').val() && newData.child('personal').val() === data.child('personal').val()))",
-              "viewing":   { "$uid": { ".write": "auth != null && auth.uid === $uid" } },
-              // Гілки черги: клієнт прибирає лише СВОЇ маркери (пропозиція/резерв), коли забирає або відхиляє слот
-              "offeredTo": { "$uid": { ".write": "auth != null && auth.uid === $uid" } },
-              "reservedFor":   { ".write": "auth != null && data.val() === auth.uid" },
-              "reservedUntil": { ".write": "auth != null && root.child('instructors/'+$iid+'/timeslots/'+$date+'/'+$slotId+'/reservedFor').val() === auth.uid" },
+              ".write": "auth != null && (auth.uid === $iid || (root.child('instructors/'+$iid+'/users/'+auth.uid).exists() && root.child('instructors/'+$iid+'/users/'+auth.uid+'/blocked').val() !== true && $date.matches(/^20[0-9][0-9]-[01][0-9]-[0-3][0-9]$/) && $slotId.matches(/^slot[0-9]{3,4}$/) && (data.exists() || newData.child('available').val() === false) && (newData.exists() || (data.child('phantom').val() === true && data.child('bookedBy').val() === auth.uid)) && (data.child('available').val() !== false || data.child('bookedBy').val() === auth.uid) && (newData.child('bookedBy').val() === data.child('bookedBy').val() || newData.child('bookedBy').val() === auth.uid || newData.child('bookedBy').val() === null) && (!data.child('reservedFor').exists() || data.child('reservedFor').val() === auth.uid || data.child('reservedUntil').val() < now) && newData.child('adminBlocked').val() === data.child('adminBlocked').val() && newData.child('vipOnly').val() === data.child('vipOnly').val() && newData.child('privateOnly').val() === data.child('privateOnly').val() && newData.child('surcharge').val() === data.child('surcharge').val() && newData.child('fixedPrice').val() === data.child('fixedPrice').val() && newData.child('lunchOverride').val() === data.child('lunchOverride').val() && newData.child('durMin').val() === data.child('durMin').val() && newData.child('personal').val() === data.child('personal').val()))",
+              // «Хтось дивиться слот»: лише мітка часу на наявному слоті (слоти читають усі — без сміття й нових вузлів)
+              "viewing":   { "$uid": { ".write": "auth != null && auth.uid === $uid && (!newData.exists() || data.parent().parent().exists())", ".validate": "newData.isNumber() && newData.val() <= now + 60000" } },
+              // Гілки черги: клієнт лише ПРИБИРАЄ свої маркери (пропозиція/резерв); ставить і подовжує їх тільки сервер або майстер
+              "offeredTo": { "$uid": { ".write": "auth != null && auth.uid === $uid && !newData.exists()", ".validate": "auth.uid === $iid || newData.val() === data.val()" } },
+              "reservedFor":   { ".write": "auth != null && data.val() === auth.uid && !newData.exists()", ".validate": "auth.uid === $iid || newData.val() === data.val()" },
+              "reservedUntil": { ".write": "auth != null && data.parent().child('reservedFor').val() === auth.uid && !newData.exists()", ".validate": "auth.uid === $iid || newData.val() === data.val()" },
+              // Поля, які клієнт може писати сам (claimSlot/звільнення); решта — лише без змін
+              "available": { ".validate": "auth.uid === $iid || newData.isBoolean()" },
+              "phantom":   { ".validate": "auth.uid === $iid || newData.val() === true" },
+              "bookingStart": { ".validate": "auth.uid === $iid || newData.isBoolean()" },
+              "time":      { ".validate": "auth.uid === $iid || newData.val() === data.val() || (newData.isString() && newData.val().length <= 5)" },
+              "bookedBy":  { ".validate": "auth.uid === $iid || newData.val() === data.val() || (newData.isString() && newData.val().length <= 128)" },
+              "$other":    { ".validate": "auth.uid === $iid || newData.val() === data.val()" },
               "vipOnly":       { ".validate": "auth.uid === $iid || newData.val() === data.val()" },
               "adminBlocked":  { ".validate": "auth.uid === $iid || newData.val() === data.val()" },
               "privateOnly":   { ".validate": "auth.uid === $iid || newData.val() === data.val()" },
@@ -243,7 +261,8 @@
         "userQueue": {
           "$uid": {
             ".read": "auth != null && (auth.uid === $uid || auth.uid === $iid)",
-            ".write": "auth != null && (auth.uid === $uid || auth.uid === $iid)"
+            // Черги клієнта веде сервер і майстер; клієнт лише читає (раніше будь-який акаунт міг писати сюди довільні дані)
+            ".write": "auth != null && auth.uid === $iid"
           }
         },
         "users": {
@@ -288,7 +307,8 @@
         "chats": {
           "$uid": {
             ".read": "auth != null && (auth.uid === $uid || auth.uid === $iid)",
-            ".write": "auth != null && (auth.uid === $uid || auth.uid === $iid)",
+            // Пише клієнт лише цього майстра (є картка) і не заблокований — сторонні акаунти не засмічують чат і не шлють push
+            ".write": "auth != null && (auth.uid === $iid || (auth.uid === $uid && root.child('instructors/'+$iid+'/users/'+$uid).exists() && root.child('instructors/'+$iid+'/users/'+$uid+'/blocked').val() !== true))",
             "$msgId": {
               ".validate": "auth.uid === $iid || newData.val() === null || (newData.child('from').val() !== 'admin' && (!newData.child('text').exists() || (newData.child('text').isString() && newData.child('text').val().length <= 4000)))"
             }
@@ -297,7 +317,7 @@
         "chatMeta": {
           "$uid": {
             ".read": "auth != null && (auth.uid === $uid || auth.uid === $iid)",
-            ".write": "auth != null && (auth.uid === $uid || auth.uid === $iid)"
+            ".write": "auth != null && (auth.uid === $iid || (auth.uid === $uid && root.child('instructors/'+$iid+'/users/'+$uid).exists()))"
           }
         },
         "chats_m": {
@@ -341,7 +361,9 @@
         "pushLog": { },
         "studentTokens": {
           "$uid": {
-            ".write": "auth != null && auth.uid === $uid"
+            ".write": "auth != null && auth.uid === $uid",
+            // лише токени push: { deviceId: "рядок" }, без довільних даних
+            "$deviceId": { ".validate": "newData.isString() && newData.val().length <= 4096 && $deviceId.length <= 128" }
           }
         },
         "dayNotes": {
@@ -396,6 +418,8 @@
         }
       }
     },
+    // Челенджі passkey — лише сервер; індекс для щоденного прибирання старих
+    "passkey_challenges": { ".indexOn": ["at"] },
     "system": {
       ".read": "auth != null && (auth.token.email === 'sash5385@gmail.com' && auth.token.email_verified === true)",
       ".write": "auth != null && (auth.token.email === 'sash5385@gmail.com' && auth.token.email_verified === true)"
