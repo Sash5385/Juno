@@ -32,6 +32,7 @@ import { useMosaicSwitch, MosaicOverlay } from "../mosaic";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { cur as curSym, CURRENCIES, currencyName } from "../currency";
+import { LEGAL_READY } from "../legal.js";
 
 const DAY_NAMES = ["Пн","Вт","Ср","Чт","Пт","Сб","Нд"];
 // Стартові послуги й мітки для напрямків (додаються до наявних, нічого не замінюють)
@@ -2130,10 +2131,10 @@ select{color-scheme:dark}
               </div>
             )}
           </div>
-          <div style={{marginTop:14, textAlign:"center", fontSize:12, display:"flex", gap:14, justifyContent:"center", flexWrap:"wrap"}}>
+          {LEGAL_READY && <div style={{marginTop:14, textAlign:"center", fontSize:12, display:"flex", gap:14, justifyContent:"center", flexWrap:"wrap"}}>
             <a href={import.meta.env.BASE_URL + "legal/offer.html"} target="_blank" rel="noopener noreferrer" style={{color:"inherit",opacity:0.7}}>Публічна оферта</a>
             <a href={import.meta.env.BASE_URL + "legal/privacy.html"} target="_blank" rel="noopener noreferrer" style={{color:"inherit",opacity:0.7}}>Політика конфіденційності</a>
-          </div>
+          </div>}
           <div style={{marginTop:14, textAlign:"center"}}>
             {!delOpen ? (
               <button onClick={() => setDelOpen(true)} style={{background:"none",border:"none",color:"#f87171",fontSize:12,fontWeight:700,cursor:"pointer",textDecoration:"underline",padding:"8px 6px"}}>Видалити акаунт</button>

@@ -15,6 +15,7 @@ import { deleteAccountRequest } from "./deleteAccountApi";
 import { FOG_STYLE } from "./uiStyles";
 import { ACCOUNT_SOLO, ACCOUNT_SALON, ownerRow } from "./workspace";
 import { passkeysSupported, loginWithPasskey, passkeyErrorText, shouldAutoPasskey } from "./passkeys";
+import { LEGAL_READY } from "./legal.js";
 
 // Вендор SaaS (ви) — бачить усіх майстрів замість власного кабінету.
 const VENDOR_EMAIL = "sash5385@gmail.com";
@@ -235,7 +236,7 @@ export function LoginScreen() {
             </div>
           )}
           {!registering && <div className="lg-forgot"><button onClick={resetPassword}>Забули пароль?</button></div>}
-          {registering && <div className="lg-note" style={{marginTop:6}}>Реєструючись, ви приймаєте <a href={import.meta.env.BASE_URL + "legal/offer.html"} target="_blank" rel="noopener noreferrer" style={{color:"inherit",textDecoration:"underline"}}>Публічну оферту</a> та <a href={import.meta.env.BASE_URL + "legal/privacy.html"} target="_blank" rel="noopener noreferrer" style={{color:"inherit",textDecoration:"underline"}}>Політику конфіденційності</a></div>}
+          {registering && LEGAL_READY && <div className="lg-note" style={{marginTop:6}}>Реєструючись, ви приймаєте <a href={import.meta.env.BASE_URL + "legal/offer.html"} target="_blank" rel="noopener noreferrer" style={{color:"inherit",textDecoration:"underline"}}>Публічну оферту</a> та <a href={import.meta.env.BASE_URL + "legal/privacy.html"} target="_blank" rel="noopener noreferrer" style={{color:"inherit",textDecoration:"underline"}}>Політику конфіденційності</a></div>}
           {error && <div className="lg-error">{error}</div>}
           {info && <div className="lg-info">{info}</div>}
           <button className="lg-btn" onClick={login} disabled={loading||!email||!password||(registering&&!password2)}>
