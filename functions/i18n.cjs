@@ -48,6 +48,8 @@ const DICT = Object.fromEntries([
   // ── Типові шаблони майстра (admin_data/templates; змінений майстром текст не перекладається) ──
   E("Нагадування за 24 год", "24-hour reminder", "Przypomnienie 24 godz. wcześniej", "Erinnerung 24 Std. vorher", "Recordatorio 24 h antes", "Rappel 24 h avant"),
   E("Нагадування за 2 год", "2-hour reminder", "Przypomnienie 2 godz. wcześniej", "Erinnerung 2 Std. vorher", "Recordatorio 2 h antes", "Rappel 2 h avant"),
+  E("Нагадування за 24 години", "24-hour reminder", "Przypomnienie 24 godz. wcześniej", "Erinnerung 24 Std. vorher", "Recordatorio 24 h antes", "Rappel 24 h avant"),
+  E("Нагадування за 2 години", "2-hour reminder", "Przypomnienie 2 godz. wcześniej", "Erinnerung 2 Std. vorher", "Recordatorio 2 h antes", "Rappel 2 h avant"),
   E("Підтвердження запису", "Booking confirmation", "Potwierdzenie rezerwacji", "Buchungsbestätigung", "Confirmación de reserva", "Confirmation de réservation"),
   E("Скасування запису", "Booking cancellation", "Odwołanie rezerwacji", "Buchungsstornierung", "Cancelación de reserva", "Annulation de réservation"),
   E("Вітання нового клієнта", "Welcome message", "Powitanie nowego klienta", "Willkommensnachricht", "Bienvenida al nuevo cliente", "Message de bienvenue"),
@@ -215,7 +217,7 @@ function fmtDate(lang, iso) {
 // "YYYY-MM-DD" → «ср, 10 червня» мовою отримувача (для uk — як раніше: toLocaleDateString("uk", …))
 function fmtDateLong(lang, iso) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(iso || "")) return iso; // не-дата («—», undefined) — як є
-  return new Date(iso + "T00:00:00").toLocaleDateString(LOCALE[normLang(lang)], { day: "numeric", month: "long", weekday: "short" });
+  return new Date(iso + "T00:00:00").toLocaleDateString(LOCALE[normLang(lang)], { day: "numeric", month: "long", weekday: "long" });
 }
 
 // Timestamp → дата dd.mm.yyyy за Києвом мовою отримувача

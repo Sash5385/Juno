@@ -1,5 +1,6 @@
 // Винесено з id4drive-admin-v5.jsx (без змін логіки).
 import { useState, useRef, useEffect, useLayoutEffect, useMemo, useContext } from "react";
+import { hoursText, minutesText, durClock } from "../../units.js";
 import { MetalIcon } from "../../MetalIcon";
 import { createPortal } from "react-dom";
 import { update, get, onValue, off, remove } from "firebase/database";
@@ -2440,7 +2441,7 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
                 <div style={{fontSize:10.5, fontWeight:800, lineHeight:1.2, color:TEXT,
                   overflow:"hidden", whiteSpace:"nowrap", maxWidth:"100%", textOverflow:"ellipsis",
                 }}>
-                  {day.num} {COL_W >= 76 ? day.monthFull : day.month}{day.year !== currentYear ? ` ${day.year}` : ""}
+                  {COL_W >= 76 ? `${day.num} ${day.month}` : day.short}{day.year !== currentYear ? ` ${day.year}` : ""}
                 </div>
                 {!isPastDay && !isClosedDay && !isLoadingCol && (
                   <div data-help="daycorner" style={{
@@ -3774,7 +3775,7 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
         setTimeout(() => { setLtmScatter(false); setLongTapMenu(null); if(cb) cb(); }, 400);
       };
       const _ltmD = _menu.dateStr ? new Date(_menu.dateStr + "T12:00:00") : new Date();
-      const _ltmLabel = _ltmD.toLocaleDateString("uk", { weekday:"short", day:"numeric", month:"short" });
+      const _ltmLabel = _ltmD.toLocaleDateString("uk", { weekday:"long", day:"numeric", month:"long" });
       const _anyClose = ltmClosing || ltmScatter;
       return (
       <>
@@ -4455,7 +4456,7 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
                   }}
                 >
                   {[0,1,2,3,4,5].map(h=>(
-                    <option key={h} value={h}>{h} год</option>
+                    <option key={h} value={h}>{hoursText(h)}</option>
                   ))}
                 </select>
                 <select
@@ -4468,7 +4469,7 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
                   }}
                 >
                   {["00","15","30","45"].map(m=>(
-                    <option key={m} value={m}>{m} хв</option>
+                    <option key={m} value={m}>{minutesText(+m)}</option>
                   ))}
                 </select>
               </div>
@@ -4478,7 +4479,7 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
                     flex:1,padding:"5px 0",borderRadius:8,border:"none",cursor:"pointer",fontSize:11,fontWeight:700,fontFamily:"inherit",
                     background: peEditDur===h*60 ? "rgba(45,212,191,0.2)" : SURFACE,
                     color: peEditDur===h*60 ? "#2dd4bf" : DIM,
-                  }}>{`${h}г`}</button>
+                  }}>{durClock(h*60)}</button>
                 ))}
               </div>
             </div>
@@ -4507,8 +4508,8 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
                 }}
               >
                 <option value="">Без нагадування</option>
-                <option value="0.25">За 15 хв</option>
-                <option value="0.5">За 30 хв</option>
+                <option value="0.25">За 15 хвилин</option>
+                <option value="0.5">За 30 хвилин</option>
                 <option value="1">За 1 годину</option>
                 <option value="2">За 2 години</option>
                 <option value="4">За 4 години</option>

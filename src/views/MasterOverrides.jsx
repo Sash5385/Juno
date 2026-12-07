@@ -76,7 +76,7 @@ export default function MasterOverrides({ mid }) {
             </div>
             <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
               <NumInput value={price} onChange={(v) => setSvc(s, { price: v })} min={0} max={100000} step={50} suffix={" " + cur()} />
-              <NumInput value={dur} onChange={(v) => setSvc(s, { duration: v })} min={5} max={1440} step={15} suffix=" хв" />
+              <NumInput value={dur} onChange={(v) => setSvc(s, { duration: v })} min={5} max={1440} step={15} suffix=" хвилин" />
               {o && <button onClick={() => write({ [`svc/${s.id}`]: null })} style={{ marginLeft: "auto", background: "none", border: "none", color: DIM, fontSize: 12, cursor: "pointer" }}>Скинути</button>}
             </div>
           </div>

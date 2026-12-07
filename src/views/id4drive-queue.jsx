@@ -1,4 +1,6 @@
 import { useState, useEffect, useMemo, useContext } from "react";
+import { WEEKDAYS_FULL, dateText } from "../units.js";
+import { minutesText, hoursText, daysText, durHoursText } from "../units.js";
 import { MetalIcon } from "../MetalIcon";
 import { onValue, update, remove } from "firebase/database";
 import { useConfirm } from "../ConfirmModal";
@@ -8,18 +10,18 @@ import { UICss, Section, ScrollChips } from "../ui";
 import { normStaff } from "../workspace";
 
 const SERVICES = {
-  sv1:{ name:"Стандарт 1г", color:"#7ed957"  },
-  sv2:{ name:"Стандарт 2г", color:"#7ed957"  },
-  sv3:{ name:"Індивідуальний 1г", color:"#f7c948"  },
-  sv4:{ name:"Індивідуальний 2г", color:"#f7c948"  },
+  sv1:{ name:"Стандарт 1 година", color:"#7ed957"  },
+  sv2:{ name:"Стандарт 2 години", color:"#7ed957"  },
+  sv3:{ name:"Індивідуальний 1 година", color:"#f7c948"  },
+  sv4:{ name:"Індивідуальний 2 години", color:"#f7c948"  },
 };
 
 function fmtWait(ts) {
   if (!ts) return "";
   const mins = Math.floor((Date.now() - ts) / 60000);
-  if (mins < 60) return `${mins} хв`;
+  if (mins < 60) return minutesText(mins);
   const h = Math.floor(mins / 60);
-  return h < 24 ? `${h} год` : `${Math.floor(h/24)} дн`;
+  return h < 24 ? hoursText(h) : daysText(Math.floor(h/24));
 }
 
 // slotKey формату `${YYYY-MM-DD}_${H:MM}` (див. webID4client/src/firebase/iRef.js joinQueue)
@@ -43,11 +45,10 @@ const parseKey = (slotKey) => {
   const [date, time] = rest.split("_");
   return { master: i > 0 ? k.slice(0, i) : null, date: date || "", time: time || "" };
 };
-const DOW = ["нд","пн","вт","ср","чт","пт","сб"];
 const slotTitle = (date, time) => {
   if (!date) return "Без дати";
   const d = new Date(`${date}T12:00:00`);
-  return `${DOW[d.getDay()]} ${date.slice(8,10)}.${date.slice(5,7)} · ${time}`;
+  return `${WEEKDAYS_FULL[d.getDay()]}, ${dateText(d)} · ${time}`; // повністю, без «пн»
 };
 const navTo = tab => window.dispatchEvent(new CustomEvent("id4drive-nav", { detail: tab }));
 
@@ -72,7 +73,7 @@ function QueueRow({ item, pos, first, now, svcLabel, onInvite, onReinvite, onCan
           </div>
           <div style={{ fontSize:11.5, marginTop:2, color: offered ? GOLD : FAINT, fontWeight: offered ? 700 : 500 }}>
             {offered
-              ? (left > 0 ? `Запрошено · ще ${Math.ceil(left / 60000)} хв на відповідь` : "Запрошено · час відповіді вийшов")
+              ? (left > 0 ? `Запрошено · ще ${minutesText(Math.ceil(left / 60000))} на відповідь` : "Запрошено · час відповіді вийшов")
               : `чекає ${fmtWait(item.addedAt)}`}
           </div>
         </div>
@@ -178,7 +179,7 @@ export default function QueueView({ settings }) {
   const waiting = active.filter(q => q.status === "waiting").length;
   const offered = active.filter(q => q.status === "offered").length;
   const card = { borderRadius:16, padding:"11px 13px", background:SURFACE, border:`1px solid ${BORDER}`, backdropFilter:"blur(16px)", WebkitBackdropFilter:"blur(16px)" };
-  const svcLabelOf = q => { const sv = svcMap[q.svcId]; const h = q.durationHours; return sv?.name || (q.studentType ? (q.studentType === "school" ? "Стандарт" : "Індивідуальний") + (h ? ` ${h} год` : "") : (h ? `${h} год` : "")); };
+  const svcLabelOf = q => { const sv = svcMap[q.svcId]; const h = q.durationHours; return sv?.name || (q.studentType ? (q.studentType === "school" ? "Стандарт" : "Індивідуальний") + (h ? ` ${durHoursText(h)}` : "") : (h ? durHoursText(h) : "")); };
 
   return (
     <>

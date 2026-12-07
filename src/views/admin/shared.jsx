@@ -1,5 +1,6 @@
 // Винесено з id4drive-admin-v5.jsx (без змін логіки).
 import { useContext } from "react";
+import { durText } from "../../units.js";
 import { MetalIcon } from "../../MetalIcon";
 import { update, get } from "firebase/database";
 import { iRef, slotRoot } from "../../firebase";
@@ -277,14 +278,15 @@ const ICONS = {
 
 const _DLABELS = ["Пн","Вт","Ср","Чт","Пт","Сб","Нд"];
 const _DLABELS_FULL = ["Понеділок","Вівторок","Середа","Четвер","П'ятниця","Субота","Неділя"];
-const _MLABELS = ["січ","лют","бер","кві","тра","чер","лип","сер","вер","жов","лис","гру"];
+// Повні назви (родовий відмінок) — скорочень «гру» не використовуємо
+const _MLABELS = ["січня","лютого","березня","квітня","травня","червня","липня","серпня","вересня","жовтня","листопада","грудня"];
 const _MLABELS_FULL = ["січня","лютого","березня","квітня","травня","червня","липня","серпня","вересня","жовтня","листопада","грудня"];
 const EMPTY_LIST = [];
 const getDayInfo = (offsetFromToday) => {
   const d = new Date();
   d.setDate(d.getDate() + offsetFromToday);
   const dow = (d.getDay() + 6) % 7; // Mon=0..Sun=6
-  return { num: d.getDate(), month: _MLABELS[d.getMonth()], monthFull: _MLABELS_FULL[d.getMonth()], year: d.getFullYear(), label: _DLABELS[dow], fullLabel: _DLABELS_FULL[dow], wk: dow >= 5 };
+  return { num: d.getDate(), month: _MLABELS[d.getMonth()], monthFull: _MLABELS_FULL[d.getMonth()], year: d.getFullYear(), short: `${String(d.getDate()).padStart(2,"0")}.${String(d.getMonth()+1).padStart(2,"0")}`, label: _DLABELS[dow], fullLabel: _DLABELS_FULL[dow], wk: dow >= 5 };
 };
 
 
@@ -411,7 +413,7 @@ function Pill({ label, color, bg }) {
   }}>{label}</span>;
 }
 const fmtTime = (m) => `${String(Math.floor(m/60)).padStart(2,"0")}:${String(m%60).padStart(2,"0")}`;
-const fmtDur = (m) => { const h=Math.floor(m/60),min=m%60; return h===0?`${min} хв`:min===0?`${h} год`:`${h} год ${min} хв`; };
+const fmtDur = durText;
 const colorOf = (id) => PALETTE.find(p=>p.id===id)?.color || GREEN;
 
 // ═══════════════════════════════════════════════════════════════

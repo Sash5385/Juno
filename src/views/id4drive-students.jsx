@@ -1,4 +1,6 @@
 import { useState, useEffect, useContext, useMemo } from "react";
+import { dateText } from "../units.js";
+import { durHoursText, plural, VISITS } from "../units.js";
 import { MetalIcon } from "../MetalIcon";
 import { createPortal } from "react-dom";
 import { onValue, update, push, remove, get } from "firebase/database";
@@ -26,7 +28,7 @@ const WD = ["нд","пн","вт","ср","чт","пт","сб"];
 const ymd0 = (d) => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
 const dm = (ds) => { const [, m, d] = String(ds).split("-"); return `${d}.${m}`; };
 const SLEEP_DAYS = 60;
-const fmtK = (n) => n >= 1000 ? money(`${(n/1000).toFixed(1)}к`, " ") : money(n);
+const fmtK = (n) => money(Math.round(n || 0)); // повна сума, без скорочення «к»
 // Підсумок по клієнту з записів: візити (минулі, без скасованих/неявок), останній і наступний, сума, неявки
 // Сума запису: ручна ціна → ціна в записі → тариф послуги за тривалістю (як у статистиці, спрощено)
 const priceOf = (b, svcs) => {
@@ -99,7 +101,7 @@ function StudentForm({ initial, onSave, onCancel, saveLabel="Зберегти" }
       <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:7}}>
         <Field label="Ім'я"      value={d.name||""}     onChange={v=>upd("name",v)}     placeholder="Ім'я Прізвище" style={{marginBottom:0}}/>
         <Field label="Телефон"   value={d.phone||""}    onChange={v=>upd("phone",v)}    placeholder="+380..." style={{marginBottom:0}}/>
-        <Field label={`Знижка ${curSym()}/год`}  value={d.discount||""} onChange={v=>upd("discount",v.replace(/[^\d]/g,""))} placeholder="0" type="text" inputMode="numeric" style={{marginBottom:0}}/>
+        <Field label={`Знижка ${curSym()} за годину`}  value={d.discount||""} onChange={v=>upd("discount",v.replace(/[^\d]/g,""))} placeholder="0" type="text" inputMode="numeric" style={{marginBottom:0}}/>
         <div>
           <div style={{fontSize:11,color:FAINT,letterSpacing:1,marginBottom:5}}>ТИП</div>
           <div style={{display:"flex",gap:6}}>
@@ -111,7 +113,7 @@ function StudentForm({ initial, onSave, onCancel, saveLabel="Зберегти" }
           </div>
         </div>
       </div>
-      <Field label={`Індивідуальна фікс. ціна ${curSym()}/год`} value={d.customPrice||""} onChange={v=>upd("customPrice",v.replace(/[^\d]/g,""))} placeholder="Стандартна ціна послуги" type="text" inputMode="numeric" style={{marginBottom:0}}/>
+      <Field label={`Індивідуальна фіксована ціна ${curSym()} за годину`} value={d.customPrice||""} onChange={v=>upd("customPrice",v.replace(/[^\d]/g,""))} placeholder="Стандартна ціна послуги" type="text" inputMode="numeric" style={{marginBottom:0}}/>
       <div onClick={()=>upd("isVip",!d.isVip)} style={{
         display:"flex",alignItems:"center",justifyContent:"space-between",
         padding:"10px 12px",borderRadius:10,cursor:"pointer",
@@ -190,7 +192,7 @@ function StudentCard({ s, onSelect, settings, st }) {
         </div>
         <div style={{fontSize:11.5,color:st?.next?GREEN:"rgba(255,255,255,0.75)",fontWeight:st?.next?700:500,marginTop:2,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>
           {st?.next
-            ? (() => { const d = new Date(st.next.date + "T00:00:00"); return `Наступний: ${WD[d.getDay()]} ${dm(st.next.date)} · ${st.next.time || ""}`; })()
+            ? (() => { const d = new Date(st.next.date + "T00:00:00"); return `Наступний: ${dateText(d)} · ${st.next.time || ""}`; })()
             : st?.last ? `Був ${dm(st.last)} · записів: ${st.visits}` : "Ще не записувався"}
         </div>
       </div>
@@ -199,7 +201,7 @@ function StudentCard({ s, onSelect, settings, st }) {
       <div className="sc-stats" style={{position:"relative",zIndex:2,flexShrink:0,textAlign:"right",minWidth:44}}>
         {st?.visits
           ? <>
-              <div style={{fontSize:14,fontWeight:900,color:"#fff",lineHeight:1.1}}>{st.visits}<span style={{fontSize:10.5,fontWeight:600,color:"rgba(255,255,255,0.6)",marginLeft:2}}>віз.</span></div>
+              <div style={{fontSize:14,fontWeight:900,color:"#fff",lineHeight:1.1}}>{st.visits}<span style={{fontSize:10.5,fontWeight:600,color:"rgba(255,255,255,0.6)",marginLeft:3}}>{plural(st.visits, VISITS)}</span></div>
               <div style={{fontSize:11,fontWeight:700,color:"rgba(255,255,255,0.65)",marginTop:3,whiteSpace:"nowrap"}}>{st?.sum ? fmtK(st.sum) : "—"}</div>
             </>
           : <span style={{display:"inline-block",fontSize:11,fontWeight:700,color:"#cfe3ff",background:"rgba(106,168,255,0.16)",border:"1px solid rgba(106,168,255,0.35)",borderRadius:999,padding:"3px 8px"}}>Новий</span>}
@@ -254,7 +256,7 @@ function StudentDetailSheet({ settings, s, st, onClose, onUpdate, onDelete, onBl
   const getDurMin = b => b.durMin ?? (b.durationHours ? b.durationHours * 60 : 60);
   const fmtHours = min => {
     const h = (min || 60) / 60;
-    return (Number.isInteger(h) ? h : h.toFixed(1)) + " год";
+    return durHoursText(h);
   };
   const historyStats = (() => {
     const attended = (history || []).filter(b => b.status !== "cancelled" && b.status !== "noshow");
@@ -461,7 +463,7 @@ function StudentDetailSheet({ settings, s, st, onClose, onUpdate, onDelete, onBl
                   const tiles = [
                     ["Візитів", String(st?.visits ?? 0), st?.noshow ? `неявок ${st.noshow}` : " ", TEXT],
                     ["Останній", lastV, ds != null && ds > 1 ? `${ds} дн. тому` : " ", TEXT],
-                    ["Наступний", nd ? `${WD[nd.getDay()]} ${dm(st.next.date)}` : "—", nd ? (st.next.time || " ") : " ", nd ? GREEN : DIM],
+                    ["Наступний", nd ? dateText(nd) : "—", nd ? (st.next.time || " ") : " ", nd ? GREEN : DIM],
                     ["Сума", fmtK(st?.sum || 0), " ", GOLD],
                   ];
                   return (
@@ -484,7 +486,7 @@ function StudentDetailSheet({ settings, s, st, onClose, onUpdate, onDelete, onBl
                     <span style={{minWidth:0}}>
                       <span style={{display:"block",fontSize:15,fontWeight:800,color:TEXT,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{s.phone || "—"}</span>
                       <span style={{display:"block",fontSize:10.5,color:(s.discount>0||s.customPrice>0)?GOLD:DIM,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>
-                        {s.customPrice > 0 ? `своя ціна ${money(s.customPrice)}/год` : s.discount > 0 ? `знижка −${money(s.discount)}/год` : "натисніть, щоб подзвонити"}
+                        {s.customPrice > 0 ? `своя ціна ${money(s.customPrice)} за годину` : s.discount > 0 ? `знижка −${money(s.discount)} за годину` : "натисніть, щоб подзвонити"}
                       </span>
                     </span>
                   </a>
@@ -540,7 +542,7 @@ function StudentDetailSheet({ settings, s, st, onClose, onUpdate, onDelete, onBl
                     <div style={{display:"flex",alignItems:"center",gap:10,padding:"10px 12px",borderTop:`1px solid ${BORDER}`}}>
                       <MetalIcon name="calendar" size={20}/>
                       <div style={{flex:1,fontSize:12.5,fontWeight:700,color:TEXT}}>Клієнт з</div>
-                      <span style={{fontSize:12,color:DIM}}>{d.toLocaleDateString("uk-UA",{day:"numeric",month:"short",year:"numeric"})}</span>
+                      <span style={{fontSize:12,color:DIM}}>{d.toLocaleDateString("uk-UA",{day:"numeric",month:"long",year:"numeric"})}</span>
                     </div>); })()}
                 </div>
 

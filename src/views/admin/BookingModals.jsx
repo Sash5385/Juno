@@ -1,5 +1,6 @@
 // Винесено з id4drive-admin-v5.jsx (без змін логіки).
 import { useState, useEffect, useMemo, useContext, useRef } from "react";
+import { durText, durClock, minutesText } from "../../units.js";
 import PhoneField from "../../PhoneField.jsx";
 import { MetalIcon } from "../../MetalIcon";
 import { update, onValue, off } from "firebase/database";
@@ -36,11 +37,11 @@ function DurPicker({ value, onChange, dark, min = 15, max = 480 }) {
     <div style={{display:"flex",flexWrap:"wrap",gap:6}}>
       <button type="button" onClick={()=>set(value - 15)} aria-label="Мінус 15 хвилин" style={{...pill(false),flex:"0 0 auto",minWidth:40,fontSize:16,fontWeight:800}}>−</button>
       {PRESETS.map(m => (
-        <button type="button" key={m} onClick={()=>set(m)} style={pill(value === m)}>{m}</button>
+        <button type="button" key={m} onClick={()=>set(m)} style={pill(value === m)}>{durClock(m)}</button>
       ))}
       <button type="button" onClick={()=>set(value + 15)} aria-label="Плюс 15 хвилин" style={{...pill(false),flex:"0 0 auto",minWidth:40,fontSize:16,fontWeight:800}}>+</button>
       {!PRESETS.includes(value) && (
-        <div style={{...pill(true),flex:"0 0 auto",cursor:"default"}}>{value} {"хв"}</div>
+        <div style={{...pill(true),flex:"0 0 auto",cursor:"default"}}>{durClock(value)}</div>
       )}
     </div>
   );
@@ -308,9 +309,9 @@ function BookingModal({ booking, onClose, onAction, settings, bookings, onViewSt
             {/* Info grid */}
             <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:8}}>
               {[
-                { label:"Дата",  val:`${day.num} ${day.month}`, sub:day.label },
+                { label:"Дата",  val:`${day.num} ${day.month}`, sub:day.fullLabel },
                 { label:"Час",   val:`${fmtTime(booking.startMin)}`, sub:`–${fmtTime(booking.startMin+durMinDisplay)}` },
-                { label:"Ціна",  val:`${money(price)}`, sub: mergeInfo ? `${mergeInfo.count} записи, ${durMinDisplay} хв` : booking.surcharge && discountAmtDisplay ? `+${money(booking.surcharge)} / −${money(discountAmtDisplay)}` : booking.surcharge ? `+${money(booking.surcharge)}` : discountAmtDisplay ? `−${money(discountAmtDisplay)} знижка` : (svc ? `${svc.duration} хв` : "—"), gold: !!booking.surcharge && !mergeInfo },
+                { label:"Ціна",  val:`${money(price)}`, sub: mergeInfo ? `${mergeInfo.count} записи, ${durText(durMinDisplay)}` : booking.surcharge && discountAmtDisplay ? `+${money(booking.surcharge)} / −${money(discountAmtDisplay)}` : booking.surcharge ? `+${money(booking.surcharge)}` : discountAmtDisplay ? `−${money(discountAmtDisplay)} знижка` : (svc ? durText(svc.duration) : "—"), gold: !!booking.surcharge && !mergeInfo },
               ].map(({ label, val, sub, gold }, i) => { const tc = [BLUE, PURPLE, GREEN][i]; return (
                 <div key={i} style={{
                   padding:"12px 4px",borderRadius:14,minWidth:0,
@@ -340,7 +341,7 @@ function BookingModal({ booking, onClose, onAction, settings, bookings, onViewSt
                 </div>
                 <div style={{display:"flex",gap:10,marginBottom:8}}>
                   <div style={{flex:1}}>
-                    <div style={{fontSize:11,fontWeight:700,letterSpacing:1,color:DIM,textTransform:"uppercase",marginBottom:5,textAlign:"center"}}>Тривалість, хв</div>
+                    <div style={{fontSize:11,fontWeight:700,letterSpacing:1,color:DIM,textTransform:"uppercase",marginBottom:5,textAlign:"center"}}>Тривалість, хвилин</div>
                     <input type="number" min={15} max={maxDurMin} step={5} value={draftDur}
                       onChange={e=>onDurChange(e.target.value)}
                       style={{width:"100%",textAlign:"center",padding:"9px 6px",borderRadius:10,border:"1px solid rgba(255,255,255,0.18)",background:"rgba(0,0,0,0.22)",color:"#fff",fontSize:14,fontWeight:800,fontFamily:"inherit"}}/>
@@ -359,7 +360,7 @@ function BookingModal({ booking, onClose, onAction, settings, bookings, onViewSt
                   <div style={{fontSize:12,color:"#ef4444",textAlign:"center",marginBottom:8,fontWeight:700}}>{durConflict}</div>
                 )}
                 <div style={{fontSize:11,color:DIM,textAlign:"center",marginBottom:10}}>
-                  {`Макс. тривалість зараз: ${maxDurMin} хв · ціна перераховується автоматично при зміні тривалості`}
+                  {`Найбільша тривалість зараз: ${durText(maxDurMin)} · ціна перераховується автоматично при зміні тривалості`}
                 </div>
                 <div style={{display:"flex",gap:8}}>
                   <button onClick={()=>setEditOpen(false)} style={{flex:1,padding:"9px",borderRadius:10,border:"none",cursor:"pointer",fontFamily:"inherit",background:"rgba(0,0,0,0.22)",color:DIM,fontSize:12.5,fontWeight:700}}>Скасувати</button>
@@ -394,11 +395,11 @@ function BookingModal({ booking, onClose, onAction, settings, bookings, onViewSt
                 const ax = bookingAddonTotals(booking);
                 return (
                   <div><MetalIcon name="plus" size={16} style={{marginRight:5}}/><b>{addonsLabel(normAddons(booking.addons))}</b>
-                    <span style={{color:DIM}}> · +{money(ax.price)}{ax.minutes>0?` · +${ax.minutes} хв`:""}</span>
+                    <span style={{color:DIM}}> · +{money(ax.price)}{ax.minutes>0?` · +${minutesText(ax.minutes)}`:""}</span>
                   </div>
                 );
               })()}
-              {bufferOf(booking) > 0 && <div style={{color:DIM}}><MetalIcon name="timer" size={16} style={{marginRight:5}}/>Перерва після запису: {bufferOf(booking)} хв</div>}
+              {bufferOf(booking) > 0 && <div style={{color:DIM}}><MetalIcon name="timer" size={16} style={{marginRight:5}}/>{`Перерва після запису: ${minutesText(bufferOf(booking))}`}</div>}
               {booking.packageId && <div><MetalIcon name="ticket" size={16} style={{marginRight:5}}/>{booking.packageError ? <span style={{color:ACCENT}}>Пакет «{booking.packageName}» не списано: {booking.packageError}</span> : <>З пакета «{booking.packageName}»</>}</div>}
             </div>
           )}
@@ -750,7 +751,7 @@ function NewBookingModal({ data, onClose, onConfirm, settings, bookings = [] }) 
   const fits = (d) => timeVal != null && timeVal + d <= weMin &&
     !(byDate[nbDateStr] || []).some(x => timeVal < x.startMin + x.durMin && timeVal + d > x.startMin);
   const selDate = new Date(today0); selDate.setDate(selDate.getDate() + dateOffset);
-  const dayLbl = `${_DLABELS[(selDate.getDay()+6)%7]}, ${selDate.getDate()} ${_MLABELS[selDate.getMonth()]}`;
+  const dayLbl = `${_DLABELS_FULL[(selDate.getDay()+6)%7]}, ${selDate.getDate()} ${_MLABELS[selDate.getMonth()]}`;
   const MONTHS = ["Січень","Лютий","Березень","Квітень","Травень","Червень","Липень","Серпень","Вересень","Жовтень","Листопад","Грудень"];
 
   // Стилі: симетричні кнопки на всю ширину
@@ -798,7 +799,7 @@ function NewBookingModal({ data, onClose, onConfirm, settings, bookings = [] }) 
       <span style={{display:"flex",flexDirection:"column",minWidth:0}}>
         <span>Повторити минулий запис</span>
         <span style={{fontSize:12,color:TEXT_DIM,fontWeight:600,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>
-          {lastSvc.name} · {fmtTime(lastB.startMin)}{!skipDT && lastB.date && <> · {_DLABELS[(new Date(lastB.date + "T12:00:00").getDay() + 6) % 7]}</>}
+          {lastSvc.name} · {fmtTime(lastB.startMin)}{!skipDT && lastB.date && <> · {_DLABELS_FULL[(new Date(lastB.date + "T12:00:00").getDay() + 6) % 7]}</>}
         </span>
       </span>
     </button>
@@ -935,7 +936,7 @@ function NewBookingModal({ data, onClose, onConfirm, settings, bookings = [] }) 
                 <span style={{overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{s.name}</span>
                 {!ok && <span style={{fontSize:11,color:RED,fontWeight:600}}>Не вміщається в цей час</span>}
               </span>
-              <span style={{fontSize:12,fontWeight:700,color:on?c:TEXT_FAINT,whiteSpace:"nowrap"}}>{money(s.price)} · {s.duration} хв</span>
+              <span style={{fontSize:12,fontWeight:700,color:on?c:TEXT_FAINT,whiteSpace:"nowrap"}}>{`${money(s.price)} · ${durClock(s.duration)}`}</span>
             </button>
           );
         })}
@@ -992,7 +993,7 @@ function NewBookingModal({ data, onClose, onConfirm, settings, bookings = [] }) 
                   <button key={a.id} type="button" onClick={()=>setAddonIds(ids=>on?ids.filter(x=>x!==a.id):[...ids,a.id])}
                     style={BTN({flexDirection:"column",gap:2,fontSize:13,...(ai === svcAddons.length - 1 && svcAddons.length % 2 === 1 && {gridColumn:"1 / -1"}),...(on ? {border:`1.5px solid ${GOLD}`,background:`${GOLD}1f`} : {color:TEXT_DIM})})}>
                     <span>{a.name}</span>
-                    <span style={{fontSize:11,opacity:0.75,fontWeight:600}}>{`${money(a.price)}${a.minutes>0?` · +${a.minutes} хв`:""}`}</span>
+                    <span style={{fontSize:11,opacity:0.75,fontWeight:600}}>{`${money(a.price)}${a.minutes>0?` · +${minutesText(a.minutes)}`:""}`}</span>
                   </button>
                 );
               })}
@@ -1011,7 +1012,7 @@ function NewBookingModal({ data, onClose, onConfirm, settings, bookings = [] }) 
 
         {selSvc && (
           <div>
-            <SL>{"Тривалість, хв"}</SL>
+            <SL>{"Тривалість"}</SL>
             <DurPicker value={dur} onChange={v=>setDurSel(v)}/>
           </div>
         )}
@@ -1029,7 +1030,7 @@ function NewBookingModal({ data, onClose, onConfirm, settings, bookings = [] }) 
           <div style={{display:"flex",alignItems:"center",gap:10,padding:"10px 13px",borderRadius:14,background:`${GOLD}14`,border:`1px solid ${GOLD}30`}}>
             <span style={{display:"inline-flex"}}><MetalIcon name="coin" size={22}/></span>
             <div style={{fontSize:15,fontWeight:800,color:GOLD}}>{money((pkgOn ? 0 : nbPrice) + axTotals.price)}</div>
-            <div style={{fontSize:12,color:TEXT_DIM}}>· {dur} хв</div>
+            <div style={{fontSize:12,color:TEXT_DIM}}>{`· ${durText(dur)}`}</div>
             {timeVal!=null && <div style={{marginLeft:"auto",fontSize:12,color:TEXT_DIM}}>{`${fmtTime(timeVal)} → ${fmtTime(timeVal + dur)}`}</div>}
           </div>
         )}

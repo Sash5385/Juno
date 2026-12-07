@@ -1,4 +1,5 @@
 import { useState, useEffect, useContext, useRef } from "react";
+import { durHoursText, hoursText, plural, BOOKINGS } from "../units.js";
 import { MetalIcon } from "../MetalIcon";
 import { onValue, get, update, push, increment } from "firebase/database";
 import { iRef, auth, loadBookingsArchive, withArchive } from "../firebase";
@@ -18,11 +19,11 @@ import { cur as curSym, money } from "../currency";
 import { useToast } from "../Toast";
 import { useConfirm } from "../ConfirmModal";
 
-const UK_MONTHS     = ["Січ","Лют","Бер","Кві","Тра","Чер","Лип","Сер","Вер","Жов","Лис","Гру"];
+const UK_MONTHS     = ["Січень","Лютий","Березень","Квітень","Травень","Червень","Липень","Серпень","Вересень","Жовтень","Листопад","Грудень"];
 const UK_WEEK_LABELS= ["Пн","Вт","Ср","Чт","Пт","Сб"];
 
 // ─── HELPERS ────────────────────────────────────────────────────
-const fmtK = n => n>=1000?money(`${(n/1000).toFixed(1)}к`, ' '):`${money(n, ' ')}`;
+const fmtK = n => money(Math.round(n || 0), ' '); // повна сума, без скорочення «к»
 
 // «20 записів» / «2 записи» / «1 запис» — українська множина
 function zapysiv(n) {
@@ -62,7 +63,7 @@ function IncomeBars({ data, title, todayKey, c, detail }) {
       <div style={{display:"flex",gap:data.length > 20 ? 2 : 4,marginTop:4}}>
         {data.map((d, i) => (
           <span key={i} style={{flex:1,minWidth:0,fontSize:10,color:c.DIM,textAlign:"center",whiteSpace:"nowrap",overflow:"visible"}}>
-            {i === data.length - 1 || (i % step === 0 && data.length - 1 - i >= Math.ceil(step / 2)) ? d.label : ""}
+            {i === data.length - 1 || (i % step === 0 && data.length - 1 - i >= Math.ceil(step / 2)) ? (d.axis ?? d.label) : ""}
           </span>
         ))}
       </div>
@@ -88,7 +89,7 @@ function DayDetail({ groups, c }) {
                 <span style={{width:10,height:10,borderRadius:"50%",background:g.color || c.GOLD,flexShrink:0}}/>
                 <span style={{flex:1,minWidth:0}}>
                   <span style={{display:"block",fontSize:13,fontWeight:800,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{g.name}</span>
-                  <span style={{display:"block",fontSize:11,color:c.DIM,marginTop:1}}>{g.n} зап. · {g.hours} год</span>
+                  <span style={{display:"block",fontSize:11,color:c.DIM,marginTop:1}}>{`${g.n} ${plural(g.n, BOOKINGS)} · ${durHoursText(g.hours)}`}</span>
                 </span>
                 <span style={{fontSize:14,fontWeight:900,color:c.GOLD,whiteSpace:"nowrap"}}>{money(g.sum)}</span>
                 <span style={{fontSize:12,color:c.DIM,transform:isOpen?"rotate(90deg)":"none",transition:"transform .2s"}}>›</span>
@@ -241,7 +242,7 @@ function computeYearData(bookings, offsetYears = 0, svcs) {
   const buckets = Array.from({length: 12}, (_, i) => {
     const d = new Date(now.getFullYear() + offsetYears, now.getMonth() - 11 + i, 1);
     const key = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
-    return { key, label: UK_MONTHS[d.getMonth()] };
+    return { key, label: UK_MONTHS[d.getMonth()], axis: String(d.getMonth() + 1).padStart(2, '0') }; // на осі — номер місяця, повна назва — у підказці
   });
   return aggregateBuckets(buckets, bookings, b => (b.date||"").slice(0, 7), svcs);
 }
@@ -835,7 +836,7 @@ export default function StatsView({ onViewStudent, direction } = {}) {
             })}
           </div>
           <div style={{display:"flex",gap:10,justifyContent:"center",flexWrap:"wrap",rowGap:4,marginTop:8}}>
-            {[[CAL_SCALE[0],`до ${calTiers.r} год`],[CAL_SCALE[1],`до ${calTiers.y} год`],[CAL_SCALE[2],`більше ${calTiers.y} год`]].map(([c,l])=>(
+            {[[CAL_SCALE[0],`до ${hoursText(calTiers.r)}`],[CAL_SCALE[1],`до ${hoursText(calTiers.y)}`],[CAL_SCALE[2],`понад ${hoursText(calTiers.y)}`]].map(([c,l])=>(
               <button key={c} type="button" onClick={()=>setTiersEdit(v=>!v)} style={{fontSize:11,color:FAINT,fontWeight:700,display:"flex",alignItems:"center",gap:4,background:"none",border:"none",padding:0,cursor:"pointer",fontFamily:"inherit"}}>
                 <i style={{width:8,height:8,borderRadius:3,background:c,display:"inline-block"}}/>{l}
               </button>
@@ -851,16 +852,16 @@ export default function StatsView({ onViewStudent, direction } = {}) {
                 <i style={{width:10,height:10,borderRadius:3,background:color,flexShrink:0}}/>
                 <span style={{flex:1,fontSize:12.5,color:TEXT,fontWeight:600}}>{label}</span>
                 <button type="button" disabled={val<=min} onClick={()=>set(val-1)} style={{width:32,height:30,borderRadius:8,border:`1px solid ${BORDER}`,background:SURF_HI,color:TEXT,fontSize:16,cursor:"pointer",opacity:val<=min?0.4:1}}>−</button>
-                <span style={{minWidth:44,textAlign:"center",fontSize:13,fontWeight:800,color:TEXT}}>{val} год</span>
+                <span style={{minWidth:44,textAlign:"center",fontSize:13,fontWeight:800,color:TEXT}}>{hoursText(val)}</span>
                 <button type="button" disabled={val>=max} onClick={()=>set(val+1)} style={{width:32,height:30,borderRadius:8,border:`1px solid ${BORDER}`,background:SURF_HI,color:TEXT,fontSize:16,cursor:"pointer",opacity:val>=max?0.4:1}}>+</button>
               </div>
             );
             return (
               <div style={{marginTop:9,padding:"10px 11px",borderRadius:12,border:`1px solid ${BORDER}`,background:"rgba(255,255,255,0.03)",display:"flex",flexDirection:"column",gap:8}}>
                 <div style={{fontSize:11,color:DIM,fontWeight:700,letterSpacing:0.5,textTransform:"uppercase"}}>Кольори днів за годинами роботи</div>
-                {stepper("Світлий — до", CAL_SCALE[0], calTiers.r, v=>saveTiers({ r:v, y:Math.max(calTiers.y, v+1) }), 1, 23)}
-                {stepper("Середній — до", CAL_SCALE[1], calTiers.y, v=>saveTiers({ r:Math.min(calTiers.r, v-1), y:v }), 2, 24)}
-                <div style={{fontSize:11.5,color:DIM}}>Насичений — більше {calTiers.y} год</div>
+                {stepper("Світлий — до, годин", CAL_SCALE[0], calTiers.r, v=>saveTiers({ r:v, y:Math.max(calTiers.y, v+1) }), 1, 23)}
+                {stepper("Середній — до, годин", CAL_SCALE[1], calTiers.y, v=>saveTiers({ r:Math.min(calTiers.r, v-1), y:v }), 2, 24)}
+                <div style={{fontSize:11.5,color:DIM}}>{`Насичений — понад ${hoursText(calTiers.y)}`}</div>
               </div>
             );
           })()}
@@ -893,7 +894,7 @@ export default function StatsView({ onViewStudent, direction } = {}) {
             </div>
             <div style={{display:"grid",gridTemplateColumns:"repeat(4,minmax(0,1fr))",gap:6}}>
               {miniTile(r.lessons, "записів")}
-              {miniTile(fmtK(r.avg), "сер. чек")}
+              {miniTile(fmtK(r.avg), "середній чек")}
               {miniTile(r.load == null ? "—" : `${r.load}%`, "зайнятість", r.load == null ? DIM : r.load >= 75 ? GREEN : r.load >= 40 ? GOLD : RED)}
               {miniTile(r.lost, "скас./неявки", r.lost ? GOLD : TEXT)}
             </div>
@@ -1212,7 +1213,7 @@ export default function StatsView({ onViewStudent, direction } = {}) {
             <Hint style={{margin:"2px 0 8px"}}>Скільки клієнтів, що прийшли вперше в цьому місяці, ходять досі</Hint>
             {coh.map(c => (
               <div key={c.month} style={{display:"flex",alignItems:"center",gap:8,padding:"4px 0"}}>
-                <span style={{width:34,fontSize:12,color:DIM,fontWeight:700}}>{UK_MONTHS[c.month]}</span>
+                <span style={{width:72,flexShrink:0,fontSize:12,color:DIM,fontWeight:700}}>{UK_MONTHS[c.month]}</span>
                 <div style={{flex:1,height:8,borderRadius:4,background:BG_DEEP,boxShadow:SI,overflow:"hidden"}}><div style={{height:"100%",width:`${c.pct || 0}%`,background:TEAL_C,borderRadius:4}}/></div>
                 <span style={{width:40,textAlign:"right",fontSize:12,fontWeight:800,color:TEXT}}>{c.pct == null ? "—" : `${c.pct}%`}</span>
                 <span style={{width:38,textAlign:"right",fontSize:11,color:DIM}}>{c.total ? `${c.kept}/${c.total}` : ""}</span>
@@ -1269,7 +1270,7 @@ export default function StatsView({ onViewStudent, direction } = {}) {
             <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:10}}>
               <div style={{fontSize:11,color:FAINT,letterSpacing:1,textTransform:"uppercase",fontWeight:700}}>Топ-5 клієнтів</div>
               <div style={{display:"flex",gap:5}}>
-                {[["paid",curSym()],["lessons","год"]].map(([k,l])=>(
+                {[["paid",curSym()],["lessons","години"]].map(([k,l])=>(
                   <button key={k} onClick={()=>setTopBy(k)} style={{
                     minWidth:36, padding:"7px 11px", borderRadius:8, border:"none", cursor:"pointer", fontSize:11, fontWeight:700, fontFamily:"inherit",
                     background:topBy===k?GOLD:`linear-gradient(145deg,${SURF_HI},${SURFACE})`,
@@ -1314,8 +1315,8 @@ export default function StatsView({ onViewStudent, direction } = {}) {
                   </div>
                   <div style={{flexShrink:0,textAlign:"right"}}>
                     {topBy === 'lessons'
-                      ? <><div style={{fontSize:12,fontWeight:800,color:BLUE}}>{s.hours} год</div><div style={{fontSize:11,color:FAINT}}>{fmtK(s.paid)}</div></>
-                      : <><div style={{fontSize:12,fontWeight:800,color:GOLD}}>{fmtK(s.paid)}</div><div style={{fontSize:11,color:FAINT}}>{s.hours} год</div></>
+                      ? <><div style={{fontSize:12,fontWeight:800,color:BLUE}}>{durHoursText(s.hours)}</div><div style={{fontSize:11,color:FAINT}}>{fmtK(s.paid)}</div></>
+                      : <><div style={{fontSize:12,fontWeight:800,color:GOLD}}>{fmtK(s.paid)}</div><div style={{fontSize:11,color:FAINT}}>{durHoursText(s.hours)}</div></>
                     }
                   </div>
                 </div>

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, lazy, Suspense, createContext, useContext, startTransition } from "react";
+import { hoursText, plural, HOURS, MASTERS } from "./units.js";
 import { useAllCols, setAllCols, allColsEffective, DAY_OPTS, COL_OPTS, clampDays } from "./allCols";
 import { tr as trI18n } from "./i18n";
 import { MetalIcon } from "./MetalIcon";
@@ -496,10 +497,10 @@ function TopBar({ tab, onChange, settings, setSettings, allCount = 0 }) {
               // Дві кнопки-вибору замість 10 дрібних: «Масштаб ▾» і «Днів ▾» — тап відкриває список варіантів
               const totalH = (settings.workEnd - settings.workStart) * 60;
               const curH = settings.autoHourHeight ? null : [8,10,12,14].find(n => Math.abs(settings.hourHeightPx - Math.round(totalH / n)) < 5) || null;
-              const hLabel = settings.autoHourHeight ? "Авто" : curH ? `${curH} год` : "Свій";
+              const hLabel = settings.autoHourHeight ? "Авто" : curH ? hoursText(curH) : "Свій";
               const isAll = allCount > 1;
               const dCur = isAll ? allColsEffective(allPick, allCount, settings.daysShown, window.innerWidth < 480) : clampDays(settings.daysShown);
-              const dLabel = isAll ? `${dCur} майстр.` : `${dCur} ${daysWord(dCur)}`;
+              const dLabel = isAll ? `${dCur} ${plural(dCur, MASTERS)}` : `${dCur} ${daysWord(dCur)}`;
               // Три однакові металеві кнопки: «Масштаб ▾» · «Календар» (портал з розкладу) · «Показати ▾»
               const pickBtn = (key, title, label, color) => (
                 <button data-help={key === "h" ? "hours" : "days"} aria-label={title} onClick={() => setPick(p => p === key ? null : key)} className="tb-metal" style={{
@@ -522,9 +523,9 @@ function TopBar({ tab, onChange, settings, setSettings, allCount = 0 }) {
                   {pick && (() => {
                     const opts = (pick === "h"
                       ? [["auto","Авто","весь день", settings.autoHourHeight, () => setSettings(s=>({...s,autoHourHeight:true}))],
-                         ...[8,10,12,14].map(n => [n, `${n}`, "год", curH === n, () => setSettings(s=>({...s,autoHourHeight:false,hourHeightPx:Math.round((s.workEnd-s.workStart)*60/n)}))])]
+                         ...[8,10,12,14].map(n => [n, `${n}`, plural(n, HOURS), curH === n, () => setSettings(s=>({...s,autoHourHeight:false,hourHeightPx:Math.round((s.workEnd-s.workStart)*60/n)}))])]
                       : isAll
-                        ? COL_OPTS().filter(n => n <= allCount).map(n => [n, `${n}`, "майстр.", dCur === n, () => setAllCols(n)])
+                        ? COL_OPTS().filter(n => n <= allCount).map(n => [n, `${n}`, plural(n, MASTERS), dCur === n, () => setAllCols(n)])
                         : DAY_OPTS().map(n => [n, `${n}`, daysWord(n), dCur === n, () => setSettings(s=>({...s,daysShown:n}))]));
                     const title = pick === "h" ? "Масштаб — скільки годин на екрані" : isAll ? "Скільки майстрів на екрані" : "Скільки днів на екрані";
                     const close = () => setPick(null);

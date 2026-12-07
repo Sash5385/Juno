@@ -1,4 +1,5 @@
 import { useState, useRef, useContext, useEffect } from "react";
+import { hoursText } from "../units.js";
 import { MetalIcon } from "../MetalIcon";
 import { get, set, push, update, increment } from "firebase/database";
 import { iRef, loadBookingsArchive, withArchive } from "../firebase";
@@ -51,7 +52,7 @@ const CHANNELS = [
 ];
 
 const TRIGGERS = [
-  { id:"auto_reminder",  label:"Авто: за N год до запису" },
+  { id:"auto_reminder",  label:"Авто: за N годин до запису" },
   { id:"auto_confirm",   label:"Авто: після підтвердження" },
   { id:"auto_cancel",    label:"Авто: після скасування" },
   { id:"auto_welcome",   label:"Авто: при реєстрації" },
@@ -62,9 +63,9 @@ const TRIGGERS = [
 const VARS = ["{ім'я}","{дата}","{час}","{послуга}","{ціна}","{майстер}"];
 
 const INIT_TEMPLATES = [
-  { id:"t1", catId:"reminder", title:"Нагадування за 24 год", channel:"chat", trigger:"auto_reminder", reminderHours:24, active:true,
+  { id:"t1", catId:"reminder", title:"Нагадування за 24 години", channel:"chat", trigger:"auto_reminder", reminderHours:24, active:true,
     body:"Привіт, {ім'я}! 🔔 Нагадуємо про запис завтра {дата} о {час}. Чекаємо на тебе! Якщо потрібно перенести — напиши нам." },
-  { id:"t2", catId:"reminder", title:"Нагадування за 2 год",  channel:"chat", trigger:"auto_reminder", reminderHours:2, active:true,
+  { id:"t2", catId:"reminder", title:"Нагадування за 2 години",  channel:"chat", trigger:"auto_reminder", reminderHours:2, active:true,
     body:"🔔 Нагадуємо: запис сьогодні о {час}. Майстер: {майстер}" },
   { id:"t3", catId:"confirm",  title:"Підтвердження запису",  channel:"chat", trigger:"auto_confirm",  active:true,
     body:"✅ {ім'я}, твій запис підтверджено!\n📅 {дата} о {час}\n💼 {послуга} — {ціна} ₴\nЧекаємо!" },
@@ -133,7 +134,7 @@ const VAR_LABELS = [
 const VAR_RESCHED = [{ v:"{стара дата}", label:"Стара дата" }, { v:"{старий час}", label:"Старий час" }];
 let SAMPLE_MASTER = ""; // ім'я майстра з профілю — для прикладу; порожнє → речення з {майстер} прибирається
 // приклад для попереднього перегляду
-const sampleVars = () => ({ "ім'я":tr("Олексій"), "дата":new Date(2026,9,5).toLocaleDateString("uk",{day:"numeric",month:"long",weekday:"short"}), "час":"14:00", "послуга":tr("Стандарт"), "ціна":"900", "майстер":SAMPLE_MASTER, "інструктор":SAMPLE_MASTER, "стара дата":new Date(2026,9,3).toLocaleDateString("uk",{day:"numeric",month:"long",weekday:"short"}), "старий час":"12:00" });
+const sampleVars = () => ({ "ім'я":tr("Олексій"), "дата":new Date(2026,9,5).toLocaleDateString("uk",{day:"numeric",month:"long",weekday:"long"}), "час":"14:00", "послуга":tr("Стандарт"), "ціна":"900", "майстер":SAMPLE_MASTER, "інструктор":SAMPLE_MASTER, "стара дата":new Date(2026,9,3).toLocaleDateString("uk",{day:"numeric",month:"long",weekday:"long"}), "старий час":"12:00" });
 // приклад для попереднього перегляду: спершу переклад шаблону (з {змінними}), потім підстановка зразків
 // ключі словника зберігають переноси як «\\n», тож шукаємо переклад із такою формою
 const trBody = b => { const e = String(b || "").replace(/\n/g, "\\n"); const r = tr(e); return r === e ? String(b || "") : r.replace(/\\n/g, "\n"); };
@@ -180,7 +181,7 @@ async function nextBookingVars(uid) {
     }
     if (!next) return {};
     const vars = {
-      "дата": new Date(`${next.date}T00:00:00`).toLocaleDateString("uk",{day:"numeric",month:"long",weekday:"short"}),
+      "дата": new Date(`${next.date}T00:00:00`).toLocaleDateString("uk",{day:"numeric",month:"long",weekday:"long"}),
       "час": next.time,
     };
     if (next.serviceName || next.service) vars["послуга"] = next.serviceName || next.service;
@@ -346,7 +347,7 @@ function EditModal({ tpl, onSave, onClose }) {
       <div style={{marginBottom:14}}>
         <div style={{fontSize:11,color:"rgba(255,255,255,0.74)",letterSpacing:1,marginBottom:6}}>НАЗВА ШАБЛОНУ</div>
         <Inset style={{padding:"4px 14px"}}>
-          <input value={form.title} onChange={e=>upd("title",e.target.value)} placeholder="Наприклад: Нагадування за 24 год"
+          <input value={form.title} onChange={e=>upd("title",e.target.value)} placeholder="Наприклад: Нагадування за 24 години"
             style={{width:"100%",background:"transparent",border:"none",outline:"none",color:TEXT,fontSize:15,fontWeight:800,padding:"10px 0",fontFamily:"inherit"}}/>
         </Inset>
       </div>
@@ -402,7 +403,7 @@ function EditModal({ tpl, onSave, onClose }) {
                 background:(form.reminderHours??24)===h?`linear-gradient(135deg,${BLUE}33,${BLUE}14)`:`linear-gradient(135deg,${SURF_HI},${SURFACE})`,
                 color:(form.reminderHours??24)===h?BLUE:DIM,fontSize:12,fontWeight:700,
                 borderLeft:(form.reminderHours??24)===h?`3px solid ${BLUE}`:"3px solid transparent"
-              }}>{h===24?"За 24 год":"За 2 год"}</button>
+              }}>{h===24?"За 24 години":"За 2 години"}</button>
             ))}
           </div>
         </div>
@@ -544,7 +545,7 @@ function SimpleEditModal({ tpl, stdBody, onSave, onClose }) {
                   background:hours===h?`linear-gradient(135deg,${BLUE}33,${BLUE}14)`:`linear-gradient(135deg,${SURF_HI},${SURFACE})`,
                   color:hours===h?BLUE:DIM,fontSize:12,fontWeight:700,
                   borderLeft:hours===h?`3px solid ${BLUE}`:"3px solid transparent"
-                }}>{h} год</button>
+                }}>{hoursText(h)}</button>
               ))}
             </div>
           </div>
@@ -711,7 +712,7 @@ export default function TemplatesView() {
   const snip = tpl => renderSample(tpl.body);
   const reminders = list.filter(isRem).sort((a, b) => (b.reminderHours ?? 24) - (a.reminderHours ?? 24));
   const addReminder = () => setTemplates(ts => [...ts, { id:"rm"+Date.now().toString(36), catId:"reminder", title:"Нагадування", channel:"chat", trigger:"auto_reminder", reminderHours:1, active:true, body: stdBody("t2") }]);
-  const hrsLabel = h => `За ${h} год до запису`;
+  const hrsLabel = h => `За ${hoursText(h)} до запису`;
 
 
   return (

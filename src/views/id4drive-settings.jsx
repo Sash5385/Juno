@@ -1,4 +1,5 @@
 import { useState, useContext, useEffect, useRef } from "react";
+import { durHoursText, minutesText, plural, HOURS } from "../units.js";
 import { MetalIcon } from "../MetalIcon";
 import { tr } from "../i18n";
 import { TAG_COLORS, TAG_ICONS, DEFAULT_TAGS, AUTO_TAG_IDS, normalizeTags } from "../tags";
@@ -47,14 +48,14 @@ const DIRECTION_PRESETS = {
   education: {
     services: [
       { name:"Пробний урок", duration:30, price:0, colorId:"teal" },
-      { name:"Урок 60 хв", duration:60, price:400, colorId:"green" },
-      { name:"Урок 90 хв", duration:90, price:550, colorId:"yellow" },
+      { name:"Урок 60 хвилин", duration:60, price:400, colorId:"green" },
+      { name:"Урок 90 хвилин", duration:90, price:550, colorId:"yellow" },
     ],
     tags: [{ icon:"📝", label:"Домашнє завдання", colorId:"blue" }, { icon:"🎯", label:"Пробний", colorId:"purple" }],
   },
   consult: {
     services: [
-      { name:"Експрес-консультація 30 хв", duration:30, price:300, colorId:"teal" },
+      { name:"Експрес-консультація 30 хвилин", duration:30, price:300, colorId:"teal" },
       { name:"Первинна консультація", duration:60, price:700, colorId:"green" },
       { name:"Повторний сеанс", duration:60, price:600, colorId:"blue" },
     ],
@@ -471,7 +472,7 @@ export function WeekScheduleEditor({ weekSchedule, updDay, setWeek, step = 30, s
   const day = weekSchedule[sel];
   const lS = day.lunchStart ?? 12, lE = day.lunchEnd ?? 13;
   const fmt = x => `${String(Math.floor(x)).padStart(2,"0")}:${x % 1 >= 0.5 ? "30" : "00"}`;
-  const fmtHM = h => { const m = Math.round(h * 60); const H = Math.floor(m / 60), M = m % 60; return M ? `${H} год ${M} хв` : `${H} год`; };
+  const fmtHM = durHoursText;
   const hrs = d => d.enabled ? Math.max(0, d.end - d.start - (d.lunchEnabled ? Math.max(0, (d.lunchEnd ?? 13) - (d.lunchStart ?? 12)) : 0)) : 0;
   const total = weekSchedule.reduce((s, d) => s + hrs(d), 0);
   const slots = day.enabled ? daySlotStarts(day) : [];
@@ -508,7 +509,8 @@ export function WeekScheduleEditor({ weekSchedule, updDay, setWeek, step = 30, s
               transform:on?"translateY(-2px)":"none",transition:"all .15s",
             }}>
               <span style={{fontSize:14,fontWeight:800,color:on?"#0b1a08":d.enabled?"#fff":FAINT}}>{n}</span>
-              <span style={{fontSize:11,fontWeight:700,color:on?"#0b1a08":FAINT}}>{d.enabled ? `${Math.round(hrs(d) * 10) / 10}г` : "—"}</span>
+              {/* вузька плитка: число й слово окремими рядками — без скорочення «г» */}
+              <span style={{fontSize:11,fontWeight:700,color:on?"#0b1a08":FAINT,lineHeight:1.05,textAlign:"center"}}>{d.enabled ? <>{String(Math.round(hrs(d) * 10) / 10).replace(".", ",")}<br/><span style={{fontSize:9}}>{plural(Math.round(hrs(d) * 10) / 10, HOURS)}</span></> : "—"}</span>
             </button>
           );
         })}
@@ -574,7 +576,7 @@ export function WeekScheduleEditor({ weekSchedule, updDay, setWeek, step = 30, s
               ));
             })()}
             {gaps.map((g, i) => (
-              <div key={i} style={{fontSize:11,color:GOLD,marginTop:6,display:"flex",alignItems:"flex-start",gap:5}}><MetalIcon name="warn" size={16}/><span>{fmt(g[0]/60)}–{fmt(g[1]/60)} без слота (не вміщається запис 1 год)</span></div>
+              <div key={i} style={{fontSize:11,color:GOLD,marginTop:6,display:"flex",alignItems:"flex-start",gap:5}}><MetalIcon name="warn" size={16}/><span>{fmt(g[0]/60)}–{fmt(g[1]/60)} без слота (не вміщається запис на 1 годину)</span></div>
             ))}
           </div>
       )}
@@ -1198,7 +1200,7 @@ select{color-scheme:dark}
           <div style={{borderRadius:14,padding:"12px 14px",marginBottom:5,background:`linear-gradient(145deg,${SURF_HI},${SURFACE})`,boxShadow:SO}}>
             <div style={{display:"flex",justifyContent:"space-between",marginBottom:8}}>
               <span style={{fontSize:14,fontWeight:600,color:TEXT}}>{t('set.snap.label')}</span>
-              <span style={{fontSize:15,fontWeight:800,color:ACC_HI}}>{settings.snapMin} {t('min')}</span>
+              <span style={{fontSize:15,fontWeight:800,color:ACC_HI}}>{minutesText(settings.snapMin)}</span>
             </div>
             <div style={{display:"grid",gridTemplateColumns:"repeat(6,minmax(0,1fr))",gap:5}}>
               {[1,5,10,15,30,60].map(v=>(<button key={v} onClick={()=>upd("snapMin",v)} style={{padding:"9px 0",borderRadius:10,border:`1px solid ${settings.snapMin===v?"transparent":BORDER}`,cursor:"pointer",fontSize:11.5,fontWeight:700,fontFamily:"inherit",whiteSpace:"nowrap",minWidth:0,background:settings.snapMin===v?`linear-gradient(145deg,${ACC_HI},${ACCENT})`:SURFACE,color:settings.snapMin===v?(BTN_TX||"#fff"):DIM}}>{v} {t('min')}</button>))}
@@ -1207,7 +1209,7 @@ select{color-scheme:dark}
           <div style={{borderRadius:14,padding:"12px 14px",background:`linear-gradient(145deg,${SURF_HI},${SURFACE})`,boxShadow:SO}}>
             <div style={{display:"flex",justifyContent:"space-between",marginBottom:8}}>
               <span style={{fontSize:14,fontWeight:600,color:TEXT}}>Крок слота (довгий тап)</span>
-              <span style={{fontSize:15,fontWeight:800,color:TEAL}}>{settings.slotCreateStep ?? 30} хв</span>
+              <span style={{fontSize:15,fontWeight:800,color:TEAL}}>{minutesText(settings.slotCreateStep ?? 30)}</span>
             </div>
             <div style={{display:"grid",gridTemplateColumns:"repeat(5,minmax(0,1fr))",gap:5}}>
               {[5,10,15,30,60].map(v=>(<button key={v} onClick={()=>upd("slotCreateStep",v)} style={{padding:"9px 0",borderRadius:10,border:`1px solid ${(settings.slotCreateStep??30)===v?"transparent":BORDER}`,cursor:"pointer",fontSize:11.5,fontWeight:700,fontFamily:"inherit",whiteSpace:"nowrap",minWidth:0,background:(settings.slotCreateStep??30)===v?`linear-gradient(145deg,${ACC_HI},${ACCENT})`:SURFACE,color:(settings.slotCreateStep??30)===v?(BTN_TX||"#fff"):DIM}}>{v} {t('min')}</button>))}
@@ -1772,7 +1774,7 @@ select{color-scheme:dark}
               value={profile?.terms ?? ""}
               onChange={e=>updProfile("terms", e.target.value)}
               rows={7}
-              placeholder="Наприклад: скасування пізніше ніж за 24 год оплачується повністю; запізнення не продовжує запис; при собі мати документ, що посвідчує особу…"
+              placeholder="Наприклад: скасування пізніше ніж за 24 години оплачується повністю; запізнення не продовжує запис; при собі мати документ, що посвідчує особу…"
               style={{width:"100%",boxSizing:"border-box",background:BG_DEEP,border:"none",outline:"none",color:TEXT,fontSize:12,padding:"10px 12px",borderRadius:10,boxShadow:SI,resize:"vertical",fontFamily:"inherit",lineHeight:1.5,marginBottom:6}}
             />
             {showHint && <Hint>Порожнє поле — блок «Умови відвідування» просто не покажеться на сайті.</Hint>}

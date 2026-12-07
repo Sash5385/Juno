@@ -61,14 +61,14 @@ function extraDemoClients() {
 }
 
 const SERVICES = [
-  { id: "sv1", name: "Стандарт 1 год", type: "school",  duration: 60,  price: 600,  colorId: "green",  active: true, description: "Стандартний запис",
-    addons: [{ id: "ad1", name: "Додаткові матеріали", price: 150, minutes: 0 }, { id: "ad2", name: "Подовження +30 хв", price: 300, minutes: 30 }] },
-  { id: "sv2", name: "Стандарт 2 год", type: "school",  duration: 120, price: 1100, colorId: "green",  active: true, description: "Подвійний запис" },
-  { id: "sv3", name: "Індивідуальний 1 год", type: "private", duration: 60,  price: 800,  colorId: "yellow", active: true, description: "Індивідуальний запис",
-    addons: [{ id: "ad3", name: "Подовження +15 хв", price: 150, minutes: 15 }], bufferMin: 15 },
-  { id: "sv5", name: "Індивідуальний 1,5 год", type: "private", duration: 90, price: 1200, colorId: "purple", active: true, description: "Розширений запис" },
-  { id: "sv4", name: "Індивідуальний 2 год", type: "private", duration: 120, price: 1500, colorId: "yellow", active: true, description: "Розширений запис із підготовкою" },
-  { id: "sv6", name: "Груповий запис 1 год", type: "school", duration: 60, price: 300, colorId: "teal", active: true, description: "Група до 6 клієнтів", capacity: 6 },
+  { id: "sv1", name: "Стандарт 1 година", type: "school",  duration: 60,  price: 600,  colorId: "green",  active: true, description: "Стандартний запис",
+    addons: [{ id: "ad1", name: "Додаткові матеріали", price: 150, minutes: 0 }, { id: "ad2", name: "Подовження +30 хвилин", price: 300, minutes: 30 }] },
+  { id: "sv2", name: "Стандарт 2 години", type: "school",  duration: 120, price: 1100, colorId: "green",  active: true, description: "Подвійний запис" },
+  { id: "sv3", name: "Індивідуальний 1 година", type: "private", duration: 60,  price: 800,  colorId: "yellow", active: true, description: "Індивідуальний запис",
+    addons: [{ id: "ad3", name: "Подовження +15 хвилин", price: 150, minutes: 15 }], bufferMin: 15 },
+  { id: "sv5", name: "Індивідуальний 1,5 години", type: "private", duration: 90, price: 1200, colorId: "purple", active: true, description: "Розширений запис" },
+  { id: "sv4", name: "Індивідуальний 2 години", type: "private", duration: 120, price: 1500, colorId: "yellow", active: true, description: "Розширений запис із підготовкою" },
+  { id: "sv6", name: "Груповий запис 1 година", type: "school", duration: 60, price: 300, colorId: "teal", active: true, description: "Група до 6 клієнтів", capacity: 6 },
 ];
 
 // Пресети сфер: ті самі id послуг (sv1–sv6) і тривалості, щоб генератор записів працював без змін;
@@ -89,7 +89,7 @@ const PRESETS = {
     svc("sv4", "Біоревіталізація", 2800, "Препарат за погодженням"), svc("sv6", "Масаж обличчя", 600, "Класичний") ] },
   tutor: { profile: { name: "Андрій Ткачук", address: "Онлайн · Zoom", experience: 8 }, direction: "education", services: [
     svc("sv1", "Математика, 1 урок", 400, "5–9 клас"), svc("sv2", "Підготовка до НМТ, 2 уроки", 900, "Математика, НМТ"),
-    svc("sv3", "Англійська, 1 урок", 500, "Розмовна практика"), svc("sv5", "Англійська інтенсив 1,5 год", 700, "Граматика + говоріння"),
+    svc("sv3", "Англійська, 1 урок", 500, "Розмовна практика"), svc("sv5", "Англійська інтенсив 1,5 години", 700, "Граматика + говоріння"),
     svc("sv4", "НМТ англійська, 2 уроки", 1000, "Тести й аудіювання"), svc("sv6", "Груповий урок", 200, "До 6 учнів") ] },
   psy: { profile: { name: "Марія Левченко", address: "Київ, Печерськ · онлайн", experience: 10 }, direction: "consult", services: [
     svc("sv1", "Консультація психолога", 900, "50 хвилин"), svc("sv2", "Подвійна сесія", 1700, "Для пар або глибокої роботи"),
@@ -100,7 +100,7 @@ const PRESET = PRESETS[demoPreset()] || null;
 if (PRESET) for (const o of PRESET.services) Object.assign(SERVICES.find((s) => s.id === o.id), o, { addons: undefined });
 
 const NOTES = ["Уточнити побажання", "Повторний візит", "Підготувати матеріали", "Додаткові деталі в чаті", "Другий етап роботи", "Коригування за результатом"];
-const STUDENT_NOTES = ["Чи можна на 10 хв пізніше?", "Буду з другом", "Хочу обговорити деталі на місці"];
+const STUDENT_NOTES = ["Чи можна на 10 хвилин пізніше?", "Буду з другом", "Хочу обговорити деталі на місці"];
 
 // Шаблон дня: Пн–Пт 9–19 з обідом 13–14, Сб 10–16 без обіду, Нд вихідний
 function dayTemplate(date) {

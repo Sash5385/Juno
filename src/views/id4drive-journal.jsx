@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useContext } from "react";
+import { dateText } from "../units.js";
+import { durHoursText } from "../units.js";
 import { MetalIcon } from "../MetalIcon";
 import { createPortal } from "react-dom";
 import { onValue } from "firebase/database";
@@ -95,9 +97,9 @@ function buildEvents(data, ownerUid) {
       const name = typeof rawName === "string" || typeof rawName === "number" ? String(rawName) : "Без імені";
       // Дата запису коротко, без року: «чт 26.11»
       const dateStr = typeof b.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(b.date)
-        ? `${WD[new Date(b.date + "T12:00:00").getDay()]} ${b.date.slice(8,10)}.${b.date.slice(5,7)}` : "";
+        ? dateText(new Date(b.date + "T12:00:00")) : "";
       const durH = b.durationHours ?? (b.durMin ? b.durMin / 60 : null);
-      const durStr = durH ? tr(` · ${durH} год`) : "";
+      const durStr = durH ? tr(` · ${durHoursText(durH)}`) : "";
       // Послуга, ціна і майстер (салон) — щоб запис у журналі було видно повністю
       const svc = b.serviceName ? ` · ${b.serviceName}` : "";
       const price = Number(b.price) > 0 ? ` · ${money(b.price)}` : "";

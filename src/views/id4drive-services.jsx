@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, useContext } from "react";
+import { durText, minutesText } from "../units.js";
 import { MetalIcon } from "../MetalIcon";
 import { get, set } from "firebase/database";
 import { iRef } from "../firebase";
@@ -31,7 +32,7 @@ const INIT_SERVICES = [
 
 const REBOOK_OPTIONS = [0,14,21,30,45,60,90];
 const rebookOf = svc => { const d = Math.round(Number(svc?.rebookDays)); return d > 0 ? Math.min(365, d) : 0; };
-const fmtDur = min => { const h=Math.floor(min/60),m=min%60; return h===0?`${m} хв`:m?`${h} год ${m} хв`:`${h} год`; };
+const fmtDur = durText;
 
 // ─── ICONS ──────────────────────────────────────────────────────
 const makeIc = () => ({
@@ -138,7 +139,7 @@ function ServiceFormModal({ svc, onSave, onClose }) {
           <Inset style={{padding:"10px 14px",display:"flex",alignItems:"center",gap:6}}>
             <input type="number" value={form.duration} min={5} max={480} onChange={e=>upd("duration",+e.target.value)}
               style={{flex:1,background:"transparent",border:"none",outline:"none",color:TEXT,fontSize:18,fontWeight:800,width:60,fontFamily:"inherit"}}/>
-            <span style={{color:DIM,fontSize:11}}>хв</span>
+            <span style={{color:DIM,fontSize:11}}>хвилин</span>
           </Inset>
           <div style={{display:"flex",gap:5,marginTop:6,flexWrap:"wrap"}}>
             {[30,60,90,120,180].map(v=>(
@@ -252,7 +253,7 @@ function ServiceFormModal({ svc, onSave, onClose }) {
                   <div style={{display:"flex",alignItems:"center",gap:5}}>
                     <input type="number" value={a.minutes ?? ""} min={0} max={240} step={5} onChange={e=>setAddon(i,{minutes:e.target.value===""?"":+e.target.value})}
                       style={{flex:1,minWidth:0,width:"100%",background:"transparent",border:"none",outline:"none",color:TEXT,fontSize:15,fontWeight:800,fontFamily:"inherit"}}/>
-                    <span style={{color:DIM,fontSize:11}}>хв</span>
+                    <span style={{color:DIM,fontSize:11}}>хвилин</span>
                   </div>
                 </div>
               </div>
@@ -285,7 +286,7 @@ function ServiceFormModal({ svc, onSave, onClose }) {
               flex:"1 1 auto",padding:"8px 11px",borderRadius:theme.CHIP_R??9,border:"none",cursor:"pointer",fontSize:12,fontWeight:700,fontFamily:"inherit",
               background:bufferOf(form)===v?`linear-gradient(145deg,${ACC_HI},${ACCENT})`:`linear-gradient(135deg,${SURF_HI},${SURFACE})`,
               color:bufferOf(form)===v?(BTN_TX||"#fff"):TEXT,boxShadow:SO,
-            }}>{v===0?"Без перерви":`${v} хв`}</button>
+            }}>{v===0?"Без перерви":minutesText(v)}</button>
           ))}
         </div>
         <Hint style={{marginTop:6}}>

@@ -170,6 +170,11 @@ function buildAdminLink(base, { date, time, uid, bookingId } = {}) {
 function fmtDurH(durH, L = "uk") {
   const min = Math.round((Number(durH) || 1) * 60);
   const h = Math.floor(min / 60), m = min % 60;
+  if (normLang(L) === "uk") { // без скорочень: «1 година 15 хвилин»
+    const pl = (n, f) => { const a = n % 100, b = n % 10; return a > 10 && a < 20 ? f[2] : b === 1 ? f[0] : b >= 2 && b <= 4 ? f[1] : f[2]; };
+    const hs = `${h} ${pl(h, ["година", "години", "годин"])}`, ms = `${m} ${pl(m, ["хвилина", "хвилини", "хвилин"])}`;
+    return h === 0 ? ms : m === 0 ? hs : `${hs} ${ms}`;
+  }
   return h === 0 ? t(L, "{m} хв", { m }) : m === 0 ? t(L, "{h} год", { h }) : t(L, "{h} год {m} хв", { h, m });
 }
 

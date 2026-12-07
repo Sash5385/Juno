@@ -1,5 +1,6 @@
 // Винесено з id4drive-admin-v5.jsx (без змін логіки).
 import { useState, useRef, useEffect, useMemo, useContext } from "react";
+import { hoursText, minutesText, durClock } from "../../units.js";
 import { MetalIcon } from "../../MetalIcon";
 import { update } from "firebase/database";
 import { iRef, slotRoot } from "../../firebase";
@@ -24,10 +25,10 @@ function CreateSlotSheetBase({ data, settings, onClose }) {
   }, [settings.workStart, settings.workEnd, slotStep]);
 
   const durItems = [
-    { label:"1 год",  value:60  },
-    { label:"2 год",  value:120 },
-    { label:"3 год",  value:180 },
-    { label:"4 год",  value:240 },
+    { label:"1 година",  value:60  },
+    { label:"2 години",  value:120 },
+    { label:"3 години",  value:180 },
+    { label:"4 години",  value:240 },
   ];
 
   const initTimeIdx = Math.max(0, timeItems.findIndex(t => t.value >= (data.startMin || 0)));
@@ -369,7 +370,7 @@ function PersonalEventModalBase({ data, onClose, onConfirm }) {
                     }}
                   >
                     {[0,1,2,3,4,5].map(h=>(
-                      <option key={h} value={h}>{h} год</option>
+                      <option key={h} value={h}>{hoursText(h)}</option>
                     ))}
                   </select>
                   <select
@@ -382,7 +383,7 @@ function PersonalEventModalBase({ data, onClose, onConfirm }) {
                     }}
                   >
                     {["00","15","30","45"].map(m=>(
-                      <option key={m} value={m}>{m} хв</option>
+                      <option key={m} value={m}>{minutesText(+m)}</option>
                     ))}
                   </select>
                 </div>
@@ -392,7 +393,7 @@ function PersonalEventModalBase({ data, onClose, onConfirm }) {
                       flex:1,padding:"5px 0",borderRadius:8,border:"none",cursor:"pointer",fontSize:11,fontWeight:700,fontFamily:"inherit",
                       background: durMin===h*60 ? "rgba(45,212,191,0.2)" : SURF_HI,
                       color: durMin===h*60 ? "#2dd4bf" : DIM,
-                    }}>{`${h}г`}</button>
+                    }}>{durClock(h*60)}</button>
                   ))}
                 </div>
               </div>
@@ -427,8 +428,8 @@ function PersonalEventModalBase({ data, onClose, onConfirm }) {
                   }}
                 >
                   <option value="">Без нагадування</option>
-                  <option value="0.25">За 15 хв</option>
-                  <option value="0.5">За 30 хв</option>
+                  <option value="0.25">За 15 хвилин</option>
+                  <option value="0.5">За 30 хвилин</option>
                   <option value="1">За 1 годину</option>
                   <option value="2">За 2 години</option>
                   <option value="4">За 4 години</option>

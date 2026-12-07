@@ -1,5 +1,6 @@
 // Винесено з id4drive-admin-v5.jsx (без змін логіки).
 import { useState, useRef, useEffect, useMemo, useContext } from "react";
+import { durClock } from "../../units.js";
 import { MetalIcon } from "../../MetalIcon";
 import { createPortal } from "react-dom";
 import { update, remove, push as fbPush } from "firebase/database";
@@ -377,7 +378,7 @@ function MonthCalendarSheetBase({ bookings, onClose, onPickDate }) {
                           }}/>
                         )}
                         <span style={{position:"relative", zIndex:1}}>{d}</span>
-                        {n > 0 && <span style={{position:"relative", zIndex:1, fontSize:11, fontWeight:700, opacity:0.95, marginTop:1}}>{Number.isInteger(n) ? n : n.toFixed(1)}г</span>}
+                        {n > 0 && <span style={{position:"relative", zIndex:1, fontSize:11, fontWeight:700, opacity:0.95, marginTop:1}}>{durClock(Math.round(n * 60))}</span>}
                       </button>
                       {isHeld && (
                         <div style={{
