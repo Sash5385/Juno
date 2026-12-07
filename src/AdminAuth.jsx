@@ -235,6 +235,7 @@ export function LoginScreen() {
             </div>
           )}
           {!registering && <div className="lg-forgot"><button onClick={resetPassword}>Забули пароль?</button></div>}
+          {registering && <div className="lg-note" style={{marginTop:6}}>Реєструючись, ви приймаєте <a href={import.meta.env.BASE_URL + "legal/offer.html"} target="_blank" rel="noopener noreferrer" style={{color:"inherit",textDecoration:"underline"}}>Публічну оферту</a> та <a href={import.meta.env.BASE_URL + "legal/privacy.html"} target="_blank" rel="noopener noreferrer" style={{color:"inherit",textDecoration:"underline"}}>Політику конфіденційності</a></div>}
           {error && <div className="lg-error">{error}</div>}
           {info && <div className="lg-info">{info}</div>}
           <button className="lg-btn" onClick={login} disabled={loading||!email||!password||(registering&&!password2)}>

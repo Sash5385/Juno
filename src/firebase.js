@@ -123,6 +123,15 @@ const app = BASE === '/' ? initializeApp(firebaseConfig) : initializeApp(firebas
 export const auth = getAuth(app);
 export const db = getDatabase(app);
 if (DEMO) goOffline(db); // демо: жодних з'єднань зі справжньою базою
+// App Check (захист бази/функцій від запитів не з нашого застосунку). Ключ reCAPTCHA v3 — публічний
+// (Firebase Console → App Check → Web). Порожній ключ — App Check вимкнено, усе працює як раніше.
+const APPCHECK_KEY = import.meta.env.VITE_APPCHECK_KEY || "";
+if (APPCHECK_KEY && !DEMO) {
+  import("firebase/app-check").then(({ initializeAppCheck, ReCaptchaV3Provider }) => {
+    try { initializeAppCheck(app, { provider: new ReCaptchaV3Provider(APPCHECK_KEY), isTokenAutoRefreshEnabled: true }); }
+    catch (e) { console.warn("AppCheck:", e?.message); }
+  }).catch(() => {});
+}
 // Storage і Messaging вантажимо ліниво (лише коли треба фото / push) — не тягнемо ~250 КБ у стартовий файл.
 const loadStorage = () => import("firebase/storage");
 // Фото майстра: instructors/{iid}/profile.jpg (одне фото на майстра,

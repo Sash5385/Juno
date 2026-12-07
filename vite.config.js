@@ -164,6 +164,7 @@ export default defineConfig({
         // freshest index.html (and thus the freshest bundle) through the SW,
         // instead of an indefinitely stale precached shell.
         navigateFallback: BASE + 'index.html',
+        navigateFallbackDenylist: [/\/legal\//], // статичні сторінки оферти й політики — не підміняти застосунком
         runtimeCaching: [
           {
             // Словник мови вантажиться лише тим, хто її обрав, і кешується після першого разу

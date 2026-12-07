@@ -2130,6 +2130,10 @@ select{color-scheme:dark}
               </div>
             )}
           </div>
+          <div style={{marginTop:14, textAlign:"center", fontSize:12, display:"flex", gap:14, justifyContent:"center", flexWrap:"wrap"}}>
+            <a href={import.meta.env.BASE_URL + "legal/offer.html"} target="_blank" rel="noopener noreferrer" style={{color:"inherit",opacity:0.7}}>Публічна оферта</a>
+            <a href={import.meta.env.BASE_URL + "legal/privacy.html"} target="_blank" rel="noopener noreferrer" style={{color:"inherit",opacity:0.7}}>Політика конфіденційності</a>
+          </div>
           <div style={{marginTop:14, textAlign:"center"}}>
             {!delOpen ? (
               <button onClick={() => setDelOpen(true)} style={{background:"none",border:"none",color:"#f87171",fontSize:12,fontWeight:700,cursor:"pointer",textDecoration:"underline",padding:"8px 6px"}}>Видалити акаунт</button>
