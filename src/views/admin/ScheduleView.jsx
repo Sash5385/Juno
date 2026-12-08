@@ -23,7 +23,7 @@ import { ScheduleHelp, highlightHelp } from "./ScheduleHelp.jsx";
 import { CreateSlotSheet, PersonalEventModal } from "./SlotSheets.jsx";
 import { BookingModalFog, NewBookingModalFog } from "./BookingModals.jsx";
 import { cumulativeHours, studentOrder, indexBookings, groupCards } from "./scheduleIndex.js";
-import { BlockModal, AddSlotMenu, BubbleMenu, LongTapMenu, SlotOptionsSheet, VipSlotModal, PersonalEventSheet } from "./ScheduleModals.jsx";
+import { BlockModal, LongTapMenu, SlotOptionsSheet, VipSlotModal, PersonalEventSheet } from "./ScheduleModals.jsx";
 import { VirtualCols, phoneDigits, ICON_VIBER, ICON_TG, ActionFan, LessonRatePanel } from "./ScheduleParts.jsx";
 
 function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, bookings, setBookings, activeDragIds, navTo, slotExistsRef, openSlotsRef, jumpTarget, setJumpTarget, onViewStudent, masterColor }) {
@@ -559,8 +559,6 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
   }, [settings.daysShown]);
 
   useLayoutEffect(() => { computeVRange(); }, []);
-  const [bubbleData, setBubbleData] = useState(null);
-  const [addSlotPos, setAddSlotPos] = useState(null); // { dateStr, startMin, clientX, clientY }
   const [formData, setFormData] = useState(null);
   // Кнопка «+» у нижньому меню: відкрити форму запису на найближчий час (сьогодні або завтра зранку)
   useEffect(() => {
@@ -3417,9 +3415,7 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
     {/* ── Модалка блокування ── */}
     {(blockModal || blockModalClosing) && <BlockModal blockModal={blockModal} blockModalClosing={blockModalClosing} setBlockModal={setBlockModal} setBlockModalClosing={setBlockModalClosing} setBookings={setBookings} />}
 
-    {addSlotPos && <AddSlotMenu addSlotPos={addSlotPos} setAddSlotPos={setAddSlotPos} />}
 
-    {bubbleData && <BubbleMenu absDayToDateStr={absDayToDateStr} bubbleData={bubbleData} setBubbleData={setBubbleData} setFormData={setFormData} setPersonalEventData={setPersonalEventData} />}
 
     {(longTapMenu || ltmClosing || ltmScatter) && <LongTapMenu longTapMenu={longTapMenu} ltmClosing={ltmClosing} ltmScatter={ltmScatter} overlayOpenedAtRef={overlayOpenedAtRef} setFormData={setFormData} setLongTapMenu={setLongTapMenu} setLtmClosing={setLtmClosing} setLtmScatter={setLtmScatter} setPersonalEventData={setPersonalEventData} toggleDayBlocked={toggleDayBlocked} />}
 
