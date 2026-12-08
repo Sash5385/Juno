@@ -134,7 +134,7 @@ function BookingModal({ booking, onClose, onAction, settings, bookings, onViewSt
   // сумарну ціну й тривалість (booking сам лишається одним "чесним" записом
   // для дій: скасувати/неявка/повтор/редагування діють лише на нього).
   const durMinDisplay = mergeInfo ? mergeInfo.durMin : booking.durMin;
-  const discountAmtDisplay = (booking.discount && booking.customPrice == null) ? Math.round(booking.discount * booking.durMin / 60) : 0;
+  const discountAmtDisplay = (booking.discount && !(booking.customPrice > 0)) ? Math.round(booking.discount * booking.durMin / 60) : 0;
   const price = mergeInfo ? mergeInfo.price : computeBookingPrice(booking, settings.services);
   const ini   = booking.name.trim().split(" ").slice(0, 2).map(w => w[0]).join("");
   // Порядковий номер цього запису серед усіх записів клієнта (без особистих подій

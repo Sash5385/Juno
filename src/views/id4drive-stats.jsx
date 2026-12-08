@@ -9,7 +9,7 @@ import { createT } from "../lang";
 
 import { ThemeContext } from "../theme.js";
 import { UICss, Card, ScrollChips, Hint } from "../ui";
-import { bookingAddonTotals } from "../addons";
+import { computeBookingPrice } from "../pricing.js";
 import { hasOwnSchedule } from "../masterSettings";
 import { periodDates, utilization, cancelStats, sources, clientStats, serviceStats, heatmap, quietestSlot, attendance, cohorts, courseStats, packageStats } from "./stats-extra";
 // Зміна показника: синій ▲ / помаранчевий ▼ — розрізняються й без кольору (стрілка) і при дальтонізмі
@@ -126,27 +126,8 @@ function getDateStr(d) {
 }
 
 function bkType(b) { return b.serviceType || b.type || "private"; }
-// Ціна послуги на дату запису: якщо задано nextPrice/nextPriceFrom і дата
-// запису вже досягла nextPriceFrom — використовуємо нову ціну (див. id4drive-admin-v5.jsx).
-function effectivePrice(svc, dateStr) {
-  if (!svc) return 0;
-  if (svc.nextPrice != null && svc.nextPriceFrom && dateStr && dateStr >= svc.nextPriceFrom) {
-    return svc.nextPrice;
-  }
-  return svc.price;
-}
-function bkIncome(b, svcs) {
-  if (b.manualPrice != null) return b.manualPrice;
-  if (b.packageId && !b.packageError) return bookingAddonTotals(b).price; // послуга оплачена пакетом
-  if (typeof b.price === "number" && b.price > 0 && Math.round((b.durationHours != null ? b.durationHours : (b.durMin||60)/60) * 60) === (b.durMin || 60)) return b.price;
-  const svc = (svcs||[]).find(s => s.id === b.serviceId);
-  const dur = b.durMin || (b.durationHours ? b.durationHours * 60 : 60);
-  // Допуслуги: їхні хвилини не множаться на тариф, ціна додається окремо
-  const ax = bookingAddonTotals(b);
-  if (svc && svc.price && svc.duration) return Math.round((effectivePrice(svc, b.date) / svc.duration) * Math.max(0, dur - ax.minutes)) + ax.price;
-  if (b.price && b.durationHours && b.durMin) return Math.round((b.price / (b.durationHours * 60)) * b.durMin);
-  return b.price || 0;
-}
+// Дохід із запису — та сама ціна, що в розкладі (src/pricing.js)
+const bkIncome = computeBookingPrice;
 
 // Сусідні (без розриву в часі) записи одного клієнта в один день адмінка
 // показує ОДНІЄЮ карткою в розкладі — тут так само рахуємо їх ОДНИМ записом,

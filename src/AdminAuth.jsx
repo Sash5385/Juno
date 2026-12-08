@@ -16,6 +16,7 @@ import { FOG_STYLE } from "./uiStyles";
 import { ACCOUNT_SOLO, ACCOUNT_SALON, ownerRow } from "./workspace";
 import { passkeysSupported, loginWithPasskey, passkeyErrorText, shouldAutoPasskey } from "./passkeys";
 import { LEGAL_READY } from "./legal.js";
+import { tariffPrice } from "./pricing.js";
 
 // Вендор SaaS (ви) — бачить усіх майстрів замість власного кабінету.
 const VENDOR_EMAIL = "sash5385@gmail.com";
@@ -499,7 +500,7 @@ function bookingPrice(b, services) {
   const svc = services.find(x => x.id === b.serviceId);
   if (!svc || !svc.duration) return { value: null, estimated: false };
   const durMin = b.durMin || (b.durationHours ? b.durationHours * 60 : svc.duration);
-  return { value: Math.round((svc.price || 0) / svc.duration * durMin) + (b.surcharge || 0), estimated: true };
+  return { value: tariffPrice({ ...b, durMin }, services, b.date, b.surcharge || 0), estimated: true }; // тариф на дату (src/pricing.js)
 }
 
 const DAY_MS = 86400000;

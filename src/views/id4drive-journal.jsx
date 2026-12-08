@@ -191,7 +191,7 @@ function EventDetailSheet({ ev, meta, onClose, theme, onViewStudent, navTo }) {
             {ev.uid && !String(ev.uid).startsWith("guest_") && (onViewStudent || navTo) && (
               <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8,marginTop:4}}>
                 {onViewStudent && <button onClick={()=>{ onClose(); setTimeout(()=>onViewStudent(ev.uid), 0); }} style={{minHeight:44,borderRadius:12,border:`1px solid ${theme.BORDER}`,background:theme.SURFACE,color:theme.TEXT,fontFamily:"inherit",fontSize:13,fontWeight:700,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",gap:7}}><MetalIcon name="user" size={18}/>Картка клієнта</button>}
-                {navTo && <button onClick={()=>{ window.__openChatUid = ev.uid; onClose(); setTimeout(()=>navTo("chats"), 0); }} style={{minHeight:44,borderRadius:12,border:"none",background:`linear-gradient(145deg,${theme.ACC_HI},${theme.ACCENT})`,color:"#fff",fontFamily:"inherit",fontSize:13,fontWeight:800,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",gap:7}}><MetalIcon name="chat" size={18}/>Написати</button>}
+                {navTo && <button onClick={()=>{ window.__openChatUid = ev.uid; onClose(); setTimeout(()=>navTo("chats"), 0); }} style={{minHeight:44,borderRadius:12,border:"none",background:`linear-gradient(145deg,${theme.ACC_HI},${theme.ACCENT})`,color:theme.BTN_TX||"#fff",fontFamily:"inherit",fontSize:13,fontWeight:800,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",gap:7}}><MetalIcon name="chat" size={18}/>Написати</button>}
               </div>
             )}
           </div>
@@ -337,7 +337,7 @@ export default function JournalView({ onViewStudent, navTo } = {}) {
           {opts.map(([k,l]) => {
             const on = val === k;
             return <button key={k} onClick={()=>set(k)} aria-pressed={on} style={{minHeight:36,borderRadius:11,border:"none",cursor:"pointer",fontFamily:"inherit",fontSize:12,fontWeight:700,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis",padding:"0 4px",
-              background:on?(gi?SURF_HI:ACCENT):"transparent",color:on?(gi?theme.TEXT:"#fff"):DIM,boxShadow:on?"0 2px 8px rgba(0,0,0,.3)":"none"}}>{l}</button>;
+              background:on?(gi?SURF_HI:ACCENT):"transparent",color:on?(gi?theme.TEXT:(theme.BTN_TX||"#fff")):DIM,boxShadow:on?"0 2px 8px rgba(0,0,0,.3)":"none"}}>{l}</button>;
           })}
         </div>
       ))}

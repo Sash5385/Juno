@@ -53,6 +53,13 @@ export const addonsSnapshot = (addons) => (addons || []).map((a) => ({ id: a.id,
 // Людський опис «+ Покриття, + Дизайн»
 export const addonsLabel = (addons) => (addons || []).map((a) => a.name).join(", ");
 
+// Сума надбавок погодинних слотів, які покриває запис від startMin тривалістю durMin хв (slotAt(хвилина) → слот або нічого)
+export function rangeSurcharge(slotAt, startMin, durMin) {
+  let sum = 0;
+  for (let m = startMin; m < startMin + durMin; m += 60) sum += Number(slotAt(m)?.surcharge) || 0;
+  return sum;
+}
+
 // Чи є хоч одна зайнята (available:false) позиція дня в [fromMin, toMin) — slots: { slotHHMM: {time, available} }
 // ignoreClosed — не рахувати слоти, закриті майстром (adminBlocked): для перерви, яка може припасти на закритий час.
 export function rangeTaken(slots, fromMin, toMin, { ignoreClosed = false } = {}) {

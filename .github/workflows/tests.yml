@@ -74,6 +74,9 @@ jobs:
           npm ci
           npm run build
 
+      - name: Frontend unit tests (ціна запису, допуслуги, пакети, групи, салон)
+        run: for f in tests/addons/*.test.mjs; do node "$f" || exit 1; done
+
       - name: Lint (0 errors; попередження не блокують)
         run: npm run lint
 

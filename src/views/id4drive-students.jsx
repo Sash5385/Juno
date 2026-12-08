@@ -14,6 +14,7 @@ import { STUDENT_COLOR_CHOICES } from "../studentColors";
 import { useConfirm } from "../ConfirmModal";
 import { normPackages, normPackageTemplates, buildClientPackage, expiresLabel } from "../packages";
 import { cur as curSym, money } from "../currency";
+import { computeBookingPrice } from "../pricing.js";
 
 const M = ["","Січ","Лют","Бер","Кві","Тра","Чер","Лип","Сер","Вер","Жов","Лис","Гру"];
 const fmtS = d => { if(!d) return "—"; const [,m,day]=d.split("-"); return `${parseInt(day)} ${M[parseInt(m)]}`; };
@@ -30,14 +31,8 @@ const dm = (ds) => { const [, m, d] = String(ds).split("-"); return `${d}.${m}`;
 const SLEEP_DAYS = 60;
 const fmtK = (n) => money(Math.round(n || 0)); // повна сума, без скорочення «к»
 // Підсумок по клієнту з записів: візити (минулі, без скасованих/неявок), останній і наступний, сума, неявки
-// Сума запису: ручна ціна → ціна в записі → тариф послуги за тривалістю (як у статистиці, спрощено)
-const priceOf = (b, svcs) => {
-  if (b.manualPrice != null) return Number(b.manualPrice) || 0;
-  if (Number(b.price) > 0) return Number(b.price);
-  const svc = (svcs || []).find(x => x.id === b.serviceId);
-  const dur = b.durMin || (b.durationHours ? b.durationHours * 60 : 60);
-  return svc && svc.price && svc.duration ? Math.round(svc.price / svc.duration * dur) : 0;
-};
+// Сума запису — та сама ціна, що в розкладі й статистиці (src/pricing.js)
+const priceOf = computeBookingPrice;
 function statsByClient(bookings, svcs) {
   const today = ymd0(new Date()), now = `${today} ${new Date().toTimeString().slice(0,5)}`;
   const map = {};

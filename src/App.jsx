@@ -21,7 +21,8 @@ import { APP_VERSION } from "./version.js";
 import LangSwitch from "./i18n/LangSwitch";
 import { setTags } from "./tags";
 import { startTerms } from "./terms";
-import { bufferOf, bookingAddonTotals } from "./addons";
+import { bufferOf, bookingAddonTotals, rangeSurcharge } from "./addons";
+import { tariffPrice } from "./pricing.js";
 import { rememberSalonInvite } from "./salon";
 import { ScrollChips } from "./ui";
 import { applyMasterSettings } from "./masterSettings";
@@ -1419,30 +1420,9 @@ const pendingDeletesRef = React.useRef(new Set());
             const newDate = dayIdxToDate(b.day);
             // Recalculate surcharge for the new slot position
             const newSlotsForDate = openSlotsRef.current[newDate] || {};
-            let newSurcharge = 0;
-            for (let i = 0; i < b.durMin / 60; i++) {
-              const slotMin = b.startMin + i * 60;
-              const sh = String(Math.floor(slotMin / 60)).padStart(2, "0");
-              const sm = String(slotMin % 60).padStart(2, "0");
-              newSurcharge += newSlotsForDate[`${sh}:${sm}`]?.surcharge || 0;
-            }
-            // Знижка клієнта — фіксована сума ₴/год (b.discount, з картки клієнта), а не відсотки;
-            // індивідуальна ціна (b.customPrice, ₴/год) замінює тарифну і знижку.
-            const hasCustomPrice = b.customPrice > 0;
-            // Допуслуги запису: їхні хвилини не множаться на тариф, ціна додається окремо
+            const newSurcharge = rangeSurcharge((m) => newSlotsForDate[`${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`], b.startMin, b.durMin);
+            // Допуслуги запису: ціна пакетного запису = лише допуслуги
             const ax = bookingAddonTotals(b);
-            const baseMin = Math.max(0, b.durMin - ax.minutes);
-            const discountRub = hasCustomPrice ? 0 : (b.discount || 0) * (baseMin / 60);
-            // Базова ціна за послугою (як у розкладі/деталях запису) — а не
-            // дельта від старої b.price, якої може не бути (записи, створені
-            // вручну через NewBookingModal, price/surcharge не зберігають).
-            const svc = (settings.services || []).find(s => s.id === b.serviceId)
-                     || (settings.services || []).find(s => s.active && s.type === (b.serviceType || b.type) && Number(s.duration) === b.durMin);
-            const basePrice = svc
-              ? Math.round((svc.price / svc.duration) * baseMin) + ax.price
-              : b.price && b.durationHours
-                ? Math.round((b.price / (b.durationHours * 60)) * b.durMin)
-                : (b.price || 0);
             // Атомарність: звільнення старих слотів + блокування нових + оновлення
             // запису одним update(). Якщо Firebase відхилить — не запишеться нічого,
             // тож не буде стану «слот вільний, але запис уже там» чи навпаки.
@@ -1467,9 +1447,8 @@ const pendingDeletesRef = React.useRef(new Set());
             // Завжди перераховуємо ціну під нову позицію (навіть якщо price
             // раніше не зберігався) і надбавку саме нового слоту (0, якщо
             // новий слот без надбавки, — стара надбавка не має «прилипати»).
-            const newPrice = (b.packageId && !b.packageError) ? ax.price : hasCustomPrice
-              ? Math.round(Number(b.customPrice) * (baseMin / 60)) + ax.price + newSurcharge
-              : Math.max(0, Math.round(basePrice + newSurcharge - discountRub));
+            // Тариф на НОВУ дату (з nextPrice), індивідуальна ціна/знижка клієнта — src/pricing.js
+            const newPrice = (b.packageId && !b.packageError) ? ax.price : tariffPrice(b, settings.services, newDate, newSurcharge);
             upd[`${bp}/price`] = newPrice;
             upd[`${bp}/surcharge`] = newSurcharge || null;
             update(iRef(), upd).then(() => {

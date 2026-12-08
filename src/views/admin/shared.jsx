@@ -5,7 +5,7 @@ import { MetalIcon } from "../../MetalIcon";
 import { update, get } from "firebase/database";
 import { iRef, slotRoot } from "../../firebase";
 import { blockRangeUpdates, restoreRangeUpdates } from "../../slotRules";
-import { bookingAddonTotals } from "../../addons";
+import { computeBookingPrice } from "../../pricing.js";
 import { ThemeContext, GREEN, BLUE, PURPLE, GOLD, RED, ACCENT, ACC_HI, SURF_HI } from "../../theme.js";
 import { TAG_PRESETS } from "../../tags";
 
@@ -419,51 +419,7 @@ const colorOf = (id) => PALETTE.find(p=>p.id===id)?.color || GREEN;
 // ═══════════════════════════════════════════════════════════════
 // BOOKING DETAIL MODAL
 // ═══════════════════════════════════════════════════════════════
-// Ціна послуги на конкретну дату запису: якщо задано nextPrice/nextPriceFrom
-// і дата запису вже досягла nextPriceFrom — використовуємо нову ціну.
-function effectivePrice(svc, dateStr) {
-  if (!svc) return 0;
-  if (svc.nextPrice != null && svc.nextPriceFrom && dateStr && dateStr >= svc.nextPriceFrom) {
-    return svc.nextPrice;
-  }
-  return svc.price;
-}
-
-function computeBookingPrice(b, services) {
-  if (b.manualPrice != null) return b.manualPrice;
-  // Запис за пакетом: послуга вже оплачена пакетом, платяться лише допуслуги (якщо пакет не вдалося списати — рахуємо як звичайний)
-  if (b.packageId && !b.packageError) return bookingAddonTotals(b).price;
-  // Ціна, записана в слот при бронюванні (клієнт: тариф + надбавка − знижка/індив. ціна) —
-  // джерело істини, поки тривалість не змінилась після запису.
-  const _hrs = b.durationHours != null ? b.durationHours : b.durMin / 60;
-  if (typeof b.price === "number" && b.price > 0 && Math.round(_hrs * 60) === b.durMin) return b.price;
-  // Індивідуальна фікс. ціна клієнта (₴/год у картці клієнта) — виставляється
-  // адміном вручну і діє на всі записи цього клієнта замість тарифу послуги;
-  // знижка при цьому не застосовується (ціна вже персональна).
-  // Допуслуги (знімок у записі): їхні хвилини не множаться на тариф, а ціна додається окремо
-  const ax = bookingAddonTotals(b);
-  const baseMin = Math.max(0, b.durMin - ax.minutes);
-  if (b.customPrice != null) {
-    const base = Math.round((b.customPrice / 60) * baseMin);
-    return Math.max(0, Math.round(base + ax.price + (b.surcharge || 0)));
-  }
-  const svc = services.find(s => s.id === b.serviceId)
-           || services.find(s => s.active && s.type===(b.serviceType||b.type) && Number(s.duration)===b.durMin);
-  const dateStr = b.date || (() => {
-    const d = new Date(); d.setHours(0,0,0,0); d.setDate(d.getDate() + (b.day || 0));
-    return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
-  })();
-  const base = svc
-    ? Math.round((effectivePrice(svc, dateStr) / svc.duration) * baseMin) + ax.price
-    : b.price && b.durationHours
-      ? Math.round((b.price / (b.durationHours * 60)) * b.durMin)
-      : (b.price || 0);
-  // Знижка клієнта (грн/год, фіксована сума) — діє на годину, тож масштабується
-  // на тривалість запису (2 год = знижка ×2). Не застосовується там, де ціну
-  // виставлено вручну (manualPrice — свідомий override адміна).
-  const discount = (b.discount || 0) * (baseMin / 60);
-  return Math.max(0, Math.round(base + (b.surcharge || 0) - discount));
-}
+// Ціна запису — src/pricing.js (спільна для розкладу, статистики й клієнтів)
 
 // ═══════════════════════════════════════════════════════════════
 // MAIN APP
