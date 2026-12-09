@@ -76,11 +76,11 @@ const newPage = async () => {
   return p;
 };
 
-// Посилання майстра → «Увійти» → SMS → ім'я/прізвище + умови → кабінет. Повертає uid клієнта.
-async function register(p, local, first, last) {
+// Посилання майстра → «Увійти» (або «Забронювати» найближчий слот) → SMS → ім'я/прізвище + умови → кабінет. Повертає uid клієнта.
+async function register(p, local, first, last, viaSlot = false) {
   const phone = "+380" + local;
   await p.goto(`${CLIENT}/i/${SLUG}`);
-  await p.getByRole("button", { name: "Увійти", exact: true }).click();
+  await p.getByRole("button", { name: viaSlot ? "Забронювати" : "Увійти", exact: true }).click();
   await p.locator("input[type=tel]").fill(local);
   await p.getByRole("button", { name: /Надіслати код/ }).click();
   await p.getByRole("button", { name: /Підтвердити/ }).waitFor({ timeout: 15000 });
@@ -101,7 +101,8 @@ async function register(p, local, first, last) {
 // Календар → день → час → кнопка підтвердження
 async function openSlot(p, time) {
   if (day.getMonth() !== new Date().getMonth()) await p.getByRole("button", { name: "›", exact: true }).click();
-  await p.getByRole("button", { name: String(day.getDate()), exact: true }).click();
+  // день календаря має aria-label «11 грудня: вільно» (доступність: стан дня не лише кольором)
+  await p.getByRole("button", { name: new RegExp(`^${day.getDate()} \\S+: (вільно|мало вільних)$`) }).click();
   await p.getByRole("button", { name: new RegExp("^" + time) }).click();
   const confirm = p.getByRole("button", { name: new RegExp(`Записатись ${DDMM.replace(".", "\\.")} о ${time}`) });
   await confirm.waitFor({ timeout: 10000 });
@@ -130,11 +131,14 @@ try {
   await masterSees(pM, "Ірина Клієнтка", false);
   step("майстер в адмінці, розклад порожній");
 
-  // 1) Клієнт заходить за посиланням майстра, реєструється за SMS і записується
+  // 1) Клієнт на сторінці майстра тисне «Забронювати» найближчий слот (10:00) → реєструється за SMS →
+  //    після входу одразу вкладка «Запис» з цим днем і часом (без повторного вибору в календарі)
   const pA = await newPage();
-  const A = await register(pA, "671000001", "Ірина", "Клієнтка");
-  step("вхід за SMS і профіль → кабінет");
-  const confirmA = await openSlot(pA, "10:00");
+  const A = await register(pA, "671000001", "Ірина", "Клієнтка", true);
+  step("слот з лендингу → вхід за SMS і профіль → кабінет");
+  const confirmA = pA.getByRole("button", { name: new RegExp(`Записатись ${DDMM.replace(".", "\\.")} о 10:00`) });
+  await confirmA.waitFor({ timeout: 15000 });
+  step("після входу обраний на лендингу слот уже вибраний");
   await pA.getByPlaceholder(/Коментар для майстра/).fill("E2E коментар");
   await confirmA.click();
   await pA.getByText("Запис заброньовано!").waitFor({ timeout: 15000 });
