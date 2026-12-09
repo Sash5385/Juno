@@ -69,10 +69,20 @@ async function idToken(phone) {
 
 const browser = await chromium.launch({ executablePath: process.env.PW_CHROMIUM || undefined });
 const errors = [];
-const newPage = async () => {
+// Сторож і мертві кліки (src/watchdog.js) на 127.0.0.1 пишуть у console.warn("[watchdog] …") — збираємо:
+// у звичайному сценарії їх бути не має (інакше — хибне спрацювання або справжня поломка)
+const watchdog = [];
+// tapWs: з'єднання з базою йде через Playwright — так можна «загубити» запис (dropWs), ніби сервер не відповідає
+let dropWs = null;
+const newPage = async (tapWs = false) => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: "uk-UA", serviceWorkers: "block" });
   const p = await ctx.newPage();
   p.on("pageerror", (e) => errors.push(e.message));
+  p.on("console", (m) => { if (m.type() === "warning" && m.text().startsWith("[watchdog]")) watchdog.push(m.text()); });
+  if (tapWs) await p.routeWebSocket(/\/\.ws\?/, (ws) => {
+    const server = ws.connectToServer();
+    ws.onMessage((m) => { if (!(dropWs && dropWs(String(m)))) server.send(m); });
+  });
   return p;
 };
 
@@ -133,7 +143,7 @@ try {
 
   // 1) Клієнт на сторінці майстра тисне «Забронювати» найближчий слот (10:00) → реєструється за SMS →
   //    після входу одразу вкладка «Запис» з цим днем і часом (без повторного вибору в календарі)
-  const pA = await newPage();
+  const pA = await newPage(true);
   const A = await register(pA, "671000001", "Ірина", "Клієнтка", true);
   step("слот з лендингу → вхід за SMS і профіль → кабінет");
   const confirmA = pA.getByRole("button", { name: new RegExp(`Записатись ${DDMM.replace(".", "\\.")} о 10:00`) });
@@ -214,12 +224,37 @@ try {
   await calSec.getByRole("button", { name: /Синхронізувати з календарем/ }).waitFor({ timeout: 10000 });
   step("календар: посилання створюється і відкликається");
 
+  // 7) Нагляд: мертва кнопка → звіт; «загублений» запис (сервер не відповів) → повідомлення клієнту і звіт
+  assert.deepEqual(watchdog, [], "сторож/мертві кліки спрацювали у звичайному сценарії");
+  await pA.evaluate(() => {
+    const b = document.createElement("button");
+    b.id = "e2e-dead"; b.textContent = "E2E мертва кнопка";
+    b.style.cssText = "position:fixed;top:60px;left:10px;z-index:99999";
+    document.body.appendChild(b);
+  });
+  await pA.click("#e2e-dead");
+  await until(async () => watchdog.find((w) => w.includes("Мертвий клік: «E2E мертва кнопка»")), "звіт про мертвий клік", 5000);
+  assert.match(watchdog[0], /екран: Профіль \(\/cabinet\/profile\)/);
+  watchdog.length = 0;
+  await pA.evaluate(() => document.getElementById("e2e-dead").remove());
+  step("мертвий клік → звіт з назвою кнопки й екраном");
+  dropWs = (m) => m.includes('"a":"p"') && m.includes("calToken");
+  await calSec.getByRole("button", { name: /Синхронізувати з календарем/ }).click();
+  await pA.getByText("Не вийшло, спробуйте ще раз").waitFor({ timeout: 15000 });
+  await until(async () => watchdog.find((w) => w.includes("Дія не підтвердилась: Календар: увімкнути")), "звіт сторожа", 5000);
+  assert.match(watchdog[0], /причина: сервер не відповів за 10 с/);
+  watchdog.length = 0;
+  dropWs = null;
+  step("сторож: запис без відповіді сервера → «Не вийшло, спробуйте ще раз» і звіт");
+
+  assert.deepEqual(watchdog, [], "зайві спрацювання сторожа");
   assert.deepEqual(errors, [], "помилки JS у застосунку");
   console.log("BOOKING E2E OK");
 } catch (e) {
   console.error("FAIL:", e.message);
   for (const [i, pg] of browser.contexts().flatMap((c) => c.pages()).entries()) await pg.screenshot({ path: `${process.env.E2E_SHOTS || "."}/e2e-booking-fail-${i}.png` }).catch(() => {});
   if (errors.length) console.error("JS errors:", errors);
+  if (watchdog.length) console.error("watchdog:", watchdog);
   process.exitCode = 1;
 } finally {
   await browser.close();

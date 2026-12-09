@@ -23,6 +23,7 @@ import { setTags } from "./tags";
 import { startTerms } from "./terms";
 import { bufferOf, bookingAddonTotals, rangeSurcharge } from "./addons";
 import { tariffPrice } from "./pricing.js";
+import { watchBooking, isCancelledCheck, isAtCheck } from "./bookingWatch.js";
 import { rememberSalonInvite } from "./salon";
 import { ScrollChips } from "./ui";
 import { applyMasterSettings } from "./masterSettings";
@@ -1356,9 +1357,11 @@ const pendingDeletesRef = React.useRef(new Set());
           Promise.resolve().then(() => {
             const fbKey = b._fbKey || b.id;
             const now = Date.now();
-            update(iRef( `bookings/${b.userId}/${fbKey}`), { status:'cancelled', cancelledAt:now, cancelledBy:'admin' }).catch(() =>
-              remove(iRef( `bookings/${b.userId}/${fbKey}`)).catch(() => {})
-            ).finally(() => setTimeout(() => pendingDeletesRef.current.delete(b.id), 3000));
+            const p = update(iRef( `bookings/${b.userId}/${fbKey}`), { status:'cancelled', cancelledAt:now, cancelledBy:'admin' }).catch(() =>
+              remove(iRef( `bookings/${b.userId}/${fbKey}`))
+            );
+            watchBooking("cancel", "Скасування запису", p, b.userId, [fbKey], isCancelledCheck, `${b.date || ""} ${b.time || ""}`);
+            p.catch(() => {}).finally(() => setTimeout(() => pendingDeletesRef.current.delete(b.id), 3000));
           });
         }
       });
@@ -1372,13 +1375,15 @@ const pendingDeletesRef = React.useRef(new Set());
             const hh = String(Math.floor(b.startMin / 60)).padStart(2, "0");
             const mm = String(b.startMin % 60).padStart(2, "0");
             const date = dayIdxToDate(b.day);
-            update(iRef( `bookings/${adminUser.uid}/${b.id}`), {
+            const pNew = update(iRef( `bookings/${adminUser.uid}/${b.id}`), {
               ...b,
               userId: adminUser.uid,
               date,
               time: `${hh}:${mm}`,
               durationHours: b.durMin / 60,
-            }).catch(() => {});
+            });
+            pNew.catch(() => {});
+            watchBooking("create", "Новий запис", pNew, adminUser.uid, [b.id], isAtCheck(date, `${hh}:${mm}`), `${date} ${hh}:${mm}`);
             blockSlots(date, b.startMin, b.durMin, false, null, bufferOf(b));
             bookingPatches.set(b.id, { userId: adminUser.uid, date });
             return;
@@ -1397,7 +1402,10 @@ const pendingDeletesRef = React.useRef(new Set());
               freeSlots(b.date, b.startMin, b.durMin, null, bufferOf(b));
               Promise.resolve().then(() => setBookings(bs => bs.filter(x => x.id !== b.id)));
             }
-            update(iRef( `bookings/${b.userId}/${b._fbKey || b.id}`), patch).catch(() => {});
+            const pSt = update(iRef( `bookings/${b.userId}/${b._fbKey || b.id}`), patch);
+            pSt.catch(() => {});
+            if (b.status === 'cancelled') watchBooking("cancel", "Скасування запису", pSt, b.userId, [b._fbKey || b.id], isCancelledCheck, `${b.date || ""}`);
+            else watchBooking("status", `Зміна статусу: ${b.status}`, pSt, b.userId, [b._fbKey || b.id], (v) => !v ? "запису немає" : v.status === b.status || `статус ${v.status}`);
             return;
           }
         }
@@ -1451,7 +1459,9 @@ const pendingDeletesRef = React.useRef(new Set());
             const newPrice = (b.packageId && !b.packageError) ? ax.price : tariffPrice(b, settings.services, newDate, newSurcharge);
             upd[`${bp}/price`] = newPrice;
             upd[`${bp}/surcharge`] = newSurcharge || null;
-            update(iRef(), upd).then(() => {
+            const pMove = update(iRef(), upd);
+            watchBooking("move", "Перенесення запису", pMove, b.userId, [b._fbKey || b.id], isAtCheck(newDate, `${hh}:${mm}`), `${origDate || "?"} → ${newDate} ${hh}:${mm}`);
+            pMove.then(() => {
               // Мержимо нову ціну/надбавку в локальний стан одразу — не чекаючи
               // наступного onValue з Firebase (без цього UI показував старе,
               // поки сторінку не перезавантажиш).

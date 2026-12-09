@@ -25,6 +25,7 @@ import { BookingModalFog, NewBookingModalFog } from "./BookingModals.jsx";
 import { cumulativeHours, studentOrder, indexBookings, groupCards } from "./scheduleIndex.js";
 import { BlockModal, LongTapMenu, SlotOptionsSheet, VipSlotModal, PersonalEventSheet } from "./ScheduleModals.jsx";
 import { VirtualCols, phoneDigits, ICON_VIBER, ICON_TG, ActionFan, LessonRatePanel } from "./ScheduleParts.jsx";
+import { watchBooking, isCancelledCheck, isAtCheck } from "../../bookingWatch.js";
 
 function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, bookings, setBookings, activeDragIds, navTo, slotExistsRef, openSlotsRef, jumpTarget, setJumpTarget, onViewStudent, masterColor }) {
   const { BG, BG_DEEP, SURFACE, SURF_HI, SURF_LO, BORDER, TEXT, DIM, FAINT, ACCENT, ACC_HI, BTN_TX, BLUE, GREEN, RED, SO, SI, STRIPE_A, STRIPE_B, GLOW, SHADE, INK } = useContext(ThemeContext);
@@ -1419,9 +1420,11 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
               (seg.day !== draggedMeta.startDay || seg.startMin !== draggedMeta.startMinutes)) {
             const newDateStr = absDayToDateStr(seg.day);
             const key = seg._fbKey || seg.id;
-            update(iRef( `bookings/${seg.userId}/${key}`), {
+            const pMove = update(iRef( `bookings/${seg.userId}/${key}`), {
               date: newDateStr, time: fmtTime(seg.startMin), startMin: seg.startMin,
-            }).catch(() => {});
+            });
+            pMove.catch(() => {});
+            watchBooking("move", "Перенесення запису", pMove, seg.userId, [key], isAtCheck(newDateStr, fmtTime(seg.startMin)), `${newDateStr} ${fmtTime(seg.startMin)}`);
           }
         }
       }
@@ -1796,8 +1799,10 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
         // Позначити cancelled у Firebase (обидва можливих ключі)
         if (mb.userId) {
           const ks = [...new Set([mb._fbKey, mb.id].filter(Boolean))];
-          ks.forEach(k => update(iRef( `bookings/${mb.userId}/${k}`),
-            { status:"cancelled", cancelledAt:Date.now(), cancelledBy:"admin" }).catch(()=>{}));
+          const ps = ks.map(k => update(iRef( `bookings/${mb.userId}/${k}`),
+            { status:"cancelled", cancelledAt:Date.now(), cancelledBy:"admin" }));
+          ps.forEach(p => p.catch(()=>{}));
+          watchBooking("cancel", "Скасування запису", ps, mb.userId, ks, isCancelledCheck, `${mb.date || ""} ${mb.time || ""}`);
         }
         if (mb.startMin !== undefined && mb.durMin && !mb.groupKey) {
           try {
@@ -3251,8 +3256,10 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
                             const mb = bookingsRef.current?.find(x => x.id === id) || (id === b.id ? b : null);
                             if (!mb?.userId) return;
                             const ks = [...new Set([mb._fbKey, mb.id].filter(Boolean))];
-                            ks.forEach(k => update(iRef( `bookings/${mb.userId}/${k}`),
-                              { status:"cancelled", cancelledAt:Date.now(), cancelledBy:"admin" }).catch(()=>{}));
+                            const ps = ks.map(k => update(iRef( `bookings/${mb.userId}/${k}`),
+                              { status:"cancelled", cancelledAt:Date.now(), cancelledBy:"admin" }));
+                            ps.forEach(p => p.catch(()=>{}));
+                            watchBooking("cancel", "Скасування запису", ps, mb.userId, ks, isCancelledCheck, `${mb.date || ""} ${mb.time || ""}`);
                           });
                           // Звільняємо слоти за єдиними правилами (phantom видаляється,
                           // справжні повертаються як були) — раніше ВСІ позиції, включно
@@ -3442,8 +3449,10 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
             ...(b.packageId && { packageId: b.packageId, packageName: b.packageName || "" }),
             ...(b.groupKey && { groupKey: b.groupKey, groupCap: b.groupCap || null }),
           };
+          // Сторож: після збереження перевіряємо, що запис справді в базі на свій час (src/bookingWatch.js)
+          const watchSaved = (uid, p) => { p.catch(()=>{}); watchBooking("create", "Збереження запису", p, uid, [b.id], isAtCheck(fbData.date, fbData.time), `${fbData.date} ${fbData.time}`); };
           if (b.userId) {
-            update(iRef( `bookings/${b.userId}/${b.id}`), fbData).catch(()=>{});
+            watchSaved(b.userId, update(iRef( `bookings/${b.userId}/${b.id}`), fbData));
           } else {
             // Клієнт без акаунту (гість) — пишемо в той самий bookings/ дерево під
             // синтетичним guest_<телефон> uid, а не в окремий bookings_by_phone.
@@ -3452,7 +3461,7 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
             // з Google Calendar, звільнення черги тощо).
             const phone = (b.phone || '').replace(/\D/g, '');
             if (phone) {
-              update(iRef( `bookings/guest_${phone}/${b.id}`), fbData).catch(()=>{});
+              watchSaved(`guest_${phone}`, update(iRef( `bookings/guest_${phone}/${b.id}`), fbData));
               // Дзеркалимо у users/, звідки читається вкладка "Клієнти" — інакше
               // гість видно тільки в розкладі/бронюваннях, а не в списку клієнтів.
               const studentRef = iRef( `users/guest_${phone}`);

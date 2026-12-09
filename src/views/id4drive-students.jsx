@@ -15,6 +15,7 @@ import { useConfirm } from "../ConfirmModal";
 import { normPackages, normPackageTemplates, buildClientPackage, expiresLabel } from "../packages";
 import { cur as curSym, money } from "../currency";
 import { computeBookingPrice } from "../pricing.js";
+import { watchBooking, isCancelledCheck } from "../bookingWatch.js";
 
 const M = ["","Січ","Лют","Бер","Кві","Тра","Чер","Лип","Сер","Вер","Жов","Лис","Гру"];
 const fmtS = d => { if(!d) return "—"; const [,m,day]=d.split("-"); return `${parseInt(day)} ${M[parseInt(m)]}`; };
@@ -798,8 +799,10 @@ export default function StudentsView({ studentJump, onStudentJumpHandled, bookin
           update(iRef('/'), upd).catch(()=>{});
         }
         const ks = [...new Set([b._fbKey, b.id].filter(Boolean))];
-        ks.forEach(k => update(iRef( `bookings/${id}/${k}`),
-          { status:"cancelled", cancelledAt:Date.now(), cancelledBy:"admin" }).catch(()=>{}));
+        const ps = ks.map(k => update(iRef( `bookings/${id}/${k}`),
+          { status:"cancelled", cancelledAt:Date.now(), cancelledBy:"admin" }));
+        ps.forEach(p => p.catch(()=>{}));
+        watchBooking("cancel", "Скасування запису", ps, id, ks, isCancelledCheck, `${b.date || ""} ${b.time || ""}`);
       });
       get(iRef("queue")).then(snap=>{
         const q = snap.val() || {};

@@ -23,6 +23,8 @@ const newPage = async () => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: "uk-UA", serviceWorkers: "block" });
   const p = await ctx.newPage();
   p.on("pageerror", (e) => errors.push(e.message));
+  // Сторож і мертві кліки (src/watchdog.js) на 127.0.0.1 пишуть у console.warn — у реєстрації їх бути не має
+  p.on("console", (m) => { if (m.type() === "warning" && m.text().startsWith("[watchdog]")) errors.push(m.text()); });
   return p;
 };
 const step = (s) => console.log("· " + s);
