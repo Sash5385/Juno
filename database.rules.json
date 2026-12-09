@@ -298,6 +298,8 @@
             // Telegram (chatId пише лише сервер через webhook); клієнт може тільки відключити
             "telegram":      { ".write": "auth != null && auth.uid === $uid && !newData.exists()" },
             "internalExam":  { ".write": "auth != null && auth.uid === $uid" },
+            // Секрет посилання-підписки на календар (functions/src/calendar.js): клієнт створює, замінює або видаляє (відкликає)
+            "calToken":      { ".write": "auth != null && auth.uid === $uid", ".validate": "newData.isString() && newData.val().matches(/^[A-Za-z0-9_-]{32,64}$/)" },
             // Анкета клієнта: { at, items: [{ id, label, value }] } — до 12 рядків, довжини обмежені
             "intake":        { ".write": "auth != null && auth.uid === $uid",
                                ".validate": "newData.hasChildren(['at','items'])",

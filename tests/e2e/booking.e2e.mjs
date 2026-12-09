@@ -2,6 +2,7 @@
 // вхід за SMS → профіль → запис на слот (ціна, слоти зайняті) → двоє клієнтів одночасно на один час — запис лише в одного
 // → правила: чужі записи не читаються, чужий слот не звільнити → скасування звільняє слоти.
 // Майстер увесь час відкритий в адмінці: нові записи з'являються в його розкладі наживо, скасований — зникає.
+// Наприкінці клієнт вмикає підписку на календар і відкликає її.
 // Запуск: bash tests/e2e/run.sh  (потрібен клієнт поруч: CLIENT_DIR, за замовчуванням ../Juno-client)
 import { chromium } from "playwright";
 import fs from "fs";
@@ -193,6 +194,21 @@ try {
   step("скасування → статус cancelled, слоти 10:00–11:00 вільні");
   await masterSees(pM, "Ірина Клієнтка", false);
   step("скасований запис зник з розкладу майстра");
+
+  // 5) Підписка на календар: секрет посилання зберігається в базі, кнопки підписки з'являються; відкликання його видаляє
+  await pA.getByRole("button", { name: "Профіль", exact: true }).click();
+  const calSec = pA.locator(".profile-section", { hasText: "Календар" });
+  await calSec.getByRole("button", { name: /Синхронізувати з календарем/ }).click();
+  await calSec.getByRole("button", { name: /Google Календар/ }).waitFor({ timeout: 10000 });
+  const tok = (await dbGet(`instructors/${MID}/users/${A.uid}/calToken`)).val;
+  assert.match(String(tok), /^[A-Za-z0-9_-]{43}$/, "секрет календаря не збережено");
+  for (const n of [/iPhone/, /Копіювати/, /Відкликати/]) assert.equal(await calSec.getByRole("button", { name: n }).count(), 1);
+  if (process.env.E2E_SHOTS) await calSec.screenshot({ path: `${process.env.E2E_SHOTS}/e2e-calendar.png` });
+  await calSec.getByRole("button", { name: /Відкликати/ }).click();
+  await pA.getByRole("button", { name: "Відкликати", exact: true }).last().click();
+  await until(async () => (await dbGet(`instructors/${MID}/users/${A.uid}/calToken`)).val === null, "відкликання посилання календаря");
+  await calSec.getByRole("button", { name: /Синхронізувати з календарем/ }).waitFor({ timeout: 10000 });
+  step("календар: посилання створюється і відкликається");
 
   assert.deepEqual(errors, [], "помилки JS у застосунку");
   console.log("BOOKING E2E OK");

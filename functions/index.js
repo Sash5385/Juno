@@ -14,6 +14,7 @@
 //   src/license.js — Ліцензія: попередження про закінчення
 //   src/ops.js — Службове: форма зв'язку, журнал помилок, архів, резервні копії, Telegram
 //   src/accounts.js — Видалення акаунтів і passkey
+//   src/calendar.js — Підписка клієнта на календар (.ics за секретним посиланням)
 //   src/payments.js — Оплата підписки: LiqPay і Monobank
 // Спільні помічники модулі беруть один в одного через require (шари: base → notify → … → payments), без циклів.
 
@@ -72,6 +73,9 @@ exports.onTelegramConfig = ops.onTelegramConfig;
 const accounts = require("./src/accounts");
 exports.passkey = accounts.passkey;
 exports.deleteAccount = accounts.deleteAccount;
+
+const calendar = require("./src/calendar");
+exports.calendarFeed = calendar.calendarFeed;
 
 const payments = require("./src/payments");
 exports.createLiqPayOrder = payments.createLiqPayOrder;
