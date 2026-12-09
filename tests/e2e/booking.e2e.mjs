@@ -1,12 +1,14 @@
 // Наскрізний тест запису клієнта на емуляторах Auth + Database (реальні правила бази, реальний UI клієнтського застосунку):
 // вхід за SMS → профіль → запис на слот (ціна, слоти зайняті) → двоє клієнтів одночасно на один час — запис лише в одного
 // → правила: чужі записи не читаються, чужий слот не звільнити → скасування звільняє слоти.
+// Майстер увесь час відкритий в адмінці: нові записи з'являються в його розкладі наживо, скасований — зникає.
 // Запуск: bash tests/e2e/run.sh  (потрібен клієнт поруч: CLIENT_DIR, за замовчуванням ../Juno-client)
 import { chromium } from "playwright";
 import fs from "fs";
 import assert from "node:assert/strict";
 
 const CLIENT = process.env.CLIENT_URL || "http://localhost:4181";
+const ADMIN = process.env.E2E_URL || "http://localhost:4180";
 const DB = "http://127.0.0.1:9000";
 const AUTH = "http://127.0.0.1:9099";
 const NS = "juno-booking-default-rtdb";
@@ -44,6 +46,9 @@ const seed = {
   },
 };
 assert.equal((await fetch(`${DB}/.json?ns=${NS}`, { method: "PATCH", headers: owner, body: JSON.stringify(seed) })).status, 200, "майстра не створено");
+// Обліковий запис майстра з тим самим uid — для входу в адмінку
+const mu = await fetch(`${AUTH}/identitytoolkit.googleapis.com/v1/projects/${PROJECT}/accounts`, { method: "POST", headers: { ...owner, "Content-Type": "application/json" }, body: JSON.stringify({ localId: MID, email: "e2e-master@e2e.test", password: "secret123" }) });
+assert.ok(mu.status === 200 || /DUPLICATE_LOCAL_ID|EMAIL_EXISTS/.test(await mu.text()), "обліковий запис майстра не створено"); // повторний локальний запуск
 
 // SMS-коди емулятор Auth віддає через свій API (справжні SMS не надсилаються)
 async function smsCode(phone) {
@@ -101,6 +106,10 @@ async function openSlot(p, time) {
   await confirm.waitFor({ timeout: 10000 });
   return confirm;
 }
+// Картка запису в розкладі адмінки: «Ім'я Прізвище / Послуга / Ціна» (режим «3 дні» показує сьогодні…післязавтра)
+const card = (who) => `${who.replace(" ", "\\s*")}\\s*Стрижка\\s*500₴`;
+const masterSees = (p, who, visible = true) => p.waitForFunction(([src, v]) =>
+  [...document.querySelectorAll("div")].some((d) => new RegExp(src).test(d.innerText)) === v, [card(who), visible], { timeout: 10000 });
 const activeAt = async (time) => {
   const all = (await dbGet(`instructors/${MID}/bookings`)).val || {};
   return Object.entries(all).flatMap(([uid, bs]) => Object.values(bs || {}).map((b) => ({ uid, ...b })))
@@ -109,6 +118,17 @@ const activeAt = async (time) => {
 const slotAt = async (id) => (await dbGet(`instructors/${MID}/timeslots/${DATE}/${id}`)).val;
 
 try {
+  // 0) Майстер входить в адмінку і лишається в розкладі
+  const pM = await newPage();
+  await pM.goto(ADMIN + "/");
+  await pM.getByRole("button", { name: /Я майстер/ }).click();
+  await pM.fill("#lg-email", "e2e-master@e2e.test");
+  await pM.fill("#lg-pass", "secret123");
+  await pM.locator(".lg-btn").click();
+  await pM.locator("#app-bottomnav").waitFor({ timeout: 15000 });
+  await masterSees(pM, "Ірина Клієнтка", false);
+  step("майстер в адмінці, розклад порожній");
+
   // 1) Клієнт заходить за посиланням майстра, реєструється за SMS і записується
   const pA = await newPage();
   const A = await register(pA, "671000001", "Ірина", "Клієнтка");
@@ -132,30 +152,35 @@ try {
   }
   assert.equal((await slotAt("slot1100")).available, true, "зайнято зайвий слот");
   step("запис 10:00: послуга, ціна 500, коментар; слоти 10:00–11:00 зайняті");
+  await masterSees(pM, "Ірина Клієнтка");
+  step("майстер бачить новий запис у розкладі без перезавантаження");
 
-  // 2) Двоє клієнтів одночасно на 11:30 — запис отримує лише один
+  // 2) Двоє клієнтів одночасно на 11:00 — запис отримує лише один (11:30 не підходить: адмінка вмикає обід 12–13 за замовчуванням)
   const pB = await newPage(), pC = await newPage();
   const B = await register(pB, "671000002", "Богдан", "Перший");
   const C = await register(pC, "671000003", "Василь", "Другий");
-  const [cB, cC] = [await openSlot(pB, "11:30"), await openSlot(pC, "11:30")];
+  const [cB, cC] = [await openSlot(pB, "11:00"), await openSlot(pC, "11:00")];
   await Promise.all([cB.click(), cC.click()]);
   await sleep(4000);
-  const at1130 = await activeAt("11:30");
-  assert.equal(at1130.length, 1, `на 11:30 записів: ${at1130.length} (має бути 1)`);
-  const win = at1130[0].uid === B.uid ? B : C, lose = win === B ? C : B;
-  for (const id of ["slot1130", "slot1200"]) assert.equal((await slotAt(id)).bookedBy, win.uid, id + " не за переможцем");
+  const at1100 = await activeAt("11:00");
+  assert.equal(at1100.length, 1, `на 11:00 записів: ${at1100.length} (має бути 1)`);
+  const win = at1100[0].uid === B.uid ? B : C, lose = win === B ? C : B;
+  for (const id of ["slot1100", "slot1130"]) assert.equal((await slotAt(id)).bookedBy, win.uid, id + " не за переможцем");
   assert.equal((await dbGet(`instructors/${MID}/bookings/${lose.uid}`)).val, null, "у другого клієнта з'явився запис");
   assert.equal(await (lose === B ? pB : pC).getByText("Запис заброньовано!").count(), 0, "другому клієнту показано успішний запис");
-  step("одночасний запис на 11:30 → лише один запис, слоти за ним");
+  step("одночасний запис на 11:00 → лише один запис, слоти за ним");
+  await masterSees(pM, win === B ? "Богдан Перший" : "Василь Другий");
+  await masterSees(pM, win === B ? "Василь Другий" : "Богдан Перший", false);
+  step("у майстра в розкладі — лише запис переможця");
 
   // 3) Правила бази: чужі записи не читаються, чужий слот не звільнити, без входу записів не видно
   const tLose = await idToken(lose.phone);
   assert.notEqual((await dbGet(`instructors/${MID}/bookings/${win.uid}`, tLose)).status, 200, "клієнт читає чужі записи");
   assert.equal((await dbGet(`instructors/${MID}/bookings/${lose.uid}`, tLose)).status, 200, "клієнт не читає свої записи");
   assert.notEqual((await dbGet(`instructors/${MID}/bookings`, "")).status, 200, "записи видно без входу");
-  const steal = await fetch(`${DB}/instructors/${MID}/timeslots/${DATE}/slot1130.json?ns=${NS}&auth=${tLose}`, { method: "PATCH", body: JSON.stringify({ available: true, bookedBy: null }) });
+  const steal = await fetch(`${DB}/instructors/${MID}/timeslots/${DATE}/slot1100.json?ns=${NS}&auth=${tLose}`, { method: "PATCH", body: JSON.stringify({ available: true, bookedBy: null }) });
   assert.notEqual(steal.status, 200, "клієнт звільнив чужий слот");
-  assert.equal((await slotAt("slot1130")).bookedBy, win.uid);
+  assert.equal((await slotAt("slot1100")).bookedBy, win.uid);
   step("правила: чужі записи й слоти недоступні, без входу записів не видно");
 
   // 4) Клієнт скасовує запис → статус «скасовано», слоти знову вільні
@@ -166,6 +191,8 @@ try {
   await until(async () => (await dbGet(`instructors/${MID}/bookings/${A.uid}/${bA.id}/status`)).val === "cancelled", "скасування запису");
   await until(async () => { const [s1, s2] = [await slotAt("slot1000"), await slotAt("slot1030")]; return s1.available && s2.available && !s1.bookedBy && !s2.bookedBy; }, "звільнення слотів 10:00–11:00");
   step("скасування → статус cancelled, слоти 10:00–11:00 вільні");
+  await masterSees(pM, "Ірина Клієнтка", false);
+  step("скасований запис зник з розкладу майстра");
 
   assert.deepEqual(errors, [], "помилки JS у застосунку");
   console.log("BOOKING E2E OK");
