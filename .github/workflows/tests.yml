@@ -97,10 +97,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Клієнтський застосунок (публічне репо) — для тесту запису клієнта; правила бази й тести лежать тут
+      - uses: actions/checkout@v4
+        with:
+          repository: Sash5385/Juno-client
+          path: .e2e-client
+
       - uses: actions/setup-node@v4
         with:
           node-version: 20
           cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            .e2e-client/package-lock.json
 
       - uses: actions/setup-java@v4
         with:
@@ -116,9 +125,12 @@ jobs:
       - name: Install
         run: |
           npm ci
+          (cd .e2e-client && npm ci --no-audit --no-fund)
           cd tests/smoke
           npm install --no-audit --no-fund
           npx playwright install --with-deps chromium
 
-      - name: New master onboarding (registration → profile → trial, slug uniqueness) on emulators
+      - name: E2E on emulators (master onboarding, client booking)
         run: bash tests/e2e/run.sh
+        env:
+          CLIENT_DIR: .e2e-client

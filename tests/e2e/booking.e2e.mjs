@@ -1,0 +1,179 @@
+// Наскрізний тест запису клієнта на емуляторах Auth + Database (реальні правила бази, реальний UI клієнтського застосунку):
+// вхід за SMS → профіль → запис на слот (ціна, слоти зайняті) → двоє клієнтів одночасно на один час — запис лише в одного
+// → правила: чужі записи не читаються, чужий слот не звільнити → скасування звільняє слоти.
+// Запуск: bash tests/e2e/run.sh  (потрібен клієнт поруч: CLIENT_DIR, за замовчуванням ../Juno-client)
+import { chromium } from "playwright";
+import fs from "fs";
+import assert from "node:assert/strict";
+
+const CLIENT = process.env.CLIENT_URL || "http://localhost:4181";
+const DB = "http://127.0.0.1:9000";
+const AUTH = "http://127.0.0.1:9099";
+const NS = "juno-booking-default-rtdb";
+const PROJECT = process.env.GCLOUD_PROJECT || "demo-e2e";
+const MID = "e2eMaster", SLUG = "e2e-master";
+const owner = { Authorization: "Bearer owner" };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const dbGet = async (path, token) => {
+  const r = await fetch(`${DB}/${path}.json?ns=${NS}${token ? "&auth=" + token : ""}`, { headers: token === undefined ? owner : {} });
+  return { status: r.status, val: await r.json() };
+};
+const step = (s) => console.log("· " + s);
+const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+// Чекає, поки умова на даних з бази стане істинною (запис/звільнення слотів асинхронні)
+async function until(fn, what, ms = 8000) {
+  for (const t0 = Date.now(); Date.now() - t0 < ms; await sleep(300)) { const v = await fn(); if (v) return v; }
+  throw new Error("не дочекались: " + what);
+}
+
+// Майстер із послугою і розкладом на післязавтра
+const day = new Date(Date.now() + 2 * 86400000);
+const DATE = ymd(day);
+const DDMM = `${String(day.getDate()).padStart(2, "0")}.${String(day.getMonth() + 1).padStart(2, "0")}`;
+const slots = {};
+for (const t of ["10:00", "10:30", "11:00", "11:30", "12:00", "12:30"]) slots["slot" + t.replace(":", "")] = { time: t, available: true };
+const rules = fs.readFileSync(new URL("../../database.rules.json", import.meta.url), "utf8");
+assert.equal((await fetch(`${DB}/.settings/rules.json?ns=${NS}`, { method: "PUT", headers: owner, body: rules })).status, 200, "правила не завантажились");
+const seed = {
+  [`slugs/${SLUG}`]: { iid: MID },
+  [`instructors/${MID}`]: {
+    admin_settings: { profile: { name: "Тест Майстер", slug: SLUG }, interval: 30, workStart: 9, workEnd: 18 },
+    admin_data: { services: [{ id: "sv1", name: "Стрижка", type: "school", duration: 60, price: 500, colorId: "green", active: true }] },
+    license: { status: "trial", trialEndsAt: Date.now() + 14 * 86400000 },
+    timeslots: { [DATE]: slots },
+  },
+};
+assert.equal((await fetch(`${DB}/.json?ns=${NS}`, { method: "PATCH", headers: owner, body: JSON.stringify(seed) })).status, 200, "майстра не створено");
+
+// SMS-коди емулятор Auth віддає через свій API (справжні SMS не надсилаються)
+async function smsCode(phone) {
+  return until(async () => {
+    const r = await (await fetch(`${AUTH}/emulator/v1/projects/${PROJECT}/verificationCodes`)).json();
+    return (r.verificationCodes || []).filter((c) => c.phoneNumber === phone).pop()?.code;
+  }, "SMS-код для " + phone);
+}
+// Токен клієнта для прямих запитів до бази (перевірка правил) — вхід за тим самим номером через REST емулятора
+async function idToken(phone) {
+  const api = (m, body) => fetch(`${AUTH}/identitytoolkit.googleapis.com/v1/accounts:${m}?key=e2e`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then((r) => r.json());
+  const { sessionInfo } = await api("sendVerificationCode", { phoneNumber: phone, recaptchaToken: "e2e" });
+  const res = await api("signInWithPhoneNumber", { sessionInfo, code: await smsCode(phone) });
+  assert.ok(res.idToken, "немає токена для " + phone);
+  return res.idToken;
+}
+
+const browser = await chromium.launch({ executablePath: process.env.PW_CHROMIUM || undefined });
+const errors = [];
+const newPage = async () => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: "uk-UA", serviceWorkers: "block" });
+  const p = await ctx.newPage();
+  p.on("pageerror", (e) => errors.push(e.message));
+  return p;
+};
+
+// Посилання майстра → «Увійти» → SMS → ім'я/прізвище + умови → кабінет. Повертає uid клієнта.
+async function register(p, local, first, last) {
+  const phone = "+380" + local;
+  await p.goto(`${CLIENT}/i/${SLUG}`);
+  await p.getByRole("button", { name: "Увійти", exact: true }).click();
+  await p.locator("input[type=tel]").fill(local);
+  await p.getByRole("button", { name: /Надіслати код/ }).click();
+  await p.getByRole("button", { name: /Підтвердити/ }).waitFor({ timeout: 15000 });
+  await p.locator("input[type=tel]").fill(await smsCode(phone));
+  await p.getByRole("button", { name: /Підтвердити/ }).click();
+  await p.getByPlaceholder("Олександр").fill(first, { timeout: 15000 });
+  await p.getByPlaceholder("Петренко").fill(last);
+  await p.getByText("Переглянути умови").click();
+  await p.getByRole("button", { name: /Погоджуюсь/ }).click();
+  await p.getByRole("button", { name: /Завершити реєстрацію/ }).click();
+  await p.waitForURL(/\/cabinet/, { timeout: 15000 });
+  const users = (await dbGet(`instructors/${MID}/users`)).val || {};
+  const uid = Object.keys(users).find((k) => users[k]?.profile?.phone === phone);
+  assert.ok(uid, "профіль клієнта не збережено: " + phone);
+  assert.equal(users[uid].profile.name, `${first} ${last}`);
+  return { uid, phone };
+}
+// Календар → день → час → кнопка підтвердження
+async function openSlot(p, time) {
+  if (day.getMonth() !== new Date().getMonth()) await p.getByRole("button", { name: "›", exact: true }).click();
+  await p.getByRole("button", { name: String(day.getDate()), exact: true }).click();
+  await p.getByRole("button", { name: new RegExp("^" + time) }).click();
+  const confirm = p.getByRole("button", { name: new RegExp(`Записатись ${DDMM.replace(".", "\\.")} о ${time}`) });
+  await confirm.waitFor({ timeout: 10000 });
+  return confirm;
+}
+const activeAt = async (time) => {
+  const all = (await dbGet(`instructors/${MID}/bookings`)).val || {};
+  return Object.entries(all).flatMap(([uid, bs]) => Object.values(bs || {}).map((b) => ({ uid, ...b })))
+    .filter((b) => b.date === DATE && b.time === time && b.status !== "cancelled");
+};
+const slotAt = async (id) => (await dbGet(`instructors/${MID}/timeslots/${DATE}/${id}`)).val;
+
+try {
+  // 1) Клієнт заходить за посиланням майстра, реєструється за SMS і записується
+  const pA = await newPage();
+  const A = await register(pA, "671000001", "Ірина", "Клієнтка");
+  step("вхід за SMS і профіль → кабінет");
+  const confirmA = await openSlot(pA, "10:00");
+  await pA.getByPlaceholder(/Коментар для майстра/).fill("E2E коментар");
+  await confirmA.click();
+  await pA.getByText("Запис заброньовано!").waitFor({ timeout: 15000 });
+  const [bA] = await until(async () => { const r = await activeAt("10:00"); return r.length ? r : null; }, "запис 10:00 у базі");
+  assert.equal(bA.uid, A.uid);
+  assert.equal(bA.status, "pending");
+  assert.equal(bA.serviceId, "sv1");
+  assert.equal(bA.price, 500);
+  assert.equal(bA.durationHours, 1);
+  assert.equal(bA.studentName, "Ірина Клієнтка");
+  assert.equal(bA.phone, A.phone);
+  assert.ok(Object.values(bA).includes("E2E коментар"), "коментар не потрапив у запис");
+  for (const id of ["slot1000", "slot1030"]) {
+    const s = await slotAt(id);
+    assert.equal(s.available, false, id + " не зайнятий"); assert.equal(s.bookedBy, A.uid);
+  }
+  assert.equal((await slotAt("slot1100")).available, true, "зайнято зайвий слот");
+  step("запис 10:00: послуга, ціна 500, коментар; слоти 10:00–11:00 зайняті");
+
+  // 2) Двоє клієнтів одночасно на 11:30 — запис отримує лише один
+  const pB = await newPage(), pC = await newPage();
+  const B = await register(pB, "671000002", "Богдан", "Перший");
+  const C = await register(pC, "671000003", "Василь", "Другий");
+  const [cB, cC] = [await openSlot(pB, "11:30"), await openSlot(pC, "11:30")];
+  await Promise.all([cB.click(), cC.click()]);
+  await sleep(4000);
+  const at1130 = await activeAt("11:30");
+  assert.equal(at1130.length, 1, `на 11:30 записів: ${at1130.length} (має бути 1)`);
+  const win = at1130[0].uid === B.uid ? B : C, lose = win === B ? C : B;
+  for (const id of ["slot1130", "slot1200"]) assert.equal((await slotAt(id)).bookedBy, win.uid, id + " не за переможцем");
+  assert.equal((await dbGet(`instructors/${MID}/bookings/${lose.uid}`)).val, null, "у другого клієнта з'явився запис");
+  assert.equal(await (lose === B ? pB : pC).getByText("Запис заброньовано!").count(), 0, "другому клієнту показано успішний запис");
+  step("одночасний запис на 11:30 → лише один запис, слоти за ним");
+
+  // 3) Правила бази: чужі записи не читаються, чужий слот не звільнити, без входу записів не видно
+  const tLose = await idToken(lose.phone);
+  assert.notEqual((await dbGet(`instructors/${MID}/bookings/${win.uid}`, tLose)).status, 200, "клієнт читає чужі записи");
+  assert.equal((await dbGet(`instructors/${MID}/bookings/${lose.uid}`, tLose)).status, 200, "клієнт не читає свої записи");
+  assert.notEqual((await dbGet(`instructors/${MID}/bookings`, "")).status, 200, "записи видно без входу");
+  const steal = await fetch(`${DB}/instructors/${MID}/timeslots/${DATE}/slot1130.json?ns=${NS}&auth=${tLose}`, { method: "PATCH", body: JSON.stringify({ available: true, bookedBy: null }) });
+  assert.notEqual(steal.status, 200, "клієнт звільнив чужий слот");
+  assert.equal((await slotAt("slot1130")).bookedBy, win.uid);
+  step("правила: чужі записи й слоти недоступні, без входу записів не видно");
+
+  // 4) Клієнт скасовує запис → статус «скасовано», слоти знову вільні
+  await pA.getByText("Закрити", { exact: true }).click();
+  await pA.getByRole("button", { name: /Мої записи/ }).click();
+  await pA.getByRole("button", { name: "Скасувати", exact: true }).click();
+  await pA.getByRole("button", { name: "Так", exact: true }).click();
+  await until(async () => (await dbGet(`instructors/${MID}/bookings/${A.uid}/${bA.id}/status`)).val === "cancelled", "скасування запису");
+  await until(async () => { const [s1, s2] = [await slotAt("slot1000"), await slotAt("slot1030")]; return s1.available && s2.available && !s1.bookedBy && !s2.bookedBy; }, "звільнення слотів 10:00–11:00");
+  step("скасування → статус cancelled, слоти 10:00–11:00 вільні");
+
+  assert.deepEqual(errors, [], "помилки JS у застосунку");
+  console.log("BOOKING E2E OK");
+} catch (e) {
+  console.error("FAIL:", e.message);
+  for (const [i, pg] of browser.contexts().flatMap((c) => c.pages()).entries()) await pg.screenshot({ path: `${process.env.E2E_SHOTS || "."}/e2e-booking-fail-${i}.png` }).catch(() => {});
+  if (errors.length) console.error("JS errors:", errors);
+  process.exitCode = 1;
+} finally {
+  await browser.close();
+}
