@@ -26,6 +26,7 @@ const newPage = async () => {
   return p;
 };
 const step = (s) => console.log("· " + s);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // Реєстрація з екрана входу і заповнення профілю
 async function register(p, email, { name, phone, slug }) {
@@ -63,11 +64,12 @@ try {
   assert.equal(inst.admin_settings.profile.slug, "test-master");
   assert.ok(/\d{9}/.test(String(inst.admin_settings.profile.phone).replace(/\D/g, "")), "телефон не збережено");
   assert.equal(inst.license.status, "trial");
+  assert.equal(inst.admin_settings.lunchEnabled, false, "у нового майстра увімкнено обід");
   const days = (inst.license.trialEndsAt - t0) / 86400000;
   assert.ok(days > 13.9 && days < 14.1, `пробний період ${days.toFixed(2)} дн. замість 14`);
   const idx = (await dbGet(`instructor_index/${iid}`)).val;
   assert.equal(idx.slug, "test-master");
-  step("у базі: адреса, профіль, пробні 14 днів, запис у списку майстрів");
+  step("у базі: адреса, профіль, пробні 14 днів, обід вимкнено, запис у списку майстрів");
 
   // 3) Клієнт без входу бачить адресу й профіль (сторінка запису /book/test-master)
   const pubSlug = await dbGet("slugs/test-master", false);
@@ -103,7 +105,10 @@ try {
   await p3.locator(".lg-btn").click();
   await p3.locator("#app-bottomnav").waitFor({ timeout: 15000 });
   assert.equal(await p3.getByText("Налаштування профілю").count(), 0);
-  step("повторний вхід → одразу розклад");
+  // Адмінка після відкриття синхронізує налаштування — обід має лишитися вимкненим
+  await sleep(2500);
+  assert.equal((await dbGet(`instructors/${iid}/admin_settings/lunchEnabled`)).val, false, "адмінка ввімкнула обід новому майстру");
+  step("повторний вхід → одразу розклад, обід і далі вимкнено");
 
   assert.deepEqual(errors, [], "помилки JS у застосунку");
   console.log("ONBOARDING E2E OK");

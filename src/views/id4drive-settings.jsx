@@ -854,7 +854,7 @@ select{color-scheme:dark}
   // ── weekSchedule helpers ──────────────────────────────────────
   const weekSchedule = settings.weekSchedule || DAY_NAMES.map((_,i) => ({
     enabled: i < 6, start: i===5?10:9, end: i===5?15:18,
-    lunchEnabled: i<5, lunchStart:12, lunchEnd:13,
+    lunchEnabled: i<5 && !!settings.lunchEnabled, lunchStart:12, lunchEnd:13, // шаблон дня — за загальним налаштуванням обіду
   }));
   const updDay = (i, patch) => upd("weekSchedule", weekSchedule.map((d,idx) => idx===i ? {...d,...patch} : d));
 

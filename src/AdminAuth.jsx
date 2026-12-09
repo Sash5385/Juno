@@ -382,6 +382,9 @@ export function InstructorSetupScreen({ onDone }) {
       // лише створити trial, а не перезаписати наявну, тому тоді пишемо тільки профіль.
       const licSnap = await get(iRef("license/status"));
       const payload = { "admin_settings/profile": profile, "admin_settings/accountType": accountType };
+      // Новий майстер — без обідньої перерви (увімкнути можна в налаштуваннях). Старі акаунти без цього поля не чіпаємо:
+      // для них адмінка й клієнт, як і раніше, вважають обід 12–13 увімкненим.
+      if (!licSnap.exists()) payload["admin_settings/lunchEnabled"] = false;
       // Салон: власник одразу стає першим майстром у складі простору
       if (accountType === ACCOUNT_SALON) payload[`staff/${iid}`] = ownerRow(profile.name);
       if (!licSnap.exists()) {
