@@ -1,0 +1,117 @@
+// Наскрізний тест шляху нового майстра на емуляторах Auth + Database (реальні правила бази, реальний UI адмінки):
+// реєстрація → «Налаштування профілю» → пробний період, адреса (slug) і запис у списку майстрів → розклад відкрився;
+// клієнт без входу бачить адресу й профіль; зайняту й зарезервовану адресу взяти не можна.
+// Запуск: bash tests/e2e/run.sh  (збирає адмінку з VITE_EMULATOR=1 і піднімає емулятори)
+import { chromium } from "playwright";
+import fs from "fs";
+import assert from "node:assert/strict";
+
+const APP = process.env.E2E_URL || "http://localhost:4180";
+const DB = "http://127.0.0.1:9000";
+const NS = "juno-booking-default-rtdb"; // простір імен бази з firebaseConfig застосунку
+const owner = { Authorization: "Bearer owner" };
+const dbGet = async (path, auth = true) => { const r = await fetch(`${DB}/${path}.json?ns=${NS}`, { headers: auth ? owner : {} }); return { status: r.status, val: await r.json() }; };
+
+// Правила бази — ті самі, що в проді (емулятор застосовує їх до нашого простору імен)
+const rules = fs.readFileSync(new URL("../../database.rules.json", import.meta.url), "utf8");
+const pr = await fetch(`${DB}/.settings/rules.json?ns=${NS}`, { method: "PUT", headers: owner, body: rules });
+assert.equal(pr.status, 200, "правила бази не завантажились в емулятор");
+
+const browser = await chromium.launch({ executablePath: process.env.PW_CHROMIUM || undefined });
+const errors = [];
+const newPage = async () => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: "uk-UA", serviceWorkers: "block" });
+  const p = await ctx.newPage();
+  p.on("pageerror", (e) => errors.push(e.message));
+  return p;
+};
+const step = (s) => console.log("· " + s);
+
+// Реєстрація з екрана входу і заповнення профілю
+async function register(p, email, { name, phone, slug }) {
+  await p.goto(APP + "/");
+  await p.getByRole("button", { name: "Зареєструватись" }).first().click();
+  await p.fill("#lg-email", email);
+  await p.fill("#lg-pass", "secret123");
+  await p.fill("#lg-pass2", "secret123");
+  await p.locator(".lg-btn").click();
+  await p.getByText("Налаштування профілю").waitFor({ timeout: 15000 });
+  await p.getByPlaceholder("Олександр Коваленко").fill(name);
+  await p.locator("input[type=tel], input[inputmode=tel]").first().fill(phone).catch(async () => {
+    // PhoneField без type=tel — беремо поле одразу під підписом «Телефон»
+    await p.locator("div:has-text('Телефон *') + div input").first().fill(phone);
+  });
+  await p.getByPlaceholder("ivan-marchenko").fill(slug);
+  await p.getByRole("button", { name: /Розпочати роботу/ }).click();
+}
+
+try {
+  // 1) Новий майстер: реєстрація → профіль → розклад
+  const p1 = await newPage();
+  const t0 = Date.now();
+  await register(p1, "master1@e2e.test", { name: "Тест Майстер", phone: "671234567", slug: "test-master" });
+  await p1.getByText("Налаштування профілю").waitFor({ state: "detached", timeout: 15000 });
+  await p1.locator("#app-bottomnav").waitFor({ timeout: 15000 });
+  step("реєстрація і профіль → застосунок відкрився");
+
+  // 2) Дані в базі: адреса, профіль, пробний період, список майстрів
+  const slug = await dbGet("slugs/test-master");
+  const iid = slug.val?.iid;
+  assert.ok(iid, "адреса test-master не заброньована");
+  const inst = (await dbGet(`instructors/${iid}`)).val;
+  assert.equal(inst.admin_settings.profile.name, "Тест Майстер");
+  assert.equal(inst.admin_settings.profile.slug, "test-master");
+  assert.ok(/\d{9}/.test(String(inst.admin_settings.profile.phone).replace(/\D/g, "")), "телефон не збережено");
+  assert.equal(inst.license.status, "trial");
+  const days = (inst.license.trialEndsAt - t0) / 86400000;
+  assert.ok(days > 13.9 && days < 14.1, `пробний період ${days.toFixed(2)} дн. замість 14`);
+  const idx = (await dbGet(`instructor_index/${iid}`)).val;
+  assert.equal(idx.slug, "test-master");
+  step("у базі: адреса, профіль, пробні 14 днів, запис у списку майстрів");
+
+  // 3) Клієнт без входу бачить адресу й профіль (сторінка запису /book/test-master)
+  const pubSlug = await dbGet("slugs/test-master", false);
+  assert.equal(pubSlug.status, 200); assert.equal(pubSlug.val.iid, iid);
+  const pubProfile = await dbGet(`instructors/${iid}/admin_settings/profile`, false);
+  assert.equal(pubProfile.status, 200); assert.equal(pubProfile.val.name, "Тест Майстер");
+  // …а чужі дані майстра — ні
+  const pubLic = await dbGet(`instructors/${iid}/license`, false);
+  assert.notEqual(pubLic.status, 200, "ліцензія майстра доступна без входу");
+  step("без входу: адреса й профіль видно, ліцензію — ні");
+
+  // 4) Другий майстер не може взяти зайняту адресу, а зарезервовану — тим більше
+  const p2 = await newPage();
+  await register(p2, "master2@e2e.test", { name: "Другий Майстер", phone: "671234568", slug: "test-master" });
+  await p2.getByText("Цей slug вже зайнятий").waitFor({ timeout: 10000 });
+  await p2.getByPlaceholder("ivan-marchenko").fill("admin");
+  await p2.getByRole("button", { name: /Розпочати роботу/ }).click();
+  await p2.getByText("Ця адреса зарезервована").waitFor({ timeout: 10000 });
+  assert.equal((await dbGet("slugs/test-master")).val.iid, iid, "зайняту адресу перезаписано");
+  await p2.getByPlaceholder("ivan-marchenko").fill("second-master");
+  await p2.getByRole("button", { name: /Розпочати роботу/ }).click();
+  await p2.locator("#app-bottomnav").waitFor({ timeout: 15000 });
+  const iid2 = (await dbGet("slugs/second-master")).val?.iid;
+  assert.ok(iid2 && iid2 !== iid, "друга адреса не заброньована");
+  step("зайняту й зарезервовану адресу взяти не можна, вільну — можна");
+
+  // 5) Повторний вхід: профіль уже є — одразу застосунок, без екрана налаштування
+  const p3 = await newPage();
+  await p3.goto(APP + "/");
+  await p3.getByRole("button", { name: /Я майстер/ }).click();
+  await p3.fill("#lg-email", "master1@e2e.test");
+  await p3.fill("#lg-pass", "secret123");
+  await p3.locator(".lg-btn").click();
+  await p3.locator("#app-bottomnav").waitFor({ timeout: 15000 });
+  assert.equal(await p3.getByText("Налаштування профілю").count(), 0);
+  step("повторний вхід → одразу розклад");
+
+  assert.deepEqual(errors, [], "помилки JS у застосунку");
+  console.log("ONBOARDING E2E OK");
+} catch (e) {
+  console.error("FAIL:", e.message);
+  for (const [i, pg] of browser.contexts().flatMap((c) => c.pages()).entries()) await pg.screenshot({ path: `${process.env.E2E_SHOTS || "."}/e2e-fail-${i}.png` }).catch(() => {});
+  if (errors.length) console.error("JS errors:", errors);
+  process.exitCode = 1;
+} finally {
+  await browser.close();
+}

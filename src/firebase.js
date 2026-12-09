@@ -1,6 +1,6 @@
 import { initializeApp } from "firebase/app";
-import { getAuth } from "firebase/auth";
-import { getDatabase, goOffline, ref, set, onValue, get, query, orderByChild, equalTo } from "firebase/database";
+import { getAuth, connectAuthEmulator } from "firebase/auth";
+import { getDatabase, connectDatabaseEmulator, goOffline, ref, set, onValue, get, query, orderByChild, equalTo } from "firebase/database";
 import { DEMO } from "./demo/demoMode.js";
 import { markArchived } from "./firebaseDbGuard.js";
 
@@ -122,6 +122,12 @@ const BASE = import.meta.env.BASE_URL;
 const app = BASE === '/' ? initializeApp(firebaseConfig) : initializeApp(firebaseConfig, 'juno-admin');
 export const auth = getAuth(app);
 export const db = getDatabase(app);
+// Тестова збірка (VITE_EMULATOR=1, див. tests/e2e): вхід і база — локальні емулятори Firebase.
+// У звичайній збірці умова завжди хибна, і цей блок вирізається.
+if (import.meta.env.VITE_EMULATOR === "1") {
+  connectAuthEmulator(auth, "http://127.0.0.1:9099", { disableWarnings: true });
+  connectDatabaseEmulator(db, "127.0.0.1", 9000);
+}
 if (DEMO) goOffline(db); // демо: жодних з'єднань зі справжньою базою
 // App Check (захист бази/функцій від запитів не з нашого застосунку). Ключ reCAPTCHA v3 — публічний
 // (Firebase Console → App Check → Web). Порожній ключ — App Check вимкнено, усе працює як раніше.
