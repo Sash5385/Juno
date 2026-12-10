@@ -24,6 +24,7 @@ exports.onBookingChanged = bookings.onBookingChanged;
 const students = require("./src/students");
 exports.ensureTrialLicense = students.ensureTrialLicense;
 exports.onNewStudentRegistered = students.onNewStudentRegistered;
+exports.guardStudentReview = students.guardStudentReview;
 
 const queue = require("./src/queue");
 exports.onQueueInvite = queue.onQueueInvite;
@@ -73,6 +74,8 @@ exports.onTelegramConfig = ops.onTelegramConfig;
 const accounts = require("./src/accounts");
 exports.passkey = accounts.passkey;
 exports.deleteAccount = accounts.deleteAccount;
+exports.limitSlugs = accounts.limitSlugs;
+exports.limitSalons = accounts.limitSalons;
 
 const calendar = require("./src/calendar");
 exports.calendarFeed = calendar.calendarFeed;

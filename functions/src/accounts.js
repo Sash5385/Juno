@@ -1,6 +1,6 @@
 // Видалення акаунтів і passkey.
 // Частина Cloud Functions (точка входу — functions/index.js).
-const { VENDOR_EMAIL, admin, db, iRef, onRequest } = require("./base");
+const { VENDOR_EMAIL, admin, db, iRef, onRequest, onValueCreated } = require("./base");
 const { freeBookingSlots } = require("./slotOps");
 const { BACKUP_BUCKET } = require("./ops");
 
@@ -110,3 +110,17 @@ exports.deleteAccount = onRequest({ region: "europe-west1", cors: true, timeoutS
     res.status(500).json({ error: "server" });
   }
 });
+
+// Антисквотинг адрес: slugs/{slug} і salons/{slug} резервує сам користувач (правила дозволяють лише «на себе»),
+// але кількість правилами не обмежити. Понад ліміт на акаунт нову адресу прибираємо (звичайно — 1 адреса; запас на повторні спроби).
+const SLUGS_PER_ACCOUNT = 3, SALONS_PER_ACCOUNT = 5;
+async function limitOwned(event, root, field, max) {
+  const owner = event.data.val()?.[field];
+  if (typeof owner !== "string" || !owner) return;
+  const own = (await db.ref(root).orderByChild(field).equalTo(owner).get()).val() || {};
+  if (Object.keys(own).length <= max) return;
+  await event.data.ref.remove();
+  console.warn(`limitOwned: ${root}/${event.params.slug} removed, ${field}=${owner} owns ${Object.keys(own).length}`);
+}
+exports.limitSlugs = onValueCreated({ ref: "slugs/{slug}", region: "europe-west1" }, (event) => limitOwned(event, "slugs", "iid", SLUGS_PER_ACCOUNT));
+exports.limitSalons = onValueCreated({ ref: "salons/{slug}", region: "europe-west1" }, (event) => limitOwned(event, "salons", "ownerIid", SALONS_PER_ACCOUNT));

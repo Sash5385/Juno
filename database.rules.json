@@ -4,6 +4,8 @@
     // salons/{slug}: { ownerIid, name, createdAt, masters: { iid: 'owner' | токен запрошення } }.
     // Створює й змінює салон лише власник; майстер сам приєднується (лише з чинним запрошенням) і сам виходить.
     "salons": {
+      // ownerIid — для серверного ліміту салонів на акаунт (functions/src/accounts.js limitSalons)
+      ".indexOn": ["ownerIid"],
       "$slug": {
         ".read": true,
         ".write": "auth != null && $slug.matches(/^[a-z0-9-]{3,40}$/) && ((!data.exists() && newData.child('ownerIid').val() === auth.uid) || (data.exists() && data.child('ownerIid').val() === auth.uid && (!newData.exists() || newData.child('ownerIid').val() === auth.uid)))",
@@ -53,6 +55,8 @@
     "tg_bot": { ".read": true },
     "slugs": {
       ".read": true,
+      // iid — для серверного ліміту адрес на акаунт (functions/src/accounts.js limitSlugs)
+      ".indexOn": ["iid"],
       "$slug": {
         ".write": "auth != null && (data.exists() ? data.child('iid').val() === auth.uid : newData.child('iid').val() === auth.uid)",
         // Формат адреси і службові слова — не лише в інтерфейсі, а й у базі (інакше «admin», «support» тощо можна зайняти напряму)
@@ -289,7 +293,13 @@
             // — лише власну анкету й службові гілки нижче. Майстер (auth.uid === $iid) пише все.
             ".write": "auth != null && (auth.uid === $iid || (root.child('instructors/'+$iid+'/staff/'+auth.uid+'/role').val() === 'master' && $uid.beginsWith('guest_') && !data.exists()))",
             "profile":       { ".write": "auth != null && auth.uid === $uid",
-                             "photo": { ".validate": "newData.val() === null || (newData.isString() && newData.val().length < 30000 && newData.val().beginsWith('data:image/'))" } },
+                             "photo": { ".validate": "newData.val() === null || (newData.isString() && newData.val().length < 30000 && newData.val().beginsWith('data:image/'))" },
+                             // Анкета клієнта: довжини обмежені (ім'я йде в push майстру, список клієнтів тощо); майстер пише без обмежень
+                             "name":        { ".validate": "auth.uid === $iid || (newData.isString() && newData.val().length <= 80)" },
+                             "phone":       { ".validate": "auth.uid === $iid || (newData.isString() && newData.val().length <= 32)" },
+                             "studentType": { ".validate": "auth.uid === $iid || (newData.isString() && newData.val().length <= 40)" },
+                             "inviteToken": { ".validate": "auth.uid === $iid || (newData.isString() && newData.val().length <= 64)" },
+                             "referredBy":  { ".validate": "auth.uid === $iid || (newData.isString() && newData.val().length <= 128)" } },
             "welcomeSent":   { ".write": "auth != null && auth.uid === $uid" },
             // Мова клієнта (uk|en|pl|de|es|fr): сервер надсилає йому push і автоповідомлення цією мовою
             "lang":          { ".write": "auth != null && auth.uid === $uid", ".validate": "newData.val() === null || (newData.isString() && newData.val().matches(/^(uk|en|pl|de|es|fr)$/))" },
@@ -327,14 +337,16 @@
             // Пише клієнт лише цього майстра (є картка) і не заблокований — сторонні акаунти не засмічують чат і не шлють push
             ".write": "auth != null && (auth.uid === $iid || (auth.uid === $uid && root.child('instructors/'+$iid+'/users/'+$uid).exists() && root.child('instructors/'+$iid+'/users/'+$uid+'/blocked').val() !== true))",
             "$msgId": {
-              ".validate": "auth.uid === $iid || newData.val() === null || (newData.child('from').val() !== 'admin' && (!newData.child('text').exists() || (newData.child('text').isString() && newData.child('text').val().length <= 4000)))"
+              ".validate": "auth.uid === $iid || newData.val() === null || (newData.child('from').val() !== 'admin' && (!newData.child('text').exists() || (newData.child('text').isString() && newData.child('text').val().length <= 4000)))",
+              "name": { ".validate": "auth.uid === $iid || (newData.isString() && newData.val().length <= 80)" }
             }
           }
         },
         "chatMeta": {
           "$uid": {
             ".read": "auth != null && (auth.uid === $uid || auth.uid === $iid)",
-            ".write": "auth != null && (auth.uid === $iid || (auth.uid === $uid && root.child('instructors/'+$iid+'/users/'+$uid).exists()))"
+            ".write": "auth != null && (auth.uid === $iid || (auth.uid === $uid && root.child('instructors/'+$iid+'/users/'+$uid).exists()))",
+            "lastMsg": { ".validate": "auth.uid === $iid || (newData.isString() && newData.val().length <= 4000)" }
           }
         },
         "chats_m": {
@@ -343,7 +355,8 @@
               ".read": "auth != null && (auth.uid === $iid || (auth.uid === $uid && root.child('instructors/'+$iid+'/masterClients/'+$mid+'/'+$uid).exists()) || (auth.uid === $mid && root.child('instructors/'+$iid+'/staff/'+auth.uid+'/role').val() === 'master' && root.child('instructors/'+$iid+'/masterClients/'+$mid+'/'+$uid).exists()))",
               ".write": "auth != null && (auth.uid === $iid || (auth.uid === $uid && root.child('instructors/'+$iid+'/masterClients/'+$mid+'/'+$uid).exists()) || (auth.uid === $mid && root.child('instructors/'+$iid+'/staff/'+auth.uid+'/role').val() === 'master' && root.child('instructors/'+$iid+'/masterClients/'+$mid+'/'+$uid).exists() && newData.exists()))",
               "$msgId": {
-                ".validate": "auth.uid === $iid || auth.uid === $mid || newData.val() === null || (newData.child('from').val() !== 'admin' && (!newData.child('text').exists() || (newData.child('text').isString() && newData.child('text').val().length <= 4000)))"
+                ".validate": "auth.uid === $iid || auth.uid === $mid || newData.val() === null || (newData.child('from').val() !== 'admin' && (!newData.child('text').exists() || (newData.child('text').isString() && newData.child('text').val().length <= 4000)))",
+                "name": { ".validate": "auth.uid === $iid || auth.uid === $mid || (newData.isString() && newData.val().length <= 80)" }
               }
             }
           }
@@ -390,10 +403,10 @@
           ".read": true,
           "$uid": {
             ".write": "auth != null && auth.uid === $iid",
-            // Відгук клієнта до свого запису: reviews/{uid}/{bookingId}. Лише до незасованого запису, masterId — з запису;
-            // схований майстром відгук клієнт не перезапише (статус лишається за майстром).
+            // Відгук клієнта до свого запису: reviews/{uid}/{bookingId}. Лише до підтвердженого/завершеного запису, masterId — з запису;
+            // схований майстром відгук клієнт не перезапише (статус лишається за майстром). Відгук до візиту прибирає сервер (guardStudentReview).
             "$rid": {
-              ".write": "auth != null && auth.uid === $uid && root.child('instructors/'+$iid+'/bookings/'+$uid+'/'+$rid).exists() && root.child('instructors/'+$iid+'/bookings/'+$uid+'/'+$rid).child('status').val() !== 'cancelled' && (!data.exists() || data.child('status').val() !== 'hidden')",
+              ".write": "auth != null && auth.uid === $uid && (root.child('instructors/'+$iid+'/bookings/'+$uid+'/'+$rid+'/status').val() === 'confirmed' || root.child('instructors/'+$iid+'/bookings/'+$uid+'/'+$rid+'/status').val() === 'completed') && (!data.exists() || data.child('status').val() !== 'hidden')",
               ".validate": "auth.uid === $iid || (newData.hasChildren(['rating','createdAt','status']) && newData.child('rating').isNumber() && newData.child('rating').val() >= 1 && newData.child('rating').val() <= 5 && newData.child('createdAt').isNumber() && newData.child('status').val() === 'approved' && newData.child('masterId').val() === root.child('instructors/'+$iid+'/bookings/'+$uid+'/'+$rid).child('masterId').val())",
               "text": { ".validate": "auth.uid === $iid || (newData.isString() && newData.val().length <= 1000)" },
               "studentName": { ".validate": "auth.uid === $iid || (newData.isString() && newData.val().length <= 80)" },

@@ -1,7 +1,8 @@
 // Чати й розсилки шаблонів.
 // Частина Cloud Functions (точка входу — functions/index.js).
 const { iRef, onValueCreated, t } = require("./base");
-const { getInstructorName, pushAdmin, pushMaster, pushStudent, saveNotification, shouldPushStudentMsg } = require("./notify");
+const { getInstructorName, pushAdmin, pushMaster, pushStudent, saveNotification, studentMsgVerdict } = require("./notify");
+const clip = (v) => (typeof v === "string" ? v.trim().slice(0, 40) : "");
 
 // Студент надіслав повідомлення → пуш адміну
 exports.onStudentMessage = onValueCreated(
@@ -11,16 +12,15 @@ exports.onStudentMessage = onValueCreated(
     if (!msg || msg.from !== "student") return;
 
     const { iid, uid } = event.params;
-    // Загальний чат (uid="general") кладе ім'я прямо в повідомлення —
-    // users/general/profile не існує, тож інакше завжди був би "Студент".
-    let name = msg.name;
-    if (!name) {
-      const profileSnap = await iRef(iid, `users/${uid}/profile`).get();
-      name = profileSnap.val()?.name;
-    }
+    const verdict = uid === "general" ? "push" : await studentMsgVerdict(iid, uid);
+    if (verdict === "drop") { await event.data.ref.remove().catch(() => {}); return; } // флуд — не зберігаємо
+    if (verdict !== "push") return;
+    // Ім'я — з анкети клієнта (поле name у повідомленні клієнт може підмінити); загальний чат (uid="general")
+    // кладе ім'я прямо в повідомлення — users/general/profile не існує.
+    let name = uid === "general" ? msg.name : null;
+    if (!name) name = (await iRef(iid, `users/${uid}/profile`).get()).val()?.name || clip(msg.name);
 
     const text = msg.text || "";
-    if (uid !== "general" && !(await shouldPushStudentMsg(iid, uid))) return;
     await pushAdmin(iid, (L) => `💬 ${name || t(L, "Студент")}`, text.length > 100 ? text.slice(0, 100) + "…" : text);
   }
 );
@@ -60,10 +60,11 @@ exports.onStudentMasterMessage = onValueCreated(
     const msg = event.data.val();
     if (!msg || msg.from !== "student") return;
     const { iid, mid, uid } = event.params;
-    let name = msg.name;
-    if (!name) name = (await iRef(iid, `users/${uid}/profile`).get()).val()?.name;
+    const verdict = await studentMsgVerdict(iid, uid);
+    if (verdict === "drop") { await event.data.ref.remove().catch(() => {}); return; } // флуд — не зберігаємо
+    if (verdict !== "push") return;
+    const name = (await iRef(iid, `users/${uid}/profile`).get()).val()?.name || clip(msg.name);
     const text = msg.text || "";
-    if (!(await shouldPushStudentMsg(iid, uid))) return;
     await pushMaster(iid, mid, (L) => `💬 ${name || t(L, "Студент")}`, text.length > 100 ? text.slice(0, 100) + "…" : text);
   }
 );
