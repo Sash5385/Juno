@@ -91,6 +91,7 @@ async function register(p, local, first, last, viaSlot = false) {
   const phone = "+380" + local;
   await p.goto(`${CLIENT}/i/${SLUG}`);
   await p.getByRole("button", { name: viaSlot ? "Забронювати" : "Увійти", exact: true }).click();
+  await p.getByRole("button", { name: "Увійти через SMS", exact: true }).click(); // SMS — запасний спосіб, за посиланням під Email
   await p.locator("input[type=tel]").fill(local);
   await p.getByRole("button", { name: /Надіслати код/ }).click();
   await p.getByRole("button", { name: /Підтвердити/ }).waitFor({ timeout: 15000 });
