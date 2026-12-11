@@ -234,6 +234,9 @@ exports.manualBackup = onValueWritten(
 // ── Telegram-бот (див. functions/telegram.js) ──
 exports.telegramWebhook = onRequest({ region: "europe-west1", invoker: "public" }, (req, res) => tgWebhook(req, res));
 exports.onTelegramConfig = onValueWritten({ ref: "_config/telegram/token", region: "europe-west1" }, (event) => tgOnConfigToken(event));
+// Вхід клієнта через Telegram (custom token Firebase; потрібна та сама роль IAM, що й для passkey)
+exports.telegramLogin = onRequest({ region: "europe-west1", cors: true, invoker: "public" },
+  (req, res) => require("../telegram").loginHandler(req, res, (uid) => admin.auth().createCustomToken(uid)));
 
 // Для інших модулів functions/src
 Object.assign(exports, { BACKUP_BUCKET });

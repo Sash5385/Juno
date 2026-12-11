@@ -2,6 +2,7 @@
 // Частина Cloud Functions (точка входу — functions/index.js).
 const { admin, crypto, db, defineSecret, iRef, onRequest, t } = require("./base");
 const { pushAdmin } = require("./notify");
+const { PLAN_INFO, planPrice, validTier } = require("./plans");
 
 // ─── Оплата підписки: LiqPay + Monobank ───────────────────────────
 // Обидва провайдери дають готовий hosted-чекаут з Apple Pay/Google Pay/карткою.
@@ -15,8 +16,7 @@ const LIQPAY_PUBLIC_KEY  = defineSecret("LIQPAY_PUBLIC_KEY");
 const LIQPAY_PRIVATE_KEY = defineSecret("LIQPAY_PRIVATE_KEY");
 const MONOBANK_TOKEN     = defineSecret("MONOBANK_TOKEN");
 
-const MONTHLY_PRICE_UAH = 299;
-const YEARLY_PRICE_UAH  = 2999;
+// Ціни тарифів — у ./plans.js (Соло, Салон, Про + доплата за Telegram-бот до Соло)
 const LICENSE_PERIOD_MS      = 31  * 24 * 3600 * 1000; // трохи більше місяця — запас на затримку вебхука
 const LICENSE_YEAR_PERIOD_MS = 366 * 24 * 3600 * 1000;
 
@@ -34,7 +34,9 @@ function liqpaySign(privateKey, data) {
 // вчасно, тому без цієї перевірки один і той самий платіж продовжував би
 // ліцензію по кілька разів. Транзакція на вузлі дедуплікації — щоб два
 // майже одночасні повтори вебхука не проскочили обидва.
-async function extendLicense(iid, provider, dedupeKey, extra = {}, plan = "month") {
+// tier — тариф (solo|salon|pro) і tg — доплата за бот; tier = null у старих посиланнях (до появи тарифів):
+// тоді тариф ліцензії не змінюється (такі оплати зберігають повний доступ).
+async function extendLicense(iid, provider, dedupeKey, extra = {}, plan = "month", tier = null, tg = false) {
   const now = Date.now();
   if (dedupeKey) {
     const dedupeRef = iRef(iid, `license/processedPayments/${dedupeKey}`);
@@ -59,6 +61,10 @@ async function extendLicense(iid, provider, dedupeKey, extra = {}, plan = "month
     lastPaymentAt: now,
     ...extra,
   };
+  if (validTier(tier)) {
+    patch.tier = tier;
+    patch.addons = { tgbot: tier === "solo" && !!tg };
+  }
   // Журнал платежу — щоб за поверненням коштів точно відкотити саме цей період
   if (dedupeKey) {
     patch[`paymentLog/${dedupeKey}`] = {
@@ -66,6 +72,12 @@ async function extendLicense(iid, provider, dedupeKey, extra = {}, plan = "month
       prevStatus: lic.status || null,
       prevExpiresAt: lic.expiresAt || null,
       prevPlan: lic.plan || null,
+      prevTier: lic.tier || null,
+      prevTgbot: lic.addons?.tgbot === true,
+      // Тариф цього платежу — для журналу оплат у суперадмінці (ціна тарифу, не фактична сума тестової оплати)
+      tier: validTier(tier) ? tier : null,
+      tgbot: tier === "solo" && !!tg,
+      price: planPrice(validTier(tier) ? tier : "solo", plan, tier === "solo" && !!tg),
     };
   }
   await iRef(iid, "license").update(patch);
@@ -96,6 +108,9 @@ async function reverseLicense(iid, provider, dedupeKey) {
       : log.prevStatus === "trial"
         ? { status: "trial", expiresAt: null, plan: null }
         : { status: "suspended", expiresAt: null, plan: null };
+    // Тариф і доплату за бот — як до платежу
+    patch.tier = log.prevTier || null;
+    patch.addons = log.prevTier ? { tgbot: log.prevTgbot === true } : null;
   } else {
     // були й пізніші оплати — віднімаємо лише цей період
     patch = { expiresAt: Math.max(now, (lic.expiresAt || now) - (log.periodMs || 0)) };
@@ -107,14 +122,37 @@ async function reverseLicense(iid, provider, dedupeKey) {
 // order_id/reference провайдера несе iid майстра, щоб вебхук (без
 // Firebase Auth контексту) знав, кому продовжувати ліцензію. UID Firebase
 // Auth ніколи не містить дефіс, тож розбір безпечний.
-// Річний тариф кодується як "-y-" (старі посилання без плану = місяць).
-function buildPaymentRef(iid, plan) {
-  return plan === "year" ? `drivepad-${iid}-y-${Date.now()}` : `drivepad-${iid}-${Date.now()}`;
+// Код тарифу: перша літера тарифу (s|c|p — Соло, Салон, Про) + період (m|y) + "t" — доплата за бот,
+// напр. "cy" = Салон на рік, "smt" = Соло на місяць із ботом. LiqPay повторює order_id при автосписанні,
+// тож тариф зберігається й у наступних місяцях. Старі посилання: без коду = місяць, "-y-" = рік (без тарифу).
+const TIER_CODE = { solo: "s", salon: "c", pro: "p" };
+const CODE_TIER = { s: "solo", c: "salon", p: "pro" };
+function buildPaymentRef(iid, plan, tier, tg) {
+  const code = `${TIER_CODE[tier] || "s"}${plan === "year" ? "y" : "m"}${tier === "solo" && tg ? "t" : ""}`;
+  return `drivepad-${iid}-${code}-${Date.now()}`;
 }
 function parsePaymentRef(ref) {
-  const m = /^drivepad-([^-]+)(-y)?-\d+$/.exec(ref || "");
-  return m ? { iid: m[1], plan: m[2] ? "year" : "month" } : null;
+  const m = /^drivepad-([^-]+)(?:-(y|[scp][my]t?))?-\d+$/.exec(ref || "");
+  if (!m) return null;
+  const code = m[2] || "";
+  if (code.length < 2) return { iid: m[1], plan: code === "y" ? "year" : "month", tier: null, tg: false };
+  return { iid: m[1], plan: code[1] === "y" ? "year" : "month", tier: CODE_TIER[code[0]], tg: code[2] === "t" };
 }
+
+// Тариф із запиту фронту: { plan: month|year, tier: solo|salon|pro, tg: true|false }
+function orderFromBody(body) {
+  const plan = body?.plan === "year" ? "year" : "month";
+  const tier = validTier(body?.tier) ? body.tier : "solo";
+  const tg = tier === "solo" && body?.tg === true;
+  return { plan, tier, tg, amount: planPrice(tier, plan, tg) };
+}
+function orderDescription({ plan, tier, tg }, testPay) {
+  const name = `Juno ${PLAN_INFO[tier].label}${tg ? " + Telegram-бот" : ""}`;
+  return `${name} — ${plan === "year" ? "річна" : "місячна"} підписка${testPay ? " (ТЕСТ 1₴)" : ""}`;
+}
+const periodWord = (plan) => (plan === "year" ? "рік" : "місяць");
+
+module.exports._test = { buildPaymentRef, parsePaymentRef, orderFromBody };
 
 // Тестова оплата 1₴: сума береться на СЕРВЕРІ, якщо в БД є payment_test/{iid} = true.
 // Вузол payment_test закритий правилами (за замовчуванням — заборона для клієнтів),
@@ -141,7 +179,8 @@ exports.createLiqPayOrder = onRequest(
       if (!idToken) { res.status(401).json({ error: "unauthorized" }); return; }
       const decoded = await admin.auth().verifyIdToken(idToken);
       const iid = decoded.uid;
-      const plan = req.body?.plan === "year" ? "year" : "month";
+      const order = orderFromBody(req.body);
+      const { plan } = order;
       const testPay = await isTestPayment(iid);
 
       const publicKey  = LIQPAY_PUBLIC_KEY.value();
@@ -153,10 +192,10 @@ exports.createLiqPayOrder = onRequest(
         version: 3,
         public_key: publicKey,
         action: "subscribe",
-        amount: testPay ? 1 : (plan === "year" ? YEARLY_PRICE_UAH : MONTHLY_PRICE_UAH),
+        amount: testPay ? 1 : order.amount,
         currency: "UAH",
-        description: (plan === "year" ? "Juno — річна підписка" : "Juno — місячна підписка") + (testPay ? " (ТЕСТ 1₴)" : ""),
-        order_id: buildPaymentRef(iid, plan),
+        description: orderDescription(order, testPay),
+        order_id: buildPaymentRef(iid, plan, order.tier, order.tg),
         subscribe: 1,
         subscribe_date_start: subscribeDateStart,
         subscribe_periodicity: plan === "year" ? "year" : "month",
@@ -207,8 +246,8 @@ exports.liqpayCallback = onRequest(
         if (done) await pushAdmin(iid, (L) => t(L, "↩️ Платіж повернено ({provider})", { provider: "LiqPay" }), (L) => t(L, "Кошти повернено — підписку Juno знято."), {}).catch(() => {});
       } else if (["subscribed", "success", "sandbox"].includes(payload.status)) {
         const dedupeKey = payload.payment_id != null ? String(payload.payment_id) : payload.order_id;
-        await extendLicense(iid, "liqpay", dedupeKey, { liqpayOrderId: payload.order_id }, parsed.plan);
-        await pushAdmin(iid, (L) => t(L, "✅ Оплата отримана ({provider})", { provider: "LiqPay" }), (L) => t(L, "Підписку Juno продовжено на {period}.", { period: t(L, parsed.plan === "year" ? "рік" : "місяць") }), {}).catch(() => {});
+        await extendLicense(iid, "liqpay", dedupeKey, { liqpayOrderId: payload.order_id }, parsed.plan, parsed.tier, parsed.tg);
+        await pushAdmin(iid, (L) => t(L, "✅ Оплата отримана ({provider})", { provider: "LiqPay" }), (L) => t(L, "Підписку Juno продовжено на {period}.", { period: t(L, periodWord(parsed.plan)) }), {}).catch(() => {});
       } else {
         console.warn(`liqpayCallback: non-success status "${payload.status}" for order=${payload.order_id}`);
       }
@@ -242,7 +281,8 @@ exports.createMonobankInvoice = onRequest(
       if (!idToken) { res.status(401).json({ error: "unauthorized" }); return; }
       const decoded = await admin.auth().verifyIdToken(idToken);
       const iid = decoded.uid;
-      const plan = req.body?.plan === "year" ? "year" : "month";
+      const order = orderFromBody(req.body);
+      const { plan } = order;
       const testPay = await isTestPayment(iid);
 
       const token = MONOBANK_TOKEN.value();
@@ -250,11 +290,11 @@ exports.createMonobankInvoice = onRequest(
         method: "POST",
         headers: { "X-Token": token, "Content-Type": "application/json" },
         body: JSON.stringify({
-          amount: (testPay ? 1 : (plan === "year" ? YEARLY_PRICE_UAH : MONTHLY_PRICE_UAH)) * 100,
+          amount: (testPay ? 1 : order.amount) * 100,
           ccy: 980,
           merchantPaymInfo: {
-            reference: buildPaymentRef(iid, plan),
-            destination: (plan === "year" ? "Juno — річна підписка" : "Juno — місячна підписка") + (testPay ? " (ТЕСТ 1₴)" : ""),
+            reference: buildPaymentRef(iid, plan, order.tier, order.tg),
+            destination: orderDescription(order, testPay),
           },
           redirectUrl: "https://aldemi.com.ua/junoadmin/",
           webHookUrl: "https://europe-west1-juno-booking.cloudfunctions.net/monobankCallback",
@@ -313,8 +353,8 @@ exports.monobankCallback = onRequest(
         if (done) await pushAdmin(iid, (L) => t(L, "↩️ Платіж повернено ({provider})", { provider: "Monobank" }), (L) => t(L, "Кошти повернено — підписку Juno знято."), {}).catch(() => {});
       }
       if (payload.status === "success") {
-        await extendLicense(iid, "monobank", payload.invoiceId, { monobankInvoiceId: payload.invoiceId }, parsed.plan);
-        await pushAdmin(iid, (L) => t(L, "✅ Оплата отримана ({provider})", { provider: "Monobank" }), (L) => t(L, "Підписку Juno продовжено на {period}.", { period: t(L, parsed.plan === "year" ? "рік" : "місяць") }), {}).catch(() => {});
+        await extendLicense(iid, "monobank", payload.invoiceId, { monobankInvoiceId: payload.invoiceId }, parsed.plan, parsed.tier, parsed.tg);
+        await pushAdmin(iid, (L) => t(L, "✅ Оплата отримана ({provider})", { provider: "Monobank" }), (L) => t(L, "Підписку Juno продовжено на {period}.", { period: t(L, periodWord(parsed.plan)) }), {}).catch(() => {});
       }
       res.status(200).send("ok");
     } catch (e) {

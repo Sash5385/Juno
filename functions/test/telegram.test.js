@@ -17,6 +17,11 @@ const mkRef = (p = "") => ({
   set: async (v) => setAt(p, v),
   remove: async () => setAt(p, null),
   update: async (u) => { for (const [k, v] of Object.entries(u)) setAt(`${p}/${k}`, v); },
+  transaction: async (fn) => { const cur = getAt(p); const next = fn(cur === undefined ? null : JSON.parse(JSON.stringify(cur))); if (next === undefined) return { committed: false }; setAt(p, next); return { committed: true }; },
+  orderByChild: (k) => ({ endAt: (max) => ({ limitToFirst: () => ({ get: async () => {
+    const v = Object.fromEntries(Object.entries(getAt(p) || {}).filter(([, x]) => (x?.[k] ?? 0) <= max));
+    return { val: () => v, exists: () => Object.keys(v).length > 0 };
+  } }) }) }),
 });
 const adminPath = require.resolve("firebase-admin");
 require.cache[adminPath] = { id: adminPath, filename: adminPath, loaded: true, exports: { database: () => ({ ref: mkRef }) } };
@@ -90,4 +95,57 @@ test("telegram: налаштування, прив'язка, відправка,
   await tg.handleWebhook(req(secret, msg("/stop")), resMock());
   assert.equal(getAt("instructors/inst1/users/stu1/telegram"), undefined);
   assert.equal(getAt("tg_chats/555"), undefined);
+});
+
+test("telegram: нагадування лише в тарифі з ботом", async () => {
+  setAt("instructors/inst9/users/stu9/telegram", { chatId: 999 });
+  setAt("instructors/inst9/license", { status: "active", tier: "solo", addons: { tgbot: false } });
+  assert.equal(await tg.tgSendToStudent("inst9", "stu9", "a", "b", null, "uk"), false);
+  setAt("instructors/inst9/license/addons/tgbot", true); // Соло + доплата
+  assert.equal(await tg.tgSendToStudent("inst9", "stu9", "a", "b", null, "uk"), true);
+  setAt("instructors/inst9/license", { status: "active", tier: "salon" });
+  assert.equal(await tg.tgSendToStudent("inst9", "stu9", "a", "b", null, "uk"), false);
+  setAt("instructors/inst9/license", { status: "active", tier: "pro" });
+  assert.equal(await tg.tgSendToStudent("inst9", "stu9", "a", "b", null, "uk"), true);
+  setAt("instructors/inst9/license", { status: "trial", tier: "solo" }); // пробний — усе доступно
+  assert.equal(await tg.tgSendToStudent("inst9", "stu9", "a", "b", null, "uk"), true);
+});
+
+test("telegram: вхід через бота", async () => {
+  const secret = getAt("_config/telegram/secret");
+  const jres = () => { const r = { code: 200, body: null, status(c) { r.code = c; return r; }, json(b) { r.body = b; return r; } }; return r; };
+  const post = async (body) => { const r = jres(); await tg.loginHandler({ method: "POST", body }, r, async (uid) => `TOKEN:${uid}`); return r; };
+
+  let r = await post({ action: "start" });
+  assert.equal(r.code, 200);
+  const code = r.body.code;
+  assert.match(code, /^[a-f0-9]{32}$/);
+  assert.equal(r.body.bot, "juno_test_bot");
+  r = await post({ action: "poll", code });
+  assert.deepEqual(r.body, { pending: true });
+
+  // /start login_{code} → кнопка підтвердження; без натискання токена нема
+  calls.length = 0;
+  const from = { id: 4242, first_name: "Олена", language_code: "uk" };
+  const lmsg = (text) => ({ chat: { id: 4242, type: "private" }, from, text });
+  await tg.handleWebhook(req(secret, lmsg(`/start login_${code}`)), resMock());
+  const ask = calls.find((c) => c.method === "sendMessage");
+  assert.equal(ask.body.reply_markup.keyboard[0][0].text, "✅ Увійти в Juno");
+  assert.equal((await post({ action: "poll", code })).body.pending, true);
+
+  await tg.handleWebhook(req(secret, lmsg("✅ Увійти в Juno")), resMock());
+  r = await post({ action: "poll", code });
+  assert.equal(r.body.token, "TOKEN:tg_4242");
+  assert.equal(r.body.name, "Олена");
+  // Код одноразовий
+  assert.equal((await post({ action: "poll", code })).code, 410);
+
+  // Прострочений код і чужий формат
+  setAt("tg_logins/" + "b".repeat(32), { at: Date.now() - 11 * 60000 });
+  assert.equal((await post({ action: "poll", code: "b".repeat(32) })).code, 410);
+  assert.equal((await post({ action: "poll", code: "../x" })).code, 400);
+  // Натискання кнопки без очікування входу — звичайна відповідь, токена нема
+  calls.length = 0;
+  await tg.handleWebhook(req(secret, lmsg("✅ Увійти в Juno")), resMock());
+  assert.equal(getAt("tg_login_wait/4242"), undefined);
 });

@@ -7,6 +7,8 @@ import { iRef } from "../firebase";
 import { ThemeContext } from "../theme.js";
 import { UICss, Modal, Chip, Btn, Toggle, Pill, useFX, Hint } from "../ui";
 import { capacityOf, MAX_CAPACITY } from "../groups";
+import { useFeature } from "../hooks/usePlan";
+import { PlanLock } from "../LicensePay";
 import ServicesFog from "./ServicesFog";
 import { rawAddons, normAddons, bufferOf, ADDON_MINUTES, BUFFER_OPTIONS, MAX_ADDONS } from "../addons";
 import { cur, money } from "../currency";
@@ -78,6 +80,7 @@ function ServiceFormModal({ svc, onSave, onClose }) {
   const PALETTE = makePalette(theme);
   const { glow, shade } = useFX();
   const isNew = !svc;
+  const canGroups = useFeature("groups"); // групові записи — тариф Про
   const [form, setForm] = useState(svc ? {...svc, accessCats:svc.accessCats||["cat-all"], addons:rawAddons(svc.addons), bufferMin:bufferOf(svc), capacity:capacityOf(svc), rebookDays:rebookOf(svc)} : {
     id:`sv-${Date.now()}`,name:"",type:"school",duration:60,price:0,
     colorId:"green",active:true,archived:false,description:"",instructions:"",
@@ -210,7 +213,7 @@ function ServiceFormModal({ svc, onSave, onClose }) {
       <div style={{marginBottom:14}}>
         <div style={{fontSize:11,color:theme.LBL||"rgba(255,255,255,0.74)",letterSpacing:1,marginBottom:8}}>МІСЦЬ У ГРУПІ</div>
         <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
-          {[1,2,3,4,6,8,10,12,20].map(v=>(
+          {[1,2,3,4,6,8,10,12,20].filter(v=>canGroups||v===1||v===capacityOf(svc||{})).map(v=>(
             <button key={v} onClick={()=>upd("capacity",v)} style={{
               flex:"1 1 auto",padding:"8px 11px",borderRadius:theme.CHIP_R??9,border:"none",cursor:"pointer",fontSize:12,fontWeight:700,fontFamily:"inherit",
               background:capacityOf(form)===v?`linear-gradient(145deg,${ACC_HI},${ACCENT})`:`linear-gradient(135deg,${SURF_HI},${SURFACE})`,
@@ -221,8 +224,9 @@ function ServiceFormModal({ svc, onSave, onClose }) {
         <div style={{fontSize:11,color:theme.LBL||"rgba(255,255,255,0.74)",marginTop:6}}>
           {capacityOf(form)>1
             ? `Група до ${Math.min(capacityOf(form),MAX_CAPACITY)} клієнтів на один час: поки є місця, клієнти приєднуються до наявної групи. Ціна — за кожного учасника. Допуслуги для групових послуг не діють.`
-            : "Один клієнт на час. Оберіть більше місць, щоб послуга стала груповою."}
+            : canGroups ? "Один клієнт на час. Оберіть більше місць, щоб послуга стала груповою." : "Один клієнт на час."}
         </div>
+        {!canGroups && <div style={{marginTop:8}}><PlanLock feature="groups" compact/></div>}
       </div>
 
       {/* add-ons */}

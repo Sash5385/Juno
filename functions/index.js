@@ -11,7 +11,8 @@
 //   src/slots.js — Розклад: VIP, автовідкриття, слоти без запису, звільнені слоти
 //   src/messages.js — Чати й розсилки шаблонів
 //   src/reminders.js — Нагадування: візити, повторний запис, особисті події, push-задачі, нотатки дня
-//   src/license.js — Ліцензія: попередження про закінчення
+//   src/license.js — Ліцензія: попередження про закінчення, дзеркало тарифу, ліміт майстрів
+//   src/plans.js — Тарифи: ціни й функції Соло, Салон, Про
 //   src/ops.js — Службове: форма зв'язку, журнал помилок, архів, резервні копії, Telegram
 //   src/accounts.js — Видалення акаунтів і passkey
 //   src/calendar.js — Підписка клієнта на календар (.ics за секретним посиланням)
@@ -59,6 +60,8 @@ exports.flushDayNoteReminders = reminders.flushDayNoteReminders;
 
 const license = require("./src/license");
 exports.checkLicenseExpiry = license.checkLicenseExpiry;
+exports.syncPlanMirror = license.syncPlanMirror;
+exports.enforceMastersLimit = license.enforceMastersLimit;
 
 const ops = require("./src/ops");
 exports.submitContact = ops.submitContact;
@@ -69,6 +72,7 @@ exports.nightlyBackup = ops.nightlyBackup;
 exports.manualBackup = ops.manualBackup;
 exports.telegramWebhook = ops.telegramWebhook;
 exports.onTelegramConfig = ops.onTelegramConfig;
+exports.telegramLogin = ops.telegramLogin;
 
 const accounts = require("./src/accounts");
 exports.passkey = accounts.passkey;

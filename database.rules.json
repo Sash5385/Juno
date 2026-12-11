@@ -51,6 +51,8 @@
       }
     },
     "tg_bot": { ".read": true },
+    // Вхід через Telegram: tg_logins/{code} і tg_login_wait/{chatId} — лише сервер (індекс — для прибирання старих кодів)
+    "tg_logins": { ".indexOn": ["at"] },
     "slugs": {
       ".read": true,
       "$slug": {
@@ -431,7 +433,19 @@
           },
           "lastPaymentAt": {
             ".validate": "(auth.token.email === 'sash5385@gmail.com' && auth.token.email_verified === true)"
+          },
+          // Тариф і доплати пише лише сервер (вебхук оплати) або суперадмін — майстер не може сам «підняти» тариф
+          "tier": {
+            ".validate": "(auth.token.email === 'sash5385@gmail.com' && auth.token.email_verified === true)"
+          },
+          "addons": {
+            ".validate": "(auth.token.email === 'sash5385@gmail.com' && auth.token.email_verified === true)"
           }
+        },
+        // Публічне дзеркало тарифу { tier, addons } для кабінету клієнта — пише лише сервер (syncPlanMirror)
+        "plan": {
+          ".read": true,
+          ".validate": "(auth.token.email === 'sash5385@gmail.com' && auth.token.email_verified === true)"
         }
       }
     },
