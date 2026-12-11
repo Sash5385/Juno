@@ -27,7 +27,9 @@ import { ThemeContext } from "../theme.js";
 import { UICss, useFX, ScrollChips, Hint } from "../ui";
 import { createT } from "../lang";
 import { useLicense, licenseState } from "../hooks/useLicense";
-import { LicensePayPanel } from "../LicensePay";
+import { LicensePayPanel, PlanLock } from "../LicensePay";
+import { useFeature } from "../hooks/usePlan";
+import { licensePlanLabel } from "../plans";
 import { useMosaicSwitch, MosaicOverlay } from "../mosaic";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
@@ -873,6 +875,7 @@ select{color-scheme:dark}
   const [curQ, setCurQ] = useState("");
   const switchSection = (id) => { setActive(id); setShowHint(false); };
   const license = useLicense(auth.currentUser?.uid);
+  const canPackages = useFeature("packages"); // пакети записів — тариф Про
 
   // slug для посилання-запису клієнтів (задається один раз при онбордингу,
   // AdminAuth.jsx → InstructorSetupScreen) — тут лише читаємо для показу
@@ -1162,7 +1165,7 @@ select{color-scheme:dark}
     switch (id) {
       case "plan": return (<div><SubHead first icon="🗓">Тижневий графік</SubHead>{P("schedule")}<SubHead icon="⚙️">Автоматика й захист</SubHead>{P("scheduleAuto")}<SubHead icon="⏱">Крок часу</SubHead>{P("snap")}<SubHead icon="📌">Вільні слоти поряд із записом</SubHead>{P("sticky")}</div>);
       case "rules": return (<div>{P("restr")}<SubHead icon="✅">Черга очікування</SubHead>{P("queue")}</div>);
-      case "catalog": return (<div><button onClick={()=>window.dispatchEvent(new CustomEvent("id4drive-nav",{detail:"services"}))} style={{width:"100%",display:"flex",alignItems:"center",justifyContent:"space-between",gap:10,padding:"12px 14px",marginBottom:4,borderRadius:14,border:`1px solid ${BORDER}`,cursor:"pointer",fontFamily:"inherit",textAlign:"left",background:`linear-gradient(145deg,${SURF_HI},${SURFACE})`,boxShadow:SO,color:TEXT}}><span style={{minWidth:0}}><span style={{display:"block",fontSize:14,fontWeight:700}}>Послуги та їх ціни</span><span style={{display:"block",fontSize:11.5,color:DIM,marginTop:2}}>Назви, тривалість і ціни — у розділі «Послуги»</span></span><span style={{fontSize:20,color:DIM}}>›</span></button><SubHead icon="💰">Надбавки</SubHead>{P("surcharges")}<SubHead icon="🎫">Пакети записів</SubHead>{P("packages")}<SubHead icon="🏷️">Мітки записів</SubHead>{P("tags")}</div>);
+      case "catalog": return (<div><button onClick={()=>window.dispatchEvent(new CustomEvent("id4drive-nav",{detail:"services"}))} style={{width:"100%",display:"flex",alignItems:"center",justifyContent:"space-between",gap:10,padding:"12px 14px",marginBottom:4,borderRadius:14,border:`1px solid ${BORDER}`,cursor:"pointer",fontFamily:"inherit",textAlign:"left",background:`linear-gradient(145deg,${SURF_HI},${SURFACE})`,boxShadow:SO,color:TEXT}}><span style={{minWidth:0}}><span style={{display:"block",fontSize:14,fontWeight:700}}>Послуги та їх ціни</span><span style={{display:"block",fontSize:11.5,color:DIM,marginTop:2}}>Назви, тривалість і ціни — у розділі «Послуги»</span></span><span style={{fontSize:20,color:DIM}}>›</span></button><SubHead icon="💰">Надбавки</SubHead>{P("surcharges")}<SubHead icon="🎫">Пакети записів</SubHead>{canPackages ? P("packages") : <PlanLock feature="packages" compact/>}<SubHead icon="🏷️">Мітки записів</SubHead>{P("tags")}</div>);
       case "clients": return (<div><SubHead first icon="📋">Анкета клієнта</SubHead>{P("intake")}<SubHead icon="⭐">Відгуки клієнтів</SubHead>{P("reviews")}</div>);
       case "push": return P("push");
       case "team": return (<div>{P("staff")}{accountTypeOf(settings) !== ACCOUNT_SALON && <><SubHead icon="🏢">Спільна сторінка з іншими майстрами</SubHead>{P("salon")}</>}</div>);
@@ -2069,7 +2072,7 @@ select{color-scheme:dark}
           if (daysLeft != null) rows.push(["Залишилось днів", blocked ? "0 (сплив)" : String(daysLeft)]);
           if (license.lastPaymentAt) rows.push(["Востаннє оплачено", fmtDate(license.lastPaymentAt)]);
           if (providerLabel) rows.push(["Спосіб оплати", providerLabel]);
-          rows.push(["Тариф", license.plan === "yearly" ? "Рік · 2999₴ (≈ $72)" : "Місяць · 299₴ (≈ $7)"]);
+          rows.push(["Тариф", licensePlanLabel(license)]);
         }
         return (
           <div style={{

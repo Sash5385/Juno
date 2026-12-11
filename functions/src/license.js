@@ -1,7 +1,8 @@
 // Ліцензія: попередження про закінчення.
 // Частина Cloud Functions (точка входу — functions/index.js).
-const { LICENSE_GRACE_MS, LICENSE_WARN_MS, fmtKyivDate, iRef, licenseUntilTs, listInstructorIds, onSchedule, t } = require("./base");
+const { LICENSE_GRACE_MS, LICENSE_WARN_MS, db, fmtKyivDate, iRef, licenseUntilTs, listInstructorIds, onSchedule, onValueCreated, onValueWritten, t } = require("./base");
 const { pushAdmin } = require("./notify");
+const { licenseTier, mastersLimit, PLAN_INFO } = require("./plans");
 
 // Кожні 6 годин: за 3 дні до кінця — попередження (один раз на період),
 // у пільгову добу — нагадування (один раз), після неї — статус suspended.
@@ -39,5 +40,43 @@ exports.checkLicenseExpiry = onSchedule(
       }
           } catch (e) { console.error(`tenant ${iid} failed:`, e?.message || e); }
     }
+  }
+);
+
+// Публічне дзеркало тарифу instructors/{iid}/plan = { tier, addons: { tgbot } } — кабінет клієнта за ним ховає
+// функції, яких немає в тарифі майстра (Telegram-бот, календар). Саму license клієнт не читає (правила).
+// Немає тарифу (пробний період, старі оплати) — дзеркала нема, тобто повний доступ.
+exports.syncPlanMirror = onValueWritten(
+  { ref: "instructors/{iid}/license", region: "europe-west1" },
+  async (event) => {
+    const { iid } = event.params;
+    const lic = event.data.after.val();
+    const tier = licenseTier(lic);
+    const mirror = tier ? { tier, addons: { tgbot: lic.addons?.tgbot === true } } : null;
+    const cur = (await iRef(iid, "plan").get()).val();
+    if (JSON.stringify(cur || null) === JSON.stringify(mirror)) return;
+    await iRef(iid, "plan").set(mirror);
+  }
+);
+
+// Ліміт майстрів тарифу: майстер приєднався за запрошенням понад ліміт (Соло — 1, Салон — 5, Про — 10,
+// разом із власником) — його рядок прибираємо, майстру салону — сповіщення. Запрошення в адмінці теж не дає
+// перевищити ліміт, тут — захист від старих посилань і обходу інтерфейсу.
+exports.enforceMastersLimit = onValueCreated(
+  { ref: "instructors/{iid}/staff/{mid}", region: "europe-west1" },
+  async (event) => {
+    const { iid, mid } = event.params;
+    if (mid === iid || event.data.val()?.role !== "master") return;
+    const lic = (await iRef(iid, "license").get()).val();
+    const limit = mastersLimit(lic);
+    if (!Number.isFinite(limit)) return;
+    const staff = (await iRef(iid, "staff").get()).val() || {};
+    const count = Object.keys(staff).filter((k) => k !== iid).length + 1; // + власник
+    if (count <= limit) return;
+    await db.ref().update({ [`instructors/${iid}/staff/${mid}`]: null, [`staff_index/${mid}`]: null }).catch(() => {});
+    const name = PLAN_INFO[licenseTier(lic)]?.label || "";
+    await pushAdmin(iid, (L) => t(L, "Ліміт майстрів"),
+      (L) => t(L, "Тариф {name} дозволяє до {limit} майстрів. Новий майстер не доданий — змініть тариф у Налаштуваннях.", { name, limit }),
+      { url: "https://aldemi.com.ua/junoadmin" }).catch(() => {});
   }
 );

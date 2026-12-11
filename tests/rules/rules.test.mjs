@@ -63,6 +63,11 @@ await t("owner sets license active", A, () => update(R(OWNER, "instructors/inst1
 await t("instructor writes admin_settings", A, () => set(R(I1, "instructors/inst1/admin_settings/workStart"), 9));
 await t("instructor reads own license", A, () => get(R(I1, "instructors/inst1/license")));
 await t("student cannot read license", X, () => get(R(S1, "instructors/inst1/license")));
+await t("instructor sets own tier pro", X, () => set(R(I1, "instructors/inst1/license/tier"), "pro"));
+await t("instructor adds bot addon", X, () => set(R(I1, "instructors/inst1/license/addons"), { tgbot: true }));
+await t("instructor writes public plan mirror", X, () => set(R(I1, "instructors/inst1/plan"), { tier: "pro" }));
+await t("owner sets tier", A, () => set(R(OWNER, "instructors/inst1/license/tier"), "salon"));
+await t("anyone reads public plan mirror", A, () => get(R(anon, "instructors/inst1/plan")));
 console.log("── LICENSE: trial abuse (fresh instructor)");
 await env.withSecurityRulesDisabled(async (c) => { await remove(ref(c.database(), "instructors/inst3")); });
 await t("trial 365 days at creation", X, () => update(R(I3, "instructors/inst3"), { "license/status": "trial", "license/trialEndsAt": NOW + 365 * DAY }));
