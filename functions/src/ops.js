@@ -8,6 +8,7 @@ const { pushAdmin } = require("./notify");
 // обмеження частоти за хешем IP (30 с між запитами, до 5 за годину). Повідомлення
 // зберігаються в system/contactMessages (читає лише суперадмін, вкладка "Звернення").
 // invoker:"public" — без нього Cloud Run відповідав 403 до виклику функції (форма лендингу й моніторинг не працювали)
+const CONTACT_PER_DAY = 100;
 exports.submitContact = onRequest({ region: "europe-west1", cors: true, invoker: "public" }, async (req, res) => {
   if (req.method !== "POST") { res.status(405).json({ ok: false }); return; }
   try {
@@ -31,6 +32,15 @@ exports.submitContact = onRequest({ region: "europe-west1", cors: true, invoker:
       return c;
     });
     if (!rate.committed) { res.status(429).json({ ok: false, error: "rate" }); return; }
+    // Загальна стеля на добу (на випадок ботів із різних IP): понад CONTACT_PER_DAY — 429
+    const day = kyivDateKey(now);
+    const daily = await db.ref("system/contactDaily").transaction(cur => {
+      const c = cur && cur.d === day ? cur : { d: day, n: 0 };
+      if (c.n >= CONTACT_PER_DAY) return;
+      c.n += 1;
+      return c;
+    });
+    if (!daily.committed) { res.status(429).json({ ok: false, error: "rate" }); return; }
     await db.ref("system/contactMessages").push({ name, email, phone, message, at: now, ip: ipHash, status: "new" });
     res.status(200).json({ ok: true });
   } catch (e) {
@@ -44,6 +54,7 @@ exports.submitContact = onRequest({ region: "europe-west1", cors: true, invoker:
 // за хешем IP, обрізання довжин, групування за відбитком (повтор лише збільшує лічильник).
 // Дані — system/errorLog/{відбиток} (читає лише суперадмін, вкладка "Помилки"). Про НОВУ
 // помилку власнику йде push (не частіше ніж раз на 10 хв), а в Cloud Logging — console.error.
+const NEW_ERRORS_PER_DAY = 300;
 exports.reportError = onRequest({ region: "europe-west1", cors: true, invoker: "public" }, async (req, res) => {
   if (req.method !== "POST") { res.status(405).json({ ok: false }); return; }
   try {
@@ -68,6 +79,12 @@ exports.reportError = onRequest({ region: "europe-west1", cors: true, invoker: "
     });
     if (!rate.committed) { res.status(429).json({ ok: false }); return; }
     const fp = crypto.createHash("sha1").update(`${app}|${message}|${stack.split("\n").slice(0, 2).join("|")}`).digest("hex").slice(0, 16);
+    // Стеля НОВИХ відбитків на добу: смітник із різних IP не роздує журнал (повтори відомих помилок рахуються далі)
+    const day = kyivDateKey(now);
+    const meta = (await db.ref("system/errorLogMeta/daily").get()).val();
+    if (meta && meta.d === day && meta.n >= NEW_ERRORS_PER_DAY && !(await db.ref(`system/errorLog/${fp}`).get()).exists()) {
+      res.status(200).json({ ok: true }); return; // ліміт нових на сьогодні — не записуємо
+    }
     let isNew = false;
     await db.ref(`system/errorLog/${fp}`).transaction(cur => {
       isNew = !cur;
@@ -77,6 +94,7 @@ exports.reportError = onRequest({ region: "europe-west1", cors: true, invoker: "
     });
     res.status(200).json({ ok: true });
     if (!isNew) return;
+    await db.ref("system/errorLogMeta/daily").transaction(cur => (cur && cur.d === day ? { d: day, n: (cur.n || 0) + 1 } : { d: day, n: 1 }));
     console.error(`clientError [${app} ${version}] ${message}\n${stack}`);
     const push = await db.ref("system/errorLogMeta/lastPush").transaction(cur => (cur && now - cur < 600000 ? undefined : now));
     if (!push.committed) return;
@@ -96,6 +114,8 @@ exports.cleanupErrorLog = onSchedule({ schedule: "every 24 hours", region: "euro
   for (const [k, v] of Object.entries(log)) if (!v || (v.last || 0) < now - 14 * 86400000) upd[`system/errorLog/${k}`] = null;
   const rate = (await db.ref("system/errorRate").get()).val() || {};
   for (const [k, v] of Object.entries(rate)) if (!v || (v.w || 0) < now - 3600000) upd[`system/errorRate/${k}`] = null;
+  const ctRate = (await db.ref("system/contactRate").get()).val() || {};
+  for (const [k, v] of Object.entries(ctRate)) if (!v || (v.w || 0) < now - 3600000) upd[`system/contactRate/${k}`] = null;
   const pkRate = (await db.ref("system/passkeyRate").get()).val() || {};
   for (const [k, v] of Object.entries(pkRate)) if (!v || (v.w || 0) < now - 3600000) upd[`system/passkeyRate/${k}`] = null;
   // Невикористані челенджі passkey (живуть 5 хв) — щоб запити без входу не роздували базу

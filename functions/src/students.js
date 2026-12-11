@@ -1,6 +1,6 @@
 // Клієнти: реєстрація, злиття з карткою гостя, пробна ліцензія.
 // Частина Cloud Functions (точка входу — functions/index.js).
-const { admin, iRef, onValueCreated, t } = require("./base");
+const { admin, bookingRange, iRef, kyivLocalToMs, onValueCreated, onValueWritten, t } = require("./base");
 const { buildAdminLink, pushAdmin, sendActiveTemplates } = require("./notify");
 
 // Нормалізує телефон до самих цифр для порівняння (+380 67 123-45-67 -> 380671234567)
@@ -90,5 +90,23 @@ exports.onNewStudentRegistered = onValueCreated(
       url: buildAdminLink("https://aldemi.com.ua/junoadmin", { uid }),
     });
     await sendActiveTemplates(iid, uid, "auto_welcome", (L) => ({ "ім'я": nameFor(L) })).catch(() => {});
+  }
+);
+
+// Відгук клієнта (reviews/{uid}/{bookingId}) — лише після візиту. Правила бази перевіряють статус запису, але не час
+// (дату в правилах не порахувати), тож відгук до ще не завершеного запису (бот: записався → одразу 5★) прибираємо.
+// Запису вже немає в bookings (архів) — не чіпаємо: клієнт туди писати не може, а майстер міг лише показати/сховати старий відгук.
+exports.guardStudentReview = onValueWritten(
+  { ref: "instructors/{iid}/reviews/{uid}/{rid}", region: "europe-west1" },
+  async (event) => {
+    const rv = event.data.after.val();
+    if (!rv || rv.status !== "approved") return;
+    const { iid, uid, rid } = event.params;
+    const r = bookingRange((await iRef(iid, `bookings/${uid}/${rid}`).get()).val());
+    if (!r) return;
+    const end = kyivLocalToMs(r.date, `${Math.floor(r.start / 60)}:${r.start % 60}`) + r.dur * 60000;
+    if (!(end > Date.now())) return;
+    await event.data.after.ref.remove();
+    console.warn(`guardStudentReview: removed early review iid=${iid} uid=${uid} rid=${rid}`);
   }
 );

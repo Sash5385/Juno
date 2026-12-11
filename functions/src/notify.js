@@ -269,10 +269,12 @@ async function getActiveTemplateRaw(iid, triggerId) {
   return tpl ? { title: tpl.title || "Повідомлення", body: tpl.body } : null;
 }       // повідомлень клієнта за 10 хв, понад це — без push майстру
 // Push майстру про повідомлення клієнта: не частіше 1 на хвилину від одного клієнта і без push при флуді
-async function shouldPushStudentMsg(iid, uid) {
-  if ((await hitRate(iid, uid, "msg", 10 * 60000)) > MSGS_PER_10MIN) return false;
-  return (await hitRate(iid, uid, "msgPush", 60000)) === 1;
+// Повідомлення клієнта: "drop" — флуд (понад MSGS_PER_10MIN за 10 хв, повідомлення видаляється),
+// "push" — сповістити (не частіше 1 push/хв), "quiet" — зберегти без push.
+async function studentMsgVerdict(iid, uid) {
+  if ((await hitRate(iid, uid, "msg", 10 * 60000)) > MSGS_PER_10MIN) return "drop";
+  return (await hitRate(iid, uid, "msgPush", 60000)) === 1 ? "push" : "quiet";
 }
 
 // Для інших модулів functions/src
-Object.assign(exports, { buildAdminLink, buildNewBookingBody, buildRescheduleBody, getActiveTemplateRaw, getInstructorName, hasTplTrigger, pushAdmin, pushBookingStaff, pushMaster, pushStudent, reminderHoursOf, renderTemplateBody, saveNotification, sendActiveTemplates, shouldPushStudentMsg });
+Object.assign(exports, { buildAdminLink, buildNewBookingBody, buildRescheduleBody, getActiveTemplateRaw, getInstructorName, hasTplTrigger, pushAdmin, pushBookingStaff, pushMaster, pushStudent, reminderHoursOf, renderTemplateBody, saveNotification, sendActiveTemplates, studentMsgVerdict });

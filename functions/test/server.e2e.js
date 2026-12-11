@@ -135,6 +135,37 @@ const ev = (params, before, after) => ({ params, data: { before: { val: () => be
   await fns.cascadeQueueInvites.run({});
   check("усі запрошення прострочені — запрошуємо c", (await val(`instructors/${I}/queue/${CK}/entries/c/status`)) === "offered");
 
+  console.log("── відгук лише після візиту (guardStudentReview)");
+  const snap = async (p) => db.ref(p).get();
+  const pastD = new Date(Date.now() - 2 * 86400000).toLocaleDateString("sv-SE", { timeZone: "Europe/Kyiv" });
+  await db.ref(`instructors/${I}/bookings/rv`).set({ fut: { date: D, time: "10:00", durationHours: 1, status: "confirmed" }, old: { date: pastD, time: "10:00", durationHours: 1, status: "confirmed" } });
+  await db.ref(`instructors/${I}/reviews/rv`).set({ fut: { rating: 5, createdAt: 1, status: "approved" }, old: { rating: 5, createdAt: 1, status: "approved" }, gone: { rating: 4, createdAt: 1, status: "approved" } });
+  for (const rid of ["fut", "old", "gone"]) await fns.guardStudentReview.run({ params: { iid: I, uid: "rv", rid }, data: { after: await snap(`instructors/${I}/reviews/rv/${rid}`) } });
+  check("відгук до майбутнього запису прибрано", !(await val(`instructors/${I}/reviews/rv/fut`)));
+  check("відгук після візиту лишається", !!(await val(`instructors/${I}/reviews/rv/old`)));
+  check("запис в архіві (немає в bookings) — відгук не чіпаємо", !!(await val(`instructors/${I}/reviews/rv/gone`)));
+
+  console.log("── ліміт адрес на акаунт (limitSlugs/limitSalons)");
+  await db.ref("slugs").set({ "sq-1": { iid: "sq" }, "sq-2": { iid: "sq" }, "sq-3": { iid: "sq" }, "ok-1": { iid: "ok" } });
+  await fns.limitSlugs.run({ params: { slug: "sq-3" }, data: await snap("slugs/sq-3") });
+  check("3 адреси — у межах ліміту", !!(await val("slugs/sq-3")));
+  await db.ref("slugs/sq-4").set({ iid: "sq" });
+  await fns.limitSlugs.run({ params: { slug: "sq-4" }, data: await snap("slugs/sq-4") });
+  check("4-та адреса — прибрано, інші й чужі лишились", !(await val("slugs/sq-4")) && !!(await val("slugs/sq-1")) && !!(await val("slugs/ok-1")));
+  await db.ref("salons").set({ s1: { ownerIid: "so", name: "1" }, s2: { ownerIid: "so", name: "2" }, s3: { ownerIid: "so", name: "3" }, s4: { ownerIid: "so", name: "4" }, s5: { ownerIid: "so", name: "5" }, s6: { ownerIid: "so", name: "6" } });
+  await fns.limitSalons.run({ params: { slug: "s6" }, data: await snap("salons/s6") });
+  check("6-й салон власника — прибрано", !(await val("salons/s6")) && !!(await val("salons/s5")));
+
+  console.log("── флуд у чаті: понад 30 повідомлень за 10 хв не зберігаються");
+  await db.ref(`instructors/${I}/rate/fl`).set(null);
+  for (let i = 0; i < 31; i++) {
+    const p = `instructors/${I}/chats/fl/m${String(i).padStart(2, "0")}`;
+    await db.ref(p).set({ from: "student", text: `msg ${i}`, ts: Date.now() });
+    await fns.onStudentMessage.run({ params: { iid: I, uid: "fl", msgId: p.split("/").pop() }, data: await snap(p) });
+  }
+  const kept = Object.keys((await val(`instructors/${I}/chats/fl`)) || {});
+  check("30 збережено, 31-ше видалено", kept.length === 30 && !kept.includes("m30"), `kept=${kept.length}`);
+
   console.log(failed ? `${failed} FAILED` : "ALL PASS");
   process.exit(failed ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

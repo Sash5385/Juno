@@ -85,6 +85,9 @@ await t("student sets own profile photo (small jpeg data-url)", A, () => update(
 await t("student photo too large", X, () => update(R(S1, "instructors/inst1/users/stu1/profile"), { photo: "data:image/jpeg;base64," + "A".repeat(40000) }));
 await t("student photo not an image", X, () => update(R(S1, "instructors/inst1/users/stu1/profile"), { photo: "http://evil.example/x" }));
 await t("student removes own photo", A, () => update(R(S1, "instructors/inst1/users/stu1/profile"), { photo: null }));
+await t("student profile name too long (spam)", X, () => update(R(S1, "instructors/inst1/users/stu1/profile"), { name: "x".repeat(81) }));
+await t("student profile phone too long", X, () => update(R(S1, "instructors/inst1/users/stu1/profile"), { phone: "1".repeat(33) }));
+await t("instructor writes long client name", A, () => update(R(I1, "instructors/inst1/users/stu1/profile"), { name: "x".repeat(120) }));
 await t("student sets welcomeSent (update on user node)", A, () => update(R(S1, "instructors/inst1/users/stu1"), { welcomeSent: true }));
 await t("student saves fcm token", A, () => set(R(S1, "instructors/inst1/users/stu1/fcmTokens/dev1"), "tok"));
 await t("student sets internalExam/passed", A, () => set(R(S1, "instructors/inst1/users/stu1/internalExam/passed"), true));
@@ -285,12 +288,15 @@ await env.withSecurityRulesDisabled(async (ctx) => {
   await set(ref(db, "instructors/inst1/bookings/stu1/rvb"), { id: "rvb", date: D, status: "confirmed", masterId: "m1" });
   await set(ref(db, "instructors/inst1/bookings/stu1/rvc"), { id: "rvc", date: D, status: "cancelled" });
   await set(ref(db, "instructors/inst1/bookings/stu1/rvo"), { id: "rvo", date: D, status: "confirmed" });
+  await set(ref(db, "instructors/inst1/bookings/stu1/rvp"), { id: "rvp", date: D, status: "pending" });
 });
 const RV = { rating: 5, text: "Супер", studentName: "S1", createdAt: NOW, status: "approved" };
 await t("student reviews own booking (master from booking)", A, () => set(R(S1, "instructors/inst1/reviews/stu1/rvb"), { ...RV, masterId: "m1" }));
 await t("student reviews owner booking (no masterId)", A, () => set(R(S1, "instructors/inst1/reviews/stu1/rvo"), RV));
 await t("student review with wrong master", X, () => set(R(S1, "instructors/inst1/reviews/stu1/rvb"), { ...RV, masterId: "m2" }));
 await t("student review of cancelled booking", X, () => set(R(S1, "instructors/inst1/reviews/stu1/rvc"), RV));
+await t("student review of pending (unconfirmed) booking", X, () => set(R(S1, "instructors/inst1/reviews/stu1/rvp"), RV));
+await t("student review of non-existent booking", X, () => set(R(S1, "instructors/inst1/reviews/stu1/nope"), RV));
 await t("student review rating 6", X, () => set(R(S1, "instructors/inst1/reviews/stu1/rvo"), { ...RV, rating: 6 }));
 await t("student review sets status hidden/other", X, () => set(R(S1, "instructors/inst1/reviews/stu1/rvo"), { ...RV, status: "pinned" }));
 await t("student review extra field", X, () => set(R(S1, "instructors/inst1/reviews/stu1/rvo"), { ...RV, approvedBy: "x" }));
@@ -400,6 +406,8 @@ await t("student writes push token", A, () => set(R(S1, "instructors/inst1/stude
 await t("client posts chat (allowed)", A, () => set(R(S1, "instructors/inst1/chats/stu1/ok1"), { from: "student", text: "Привіт", ts: NOW }));
 await t("student posts chat as admin (spoof)", X, () => set(R(S1, "instructors/inst1/chats/stu1/sp1"), { from: "admin", text: "Я адмін", ts: NOW }));
 await t("student posts 5000-char chat message", X, () => set(R(S1, "instructors/inst1/chats/stu1/sp2"), { from: "student", text: "x".repeat(5000), ts: NOW }));
+await t("student chat message with spoofed long name", X, () => set(R(S1, "instructors/inst1/chats/stu1/sp5"), { from: "student", text: "Привіт", name: "x".repeat(81), ts: NOW }));
+await t("student chatMeta lastMsg too long", X, () => update(R(S1, "instructors/inst1/chatMeta/stu1"), { lastMsg: "x".repeat(4001) }));
 await t("student posts normal chat message", A, () => set(R(S1, "instructors/inst1/chats/stu1/sp3"), { from: "student", text: "Привіт", time: "10:00", ts: NOW }));
 await t("instructor posts chat as admin", A, () => set(R(I1, "instructors/inst1/chats/stu1/sp4"), { from: "admin", text: "ok", ts: NOW }));
 await t("master reads salon thread chats/{uid} (no access now)", X, () => get(R(MA, "instructors/inst1/chats/stu1")));

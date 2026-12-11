@@ -47,15 +47,38 @@ const err = (over = {}) => ({ app: "admin", message: "TypeError: x is undefined"
   check("rate limit: 20 per minute per IP, then 429", flood === 20 && last.code === 429, `stored=${flood} last=${last.code}`);
   r = await call(fns.reportError, { body: err({ message: "other ip ok" }), ip: "8.8.8.8" });
   check("other IP is not limited", r.code === 200);
+  const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Kyiv" });
+  await db.ref("system/errorLogMeta/daily").set({ d: today, n: 300 });
+  r = await call(fns.reportError, { body: err({ message: "over daily cap" }), ip: "7.7.7.7" });
+  check("daily cap of NEW errors: not stored", r.code === 200 && !Object.values(await log()).some((e) => e.message === "over daily cap"));
+  const before = Object.values(await log()).find((e) => e.message === "other ip ok").count;
+  await call(fns.reportError, { body: err({ message: "other ip ok" }), ip: "7.7.7.8" });
+  check("daily cap: known error still counted", Object.values(await log()).find((e) => e.message === "other ip ok").count === before + 1);
+  await db.ref("system/errorLogMeta/daily").set({ d: "2000-01-01", n: 999 });
+  await call(fns.reportError, { body: err({ message: "new day" }), ip: "7.7.7.9" });
+  check("daily cap resets next day", Object.values(await log()).some((e) => e.message === "new day") && (await db.ref("system/errorLogMeta/daily").get()).val()?.n === 1);
+
+  console.log("── submitContact");
+  const contact = (over = {}) => ({ name: "Ім'я", email: "a@b.cd", message: "Привіт, питання", ...over });
+  r = await call(fns.submitContact, { body: contact(), ip: "5.5.5.1" });
+  check("contact stored", r.code === 200 && Object.keys((await db.ref("system/contactMessages").get()).val() || {}).length === 1);
+  r = await call(fns.submitContact, { body: contact({ website: "spam" }), ip: "5.5.5.2" });
+  check("honeypot: 200 but not stored", r.code === 200 && Object.keys((await db.ref("system/contactMessages").get()).val() || {}).length === 1);
+  r = await call(fns.submitContact, { body: contact(), ip: "5.5.5.1" });
+  check("same IP within 30 s → 429", r.code === 429);
+  await db.ref("system/contactDaily").set({ d: today, n: 100 });
+  r = await call(fns.submitContact, { body: contact(), ip: "5.5.5.3" });
+  check("daily cap (any IP) → 429", r.code === 429 && Object.keys((await db.ref("system/contactMessages").get()).val() || {}).length === 1);
 
   console.log("── cleanupErrorLog");
   await db.ref("system/errorLog/old1").set({ app: "admin", message: "old", count: 1, last: Date.now() - 20 * 86400000 });
   await db.ref("system/errorLog/new1").set({ app: "admin", message: "new", count: 1, last: Date.now() - 1000 });
   await db.ref("system/errorRate/stale").set({ w: Date.now() - 2 * 3600000, n: 3 });
+  await db.ref("system/contactRate/stale").set({ w: Date.now() - 2 * 3600000, n: 1, t: 0 });
   await (fns.cleanupErrorLog.run || fns.cleanupErrorLog)({});
   l = await log();
   check("entries older than 14 days removed, fresh kept", !l.old1 && !!l.new1);
-  check("stale rate counters removed", !(await db.ref("system/errorRate/stale").get()).exists());
+  check("stale rate counters removed", !(await db.ref("system/errorRate/stale").get()).exists() && !(await db.ref("system/contactRate/stale").get()).exists());
 
   console.log("── LiqPay temporarily disabled");
   r = await call(fns.createLiqPayOrder, { body: { plan: "month" } });
