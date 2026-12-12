@@ -68,6 +68,13 @@ await t("instructor adds bot addon", X, () => set(R(I1, "instructors/inst1/licen
 await t("instructor writes public plan mirror", X, () => set(R(I1, "instructors/inst1/plan"), { tier: "pro" }));
 await t("owner sets tier", A, () => set(R(OWNER, "instructors/inst1/license/tier"), "salon"));
 await t("anyone reads public plan mirror", A, () => get(R(anon, "instructors/inst1/plan")));
+// Обхід тарифу: без license/tier licenseTier() дає повний доступ — видаляти tier і дзеркало plan не можна
+await env.withSecurityRulesDisabled(async (c) => { await set(ref(c.database(), "instructors/inst1/plan"), { tier: "salon", addons: { tgbot: false } }); });
+await t("instructor deletes own license/tier", X, () => remove(R(I1, "instructors/inst1/license/tier")));
+await t("instructor nulls license/tier via update", X, () => update(R(I1, "instructors/inst1"), { "license/tier": null }));
+await t("instructor deletes public plan mirror", X, () => remove(R(I1, "instructors/inst1/plan")));
+await t("owner removes tier", A, () => remove(R(OWNER, "instructors/inst1/license/tier")));
+await t("owner sets tier back", A, () => set(R(OWNER, "instructors/inst1/license/tier"), "salon"));
 console.log("── LICENSE: trial abuse (fresh instructor)");
 await env.withSecurityRulesDisabled(async (c) => { await remove(ref(c.database(), "instructors/inst3")); });
 await t("trial 365 days at creation", X, () => update(R(I3, "instructors/inst3"), { "license/status": "trial", "license/trialEndsAt": NOW + 365 * DAY }));
@@ -567,6 +574,14 @@ await t("instructor reads _config", X, () => get(R(I1, "_config/telegram")));
 await t("student sets own telegram chatId", X, () => set(R(S1, "instructors/inst1/users/stu1/telegram"), { chatId: 123, at: 1 }));
 await t("student unlinks own telegram", A, () => remove(R(S1, "instructors/inst1/users/stu1/telegram")));
 await t("other student unlinks telegram", X, () => remove(R(SX, "instructors/inst1/users/stu1/telegram")));
+console.log("── LICENSE: suspended = read-only (rules, not only UI)");
+await env.withSecurityRulesDisabled(async (c) => { const db = c.database(); await set(ref(db, "instructors/inst1/license/status"), "suspended"); await set(ref(db, "instructors/inst1/timeslots/2026-10-11"), { slot1000: { time: "10:00", available: true } }); });
+await t("suspended instructor edits profile", X, () => set(R(I1, "instructors/inst1/admin_settings/profile/name"), "X"));
+await t("suspended instructor saves push token", A, () => set(R(I1, "instructors/inst1/fcmTokens/devS"), "tok"));
+await t("student books suspended instructor", X, () => set(R(S1, "instructors/inst1/bookings/stu1/bSusp"), { id: "bSusp", date: "2026-10-11", time: "10:00", status: "pending", price: 600 }));
+await t("student takes slot of suspended instructor", X, () => update(R(S1, "instructors/inst1/timeslots/2026-10-11/slot1000"), { available: false, bookedBy: "stu1" }));
+await env.withSecurityRulesDisabled(async (c) => { await set(ref(c.database(), "instructors/inst1/license/status"), "active"); });
+await t("active again: student books", A, () => set(R(S1, "instructors/inst1/bookings/stu1/bSusp2"), { id: "bSusp2", date: "2026-10-11", time: "10:00", status: "pending", price: 600 }));
 console.log(fails ? `\n${fails} FAILED` : "\nALL PASS");
 await env.cleanup();
 process.exit(fails ? 1 : 0);
