@@ -52,7 +52,9 @@ exports.syncPlanMirror = onValueWritten(
     const { iid } = event.params;
     const lic = event.data.after.val();
     const tier = licenseTier(lic);
-    const mirror = tier ? { tier, addons: { tgbot: lic.addons?.tgbot === true } } : null;
+    let mirror = tier ? { tier, addons: { tgbot: lic.addons?.tgbot === true } } : null;
+    // Призупинення теж дзеркалимо: кабінет клієнта не може читати license і без цього не знав, що запис закрито
+    if (lic?.status === "suspended") mirror = { ...(mirror || {}), suspended: true };
     const cur = (await iRef(iid, "plan").get()).val();
     if (JSON.stringify(cur || null) === JSON.stringify(mirror)) return;
     await iRef(iid, "plan").set(mirror);

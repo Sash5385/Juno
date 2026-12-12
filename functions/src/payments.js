@@ -244,7 +244,8 @@ exports.liqpayCallback = onRequest(
         const key = payload.payment_id != null ? String(payload.payment_id) : payload.order_id;
         const done = await reverseLicense(iid, "liqpay", key);
         if (done) await pushAdmin(iid, (L) => t(L, "↩️ Платіж повернено ({provider})", { provider: "LiqPay" }), (L) => t(L, "Кошти повернено — підписку Juno знято."), {}).catch(() => {});
-      } else if (["subscribed", "success", "sandbox"].includes(payload.status)) {
+      } else if (["subscribed", "success"].includes(payload.status) || (payload.status === "sandbox" && process.env.FUNCTIONS_EMULATOR === "true")) {
+        // "sandbox" — тестові оплати LiqPay; у проді їх не зараховуємо (лише в емуляторі для тестів)
         const dedupeKey = payload.payment_id != null ? String(payload.payment_id) : payload.order_id;
         await extendLicense(iid, "liqpay", dedupeKey, { liqpayOrderId: payload.order_id }, parsed.plan, parsed.tier, parsed.tg);
         await pushAdmin(iid, (L) => t(L, "✅ Оплата отримана ({provider})", { provider: "LiqPay" }), (L) => t(L, "Підписку Juno продовжено на {period}.", { period: t(L, periodWord(parsed.plan)) }), {}).catch(() => {});
