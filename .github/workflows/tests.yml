@@ -86,6 +86,8 @@ jobs:
         run: |
           cd tests/smoke
           npm install --no-audit --no-fund
+          # Репо Microsoft на раннері іноді віддає 403 і валить apt — воно нам не потрібне
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources || true
           npx playwright install --with-deps chromium
 
       - name: Smoke test (demo mode, 320px)
@@ -99,18 +101,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Клієнтський застосунок (публічне репо) — для тесту запису клієнта; правила бази й тести лежать тут.
+      # Клієнтський застосунок — для тесту запису клієнта; правила бази й тести лежать тут.
       # Береться гілка клієнта з тією ж версією (src/version.js), що й тут — див. .github/pick-other-ref.sh
       - name: Pick Juno-client ref
         id: other
         env:
           BRANCH: ${{ github.head_ref || github.ref_name }}
+          # Для приватних репо: секрет REPOS_TOKEN — fine-grained PAT з Contents: Read на Juno і Juno-client
+          TOKEN: ${{ secrets.REPOS_TOKEN }}
         run: bash .github/pick-other-ref.sh https://github.com/Sash5385/Juno-client.git
 
       - uses: actions/checkout@v4
         with:
           repository: Sash5385/Juno-client
           ref: ${{ steps.other.outputs.ref }}
+          token: ${{ secrets.REPOS_TOKEN || github.token }}
           path: .e2e-client
 
       - uses: actions/setup-node@v4
@@ -138,6 +143,8 @@ jobs:
           (cd .e2e-client && npm ci --no-audit --no-fund)
           cd tests/smoke
           npm install --no-audit --no-fund
+          # Репо Microsoft на раннері іноді віддає 403 і валить apt — воно нам не потрібне
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.list /etc/apt/sources.list.d/microsoft-prod.sources || true
           npx playwright install --with-deps chromium
 
       - name: E2E on emulators (master onboarding, client booking)

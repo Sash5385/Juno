@@ -10,7 +10,10 @@ out="${GITHUB_OUTPUT:-/dev/stdout}"
 ver() { grep -o '"v[0-9.]*"' | head -1; }
 mine=$(ver < src/version.js)
 tmp=$(mktemp -d)
-if ! git clone -q --filter=blob:none --no-checkout "$url" "$tmp" 2>/dev/null; then
+auth=()
+# Приватне репо: токен передаємо заголовком (не в URL), щоб він не потрапив у лог чи .git/config
+[ -n "${TOKEN:-}" ] && auth=(-c "http.extraHeader=Authorization: Basic $(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)")
+if ! git "${auth[@]}" clone -q --filter=blob:none --no-checkout "$url" "$tmp" 2>/dev/null; then
   echo "Інше репо: main (не вдалося склонувати)" >&2; echo "ref=main" >> "$out"; exit 0
 fi
 cd "$tmp"
