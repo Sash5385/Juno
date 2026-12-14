@@ -1146,7 +1146,7 @@ select{color-scheme:dark}
     { id:"catalog", icon:"💰", color:GOLD,   title:"Послуги й ціни",    label:"Ціни",       sub:"Послуги, пакети, мітки" },
     { id:"clients", icon:"📋", color:PURPLE, title:"Клієнти",           label:"Клієнти",    sub:"Анкета, відгуки" },
     { id:"push",    icon:"🔔", color:GREEN,  title:"Сповіщення",        label:"Сповіщення", sub:"Нагадування, push" },
-    { id:"team",    icon:"👥", color:BLUE,   title:"Команда й салон",   label:"Команда",    sub:"Майстри, салон" },
+    { id:"team",    icon:"👥", color:BLUE,   title:"Майстри й салон",   label:"Майстри",    sub:"Склад, запрошення, салон" },
     { id:"profile", icon:"👤", color:BLUE,   title:"Профіль",           label:"Профіль",    sub:"Сторінка запису, посилання, QR" },
     { id:"look",    icon:"🎨", color:PURPLE, title:"Вигляд і мова",     label:"Вигляд",     sub:"Тема, мова, панель, масштаб" },
   ];
@@ -1915,7 +1915,11 @@ select{color-scheme:dark}
         {!sideNav && <div style={wide
           ? {display:"flex",flexDirection:"column",gap:6,width:200,flexShrink:0,position:"sticky",top:0,alignSelf:"flex-start",
              minHeight:"calc(100dvh - 190px)",boxSizing:"border-box",padding:8,borderRadius:16,background:SURFACE,border:`1px solid ${BORDER}`}
-          : {display:"grid",gridTemplateColumns:"repeat(4,minmax(0,1fr))",gap:5}}>
+          // Телефон: сітка розділів стоїть на місці, гортається лише вміст розділу. top/margin −14 — верхній відступ
+          // контейнера прокрутки (.tab-anim, App.jsx): фон закриває й його, тож вміст не просвічує ні над плитками, ні між ними
+          : {display:"grid",gridTemplateColumns:"repeat(4,minmax(0,1fr))",gap:5,position:"sticky",top:-14,zIndex:5,
+             margin:"-14px -6px 0",padding:"14px 6px 6px",borderRadius:"0 0 16px 16px",
+             background:`color-mix(in srgb,${BG_DEEP} 86%,transparent)`,backdropFilter:"blur(14px)",WebkitBackdropFilter:"blur(14px)"}}>
           {SECTIONS.map(sec => {
             const isActive = active === sec.id;
             if (wide) return (
@@ -1967,7 +1971,7 @@ select{color-scheme:dark}
           </div>
         )}
           <div style={{
-            position:"relative", flex:active==="team"?"0 0 auto":1, // «Команда» — коротка картка: без розтягування на весь екран
+            position:"relative", flex:active==="team"?"0 0 auto":1, // «Майстри» — коротка картка: без розтягування на весь екран
             borderRadius:18,
             border:`1px solid ${BORDER}`,
             boxShadow:SO,

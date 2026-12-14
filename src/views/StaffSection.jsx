@@ -85,7 +85,7 @@ export default function StaffSection({ settings, upd }) {
         {confirmNode}
         <Hint>Зараз ви працюєте самі: один календар, свої клієнти.</Hint>
         <div style={{ marginTop: 10, padding: 12, borderRadius: 14, border: `1px solid ${BORDER}` }}>
-          <div style={{ fontSize: 14, fontWeight: 800, color: TEXT }}>Команда в одному акаунті</div>
+          <div style={{ fontSize: 14, fontWeight: 800, color: TEXT }}>Майстри в одному акаунті</div>
           <div style={{ fontSize: 12.5, color: DIM, lineHeight: 1.5, marginTop: 4 }}>
             Ви — власник. Кожен майстер має свій календар, а клієнти, послуги й статистика — спільні. Ви бачите все, майстер — лише своє.
           </div>

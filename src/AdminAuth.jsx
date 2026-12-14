@@ -199,7 +199,7 @@ export function LoginScreen() {
             <div className="lg-sub">Оберіть, щоб продовжити</div>
             <button type="button" className="lg-tile" onClick={() => pickRole("admin")}>
               <span className="lg-tile-ic lg-ic-a"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="5" rx="2"/><rect x="13" y="11" width="8" height="10" rx="2"/><rect x="3" y="14" width="8" height="7" rx="2"/></svg></span>
-              <span className="lg-tile-tx"><b>Я адміністратор</b><small>Салон, команда, звіти</small></span>
+              <span className="lg-tile-tx"><b>Я адміністратор</b><small>Салон, майстри, звіти</small></span>
               <span className="lg-tile-ar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></span>
             </button>
             <button type="button" className="lg-tile" onClick={() => pickRole("master")}>
