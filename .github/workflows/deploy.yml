@@ -32,6 +32,9 @@ jobs:
       - name: Build
         if: ${{ github.event.inputs.functions == '' }}
         run: npm run build
+        env:
+          # Публічний ключ сайту reCAPTCHA v3 для App Check (змінна репо Settings → Variables). Порожній — App Check вимкнено
+          VITE_APPCHECK_KEY: ${{ vars.VITE_APPCHECK_KEY }}
 
       - name: Deploy to Firebase Hosting and Database Rules
         if: ${{ github.event.inputs.functions == '' }}
