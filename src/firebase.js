@@ -129,10 +129,11 @@ if (import.meta.env.VITE_EMULATOR === "1") {
   connectDatabaseEmulator(db, "127.0.0.1", 9000);
 }
 if (DEMO) goOffline(db); // демо: жодних з'єднань зі справжньою базою
-// App Check (захист бази/функцій від запитів не з нашого застосунку). Той самий ключ сайту reCAPTCHA Enterprise,
-// що й у клієнта (Firebase Console → App Check). Ключ публічний (як apiKey). Режим у консолі — лише моніторинг,
-// доки не ввімкнуто Enforce. Без App Check: e2e на емуляторах і демо.
-const APPCHECK_KEY = import.meta.env.VITE_EMULATOR === "1" ? "" : (import.meta.env.VITE_APPCHECK_KEY || "6LeHfUcuAAAAAFiSJlq-tMIHYcaYqMogapvsF4kC");
+// App Check (захист бази/функцій від запитів не з нашого застосунку). Ключ сайту reCAPTCHA Enterprise — публічний
+// (Firebase Console → App Check → Fraud Defense). Режим у консолі — лише моніторинг, доки не ввімкнуто Enforce.
+// Ключ сайту публічний (як apiKey). Без App Check: e2e на емуляторах і Android (у WebView домен не проходить перевірку).
+const APPCHECK_KEY = import.meta.env.VITE_EMULATOR === "1" || (typeof window !== "undefined" && window.Capacitor?.isNativePlatform?.()) ? ""
+  : (import.meta.env.VITE_APPCHECK_KEY || "6LeHfUcuAAAAAFiSJlq-tMIHYcaYqMogapvsF4kC");
 if (APPCHECK_KEY && !DEMO) {
   import("firebase/app-check").then(({ initializeAppCheck, ReCaptchaEnterpriseProvider }) => {
     try { initializeAppCheck(app, { provider: new ReCaptchaEnterpriseProvider(APPCHECK_KEY), isTokenAutoRefreshEnabled: true }); }
