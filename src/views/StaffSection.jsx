@@ -5,6 +5,8 @@ import { iRef, db, auth } from "../firebase";
 import { ref } from "firebase/database";
 import { ThemeContext } from "../theme.js";
 import { useConfirm } from "../ConfirmModal";
+import { useFeature, useMastersLimit } from "../hooks/usePlan";
+import { PlanLock } from "../LicensePay";
 const MasterOverrides = lazy(() => import("./MasterOverrides"));
 const MasterWorks = lazy(() => import("./MasterWorks"));
 import {
@@ -27,6 +29,11 @@ export default function StaffSection({ settings, upd }) {
   const [msg, setMsg] = useState("");
   const [copied, setCopied] = useState(false);
   const [confirm, confirmNode] = useConfirm();
+  // Тариф: кілька майстрів — із Салону (до 5), Про — до 10; портфоліо — із Салону
+  const canTeam = useFeature("multiMasters");
+  const canWorks = useFeature("portfolio");
+  const planLimit = useMastersLimit();
+  const maxMasters = Math.min(MAX_MASTERS, planLimit);
 
   useEffect(() => {
     if (!salon) return undefined;
@@ -55,7 +62,7 @@ export default function StaffSection({ settings, upd }) {
   };
 
   const makeInvite = () => run(async () => {
-    if (staff.length >= MAX_MASTERS) throw new Error(`Не більше ${MAX_MASTERS} майстрів`);
+    if (staff.length >= maxMasters) throw new Error(maxMasters < MAX_MASTERS ? `У вашому тарифі до ${maxMasters} майстрів. Змініть тариф у Налаштуваннях → Профіль.` : `Не більше ${MAX_MASTERS} майстрів`);
     const token = newWorkspaceToken();
     await set(ref(db, `workspace_invites/${token}`), { iid: uid, expiresAt: Date.now() + WS_INVITE_DAYS * 86400000 });
     setInvite(token);
@@ -89,7 +96,9 @@ export default function StaffSection({ settings, upd }) {
           <div style={{ fontSize: 12.5, color: DIM, lineHeight: 1.5, marginTop: 4 }}>
             Ви — власник. Кожен майстер має свій календар, а клієнти, послуги й статистика — спільні. Ви бачите все, майстер — лише своє.
           </div>
-          <button disabled={busy} onClick={becomeSalon} style={{ ...btn(true), marginTop: 12, width: "100%" }}>Додати майстрів у свій акаунт</button>
+          {canTeam
+            ? <button disabled={busy} onClick={becomeSalon} style={{ ...btn(true), marginTop: 12, width: "100%" }}>Додати майстрів у свій акаунт</button>
+            : <div style={{ marginTop: 12 }}><PlanLock feature="multiMasters" compact/></div>}
         </div>
         {msg && <div style={{ fontSize: 12, color: RED, marginTop: 10 }}>{msg}</div>}
       </div>
@@ -99,7 +108,7 @@ export default function StaffSection({ settings, upd }) {
   return (
     <div>
       {confirmNode}
-      <div style={lbl}>Майстри салону · {staff.length}</div>
+      <div style={lbl}>Майстри салону · {staff.length}{maxMasters < MAX_MASTERS ? ` з ${maxMasters}` : ""}</div>
       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
         {staff.map((m) => (
           <div key={m.id} style={{ borderRadius: 14, border: `1px solid ${BORDER}`, background: SURFACE, padding: "10px 12px" }}>
@@ -125,14 +134,14 @@ export default function StaffSection({ settings, upd }) {
                 </div>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 6, flex: "1 1 auto" }}>
                   {!m.owner && <button onClick={() => setOvFor(ovFor === m.id ? null : m.id)} style={{ ...btn(false), flex: "1 1 auto", whiteSpace: "nowrap", padding: "10px 12px", fontSize: 12 }}>{ovFor === m.id ? "Сховати" : "Графік і ціни"}</button>}
-                  <button onClick={() => setWkFor(wkFor === m.id ? null : m.id)} style={{ ...btn(false), flex: "1 1 auto", whiteSpace: "nowrap", padding: "10px 12px", fontSize: 12 }}>{wkFor === m.id ? "Сховати" : "Роботи"}</button>
+                  {canWorks && <button onClick={() => setWkFor(wkFor === m.id ? null : m.id)} style={{ ...btn(false), flex: "1 1 auto", whiteSpace: "nowrap", padding: "10px 12px", fontSize: 12 }}>{wkFor === m.id ? "Сховати" : "Роботи"}</button>}
                   <button onClick={() => setEdit({ id: m.id, name: m.name, color: m.color })} style={{ ...btn(false), flex: "1 1 auto", whiteSpace: "nowrap", padding: "10px 12px", fontSize: 12 }}>Змінити</button>
                   {!m.owner && <button aria-label={`Прибрати ${m.name}`} onClick={() => removeMaster(m)} style={{ ...btn(false, RED), flex: "0 0 44px", padding: "10px 0", fontSize: 12 }}>✕</button>}
                 </div>
               </div>
             )}
             {ovFor === m.id && !m.owner && <div style={{ marginTop: 12 }}><Suspense fallback={null}><MasterOverrides mid={m.id} /></Suspense></div>}
-            {wkFor === m.id && <div style={{ marginTop: 12 }}><Suspense fallback={null}><MasterWorks mid={m.id} /></Suspense></div>}
+            {wkFor === m.id && canWorks && <div style={{ marginTop: 12 }}><Suspense fallback={null}><MasterWorks mid={m.id} /></Suspense></div>}
           </div>
         ))}
       </div>

@@ -95,6 +95,26 @@ const lic = async (iid) => (await db.ref(`instructors/${iid}/license`).get()).va
   l = await lic("i4");
   check("Monobank refund rolls back", l.status === "trial" && !l.expiresAt, JSON.stringify(l));
 
+  console.log("── Тарифи (Соло, Салон, Про, доплата за бот)");
+  const { parsePaymentRef, buildPaymentRef, orderFromBody } = require("../src/payments")._test;
+  check("ref: Салон на рік", JSON.stringify(parsePaymentRef(buildPaymentRef("iX", "year", "salon", false))) === JSON.stringify({ iid: "iX", plan: "year", tier: "salon", tg: false }));
+  check("ref: Соло з ботом на місяць", JSON.stringify(parsePaymentRef(buildPaymentRef("iX", "month", "solo", true))) === JSON.stringify({ iid: "iX", plan: "month", tier: "solo", tg: true }));
+  check("ref: бот не додається до Про", parsePaymentRef(buildPaymentRef("iX", "month", "pro", true)).tg === false);
+  check("ref: старі посилання без тарифу", parsePaymentRef(`drivepad-iX-${now}`).tier === null && parsePaymentRef(`drivepad-iX-y-${now}`).plan === "year");
+  check("сума з сервера: Соло+бот рік 3989, Про місяць 999, підробка тарифу → Соло", orderFromBody({ plan: "year", tier: "solo", tg: true }).amount === 3989 && orderFromBody({ tier: "pro" }).amount === 999 && orderFromBody({ tier: "vip", plan: "year" }).amount === 2999);
+  await db.ref("instructors/i5/license").set({ status: "trial", trialEndsAt: now + 1 * DAY });
+  await call(fns.liqpayCallback, { body: lpBody({ order_id: `drivepad-i5-smt-${now}`, status: "success", payment_id: 501 }) });
+  l = await lic("i5");
+  check("Соло + бот: tier solo, addons.tgbot", l.tier === "solo" && l.addons?.tgbot === true && l.plan === "monthly", JSON.stringify(l));
+  await call(fns.liqpayCallback, { body: lpBody({ order_id: `drivepad-i5-cy-${now}`, status: "success", payment_id: 502 }) });
+  l = await lic("i5");
+  check("перехід на Салон: tier salon, бот знято", l.tier === "salon" && l.addons?.tgbot === false && l.plan === "yearly", JSON.stringify(l));
+  await call(fns.liqpayCallback, { body: lpBody({ order_id: `drivepad-i5-cy-${now}`, status: "reversed", payment_id: 502 }) });
+  l = await lic("i5");
+  check("повернення Салону: знову Соло з ботом", l.tier === "solo" && l.addons?.tgbot === true, JSON.stringify(l));
+  await call(fns.liqpayCallback, { body: lpBody({ order_id: `drivepad-i2-${now + 5}`, status: "success", payment_id: 222 }) });
+  check("старе посилання не ставить тариф (повний доступ лишається)", !(await lic("i2")).tier);
+
   console.log(failed ? `\n${failed} FAILED` : "\nALL PASS");
   process.exit(failed ? 1 : 0);
 })().catch((e) => { console.error("test crashed:", e); process.exit(2); });

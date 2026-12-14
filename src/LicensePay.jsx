@@ -1,37 +1,71 @@
 import { useState, useContext, useEffect } from "react";
 import { Modal } from "./ui";
-import { PLANS, LIQPAY_ENABLED, startLicensePayment } from "./licensePayApi";
+import { LIQPAY_ENABLED, startLicensePayment } from "./licensePayApi";
+import { TIERS, PERIODS, PLAN_INFO, PLAN_FEATURES, TG_ADDON, FEATURE_LABEL, featureTier, licenseTier, planPrice, validTier } from "./plans";
+import { usePlanLicense } from "./hooks/usePlan";
 import { ThemeContext } from "./theme.js";
 import { MetalIcon } from "./MetalIcon";
 import { useToast } from "./Toast";
 
-// Вибір тарифу + кнопки LiqPay/Monobank (використовується в Налаштуваннях і в модалці банера)
-export function LicensePayPanel() {
-  const [plan, setPlan] = useState("month");
+// Вибір тарифу (Соло / Салон / Про), періоду, доплати за бот + кнопки LiqPay/Monobank
+// (використовується в Налаштуваннях, у модалці банера і в замку функції PlanLock)
+export function LicensePayPanel({ initialTier }) {
+  const lic = usePlanLicense();
+  const curTier = licenseTier(lic);
+  const [tier, setTier] = useState(() => (validTier(initialTier) ? initialTier : curTier || "solo"));
+  const [period, setPeriod] = useState(() => (lic?.plan === "yearly" ? "year" : "month"));
+  const [tg, setTg] = useState(() => lic?.addons?.tgbot === true);
   const [paying, setPaying] = useState(null);
   const [toast, toastNode] = useToast();
-  const cur = PLANS.find(p => p.id === plan);
+  const withTg = tier === "solo" && tg;
+  const total = planPrice(tier, period, withTg);
 
   const pay = async (provider) => {
     setPaying(provider);
-    try { await startLicensePayment(provider, plan); }
+    try { await startLicensePayment(provider, { plan: period, tier, tg: withTg }); }
     catch { toast(`Не вдалося відкрити оплату ${provider === "liqpay" ? "LiqPay" : "Monobank"}. Спробуйте пізніше.`, true); }
     finally { setPaying(null); }
   };
 
+  const chip = (on) => ({
+    padding: "9px 6px", borderRadius: 12, cursor: "pointer", fontFamily: "inherit", textAlign: "left",
+    border: `1.5px solid ${on ? "rgba(255,255,255,0.75)" : "rgba(255,255,255,0.15)"}`,
+    background: on ? "rgba(255,255,255,0.14)" : "rgba(0,0,0,0.18)", color: "#fff",
+  });
+
   return (
     <div>
       <div style={{ display: "flex", gap: 8, marginBottom: 10 }}>
-        {PLANS.map(p => (
-          <button key={p.id} onClick={() => setPlan(p.id)} style={{
-            flex: 1, padding: "9px 6px", borderRadius: 12, cursor: "pointer", fontFamily: "inherit",
-            border: `1.5px solid ${plan === p.id ? "rgba(255,255,255,0.75)" : "rgba(255,255,255,0.15)"}`,
-            background: plan === p.id ? "rgba(255,255,255,0.14)" : "rgba(0,0,0,0.18)",
-            color: "#fff", fontSize: 13, fontWeight: 800, lineHeight: 1.25,
-          }}>
-            {p.label}<br/><span style={{ fontSize: 15 }}>{p.price}₴</span><br/><span style={{ fontSize: 10, opacity: 0.7 }}>≈ ${p.usd}</span>
+        {PERIODS.map((p) => (
+          <button key={p} onClick={() => setPeriod(p)} style={{ ...chip(period === p), flex: 1, textAlign: "center", fontSize: 13, fontWeight: 800 }}>
+            {p === "year" ? "Рік · 2 міс. у подарунок" : "Місяць"}
           </button>
         ))}
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 8, marginBottom: 10 }}>
+        {TIERS.map((id) => {
+          const info = PLAN_INFO[id];
+          return (
+            <button key={id} onClick={() => setTier(id)} style={{ ...chip(tier === id), padding: "10px 12px" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8 }}>
+                <span style={{ fontSize: 15, fontWeight: 800 }}>{info.label}{curTier === id ? <span style={{ fontSize: 10, fontWeight: 700, opacity: 0.75 }}> · ваш тариф</span> : null}</span>
+                <span style={{ fontSize: 15, fontWeight: 800, whiteSpace: "nowrap" }}>{info[period]}₴<span style={{ fontSize: 11, opacity: 0.7 }}>/{period === "year" ? "рік" : "міс"}</span></span>
+              </div>
+              <div style={{ fontSize: 11, opacity: 0.8, marginTop: 3, lineHeight: 1.35 }}>{PLAN_FEATURES[id].join(" · ")}</div>
+            </button>
+          );
+        })}
+      </div>
+      {tier === "solo" && (
+        <label style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 10, padding: "9px 12px", borderRadius: 12, cursor: "pointer", background: "rgba(0,0,0,0.18)", border: "1px solid rgba(255,255,255,0.15)", color: "#fff", fontSize: 13, fontWeight: 700 }}>
+          <input type="checkbox" checked={tg} onChange={(e) => setTg(e.target.checked)} style={{ width: 18, height: 18 }}/>
+          <span style={{ flex: 1 }}>Telegram-бот для нагадувань клієнтам</span>
+          <span style={{ whiteSpace: "nowrap" }}>+{TG_ADDON[period]}₴</span>
+        </label>
+      )}
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", color: "#fff", fontSize: 13, fontWeight: 700, marginBottom: 8 }}>
+        <span>До сплати</span>
+        <span style={{ fontSize: 17, fontWeight: 800 }}>{total}₴</span>
       </div>
       <div style={{ display: "flex", gap: 8 }}>
         {LIQPAY_ENABLED && <button onClick={() => pay("liqpay")} disabled={!!paying} style={{
@@ -46,14 +80,35 @@ export function LicensePayPanel() {
         }}>{paying === "monobank" ? "..." : "Monobank"}</button>
       </div>
       <div style={{ fontSize: 11, color: "rgba(255,255,255,0.82)", marginTop: 8, lineHeight: 1.4 }}>
-        {cur.note}. Apple Pay / Google Pay / картка.{LIQPAY_ENABLED ? " Monobank — разовий платіж (без автосписання)." : " Разовий платіж, без автосписання."}
+        {period === "year" ? "366 днів доступу" : (LIQPAY_ENABLED ? "Автосписання щомісяця (LiqPay)" : "31 день доступу")}. Новий тариф діє одразу після оплати. Apple Pay / Google Pay / картка.{LIQPAY_ENABLED ? " Monobank — разовий платіж (без автосписання)." : " Разовий платіж, без автосписання."}
       </div>
       {toastNode}
     </div>
   );
 }
 
-function LicensePayModal({ onClose }) {
+// Замок функції, якої немає в тарифі: назва, з якого тарифу доступна, кнопка зміни тарифу
+export function PlanLock({ feature, compact = false }) {
+  const { GOLD, TEXT, DIM, BORDER, SURFACE } = useContext(ThemeContext);
+  const [open, setOpen] = useState(false);
+  const need = featureTier(feature);
+  return (
+    <div style={{ margin: compact ? 0 : "16px 14px", padding: compact ? "10px 12px" : "18px 16px", borderRadius: 14, border: `1px solid ${BORDER}`, background: SURFACE, color: TEXT }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: compact ? 13 : 15, fontWeight: 800 }}>
+        <MetalIcon name="lock" size={compact ? 18 : 22}/>{FEATURE_LABEL[feature] || "Функція"}
+      </div>
+      <div style={{ fontSize: 12.5, color: DIM, marginTop: 4, lineHeight: 1.45 }}>
+        {feature === "tgbot" ? `Доступно в тарифі ${PLAN_INFO[need].label} або як доплата до Соло.` : `Доступно в тарифі ${PLAN_INFO[need].label}.`}
+      </div>
+      <button onClick={() => setOpen(true)} style={{ marginTop: 10, padding: "9px 14px", borderRadius: 12, border: "none", cursor: "pointer", fontFamily: "inherit", fontSize: 13, fontWeight: 800, background: GOLD, color: "#1a1200" }}>
+        Змінити тариф
+      </button>
+      {open && <LicensePayModal onClose={() => setOpen(false)} tier={need}/>}
+    </div>
+  );
+}
+
+export function LicensePayModal({ onClose, tier }) {
   const { GOLD, BG_DEEP } = useContext(ThemeContext);
   return (
     <Modal open onClose={onClose} sheet size="md" z={9000} title="Оплата підписки" icon={<MetalIcon name="card" size={28}/>}>
@@ -61,7 +116,7 @@ function LicensePayModal({ onClose }) {
         padding: "12px 14px", borderRadius: 14, border: `1px solid ${GOLD}55`,
         background: `linear-gradient(135deg,color-mix(in srgb,${GOLD} 38%,${BG_DEEP}) 0%,${BG_DEEP} 100%)`,
       }}>
-        <LicensePayPanel/>
+        <LicensePayPanel initialTier={tier}/>
       </div>
     </Modal>
   );

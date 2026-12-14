@@ -8,6 +8,7 @@ import { signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswor
 import { ref, get, onValue, update, set, remove } from "firebase/database";
 import { auth, iRef, db } from "./firebase";
 import { licenseState } from "./hooks/useLicense";
+import { PLAN_INFO, licenseMonthly, licensePlanLabel, validTier } from "./plans";
 import { LOGIN_CSS } from "./loginStyles";
 import { APP_VERSION } from "./version";
 import { DEMO, DEMO_USER } from "./demo/demoMode.js";
@@ -483,7 +484,10 @@ function licenseInfo(license) {
   return { key: license.status === "trial" ? "trial" : "active", text: st.until ? `${tag} · ${d} дн.` : tag, color: license.status === "trial" ? "#e8c547" : "#4caf6b", sort: st.until || 9e14, ...st };
 }
 
-const planLabel = (lic) => lic?.status === "trial" ? "Пробний" : lic?.plan === "yearly" ? "Рік · 2999₴" : lic?.plan === "monthly" ? "Місяць · 299₴" : "—";
+const planLabel = (lic) => (lic?.status === "trial" || lic?.plan ? licensePlanLabel(lic) : "—");
+// Платіж із журналу: ціна тарифу (старі записи без price — 299 / 2999) і підпис
+const payPrice = (p) => (Number.isFinite(p.price) ? p.price : p.periodMs > 40 * DAY_MS ? 2999 : 299);
+const payLabel = (p) => `${validTier(p.tier) ? `${PLAN_INFO[p.tier].label}${p.tgbot ? " + бот" : ""} · ` : ""}${p.periodMs > 40 * DAY_MS ? "Рік" : "Місяць"} · ${payPrice(p)}₴`;
 
 function bookingStatusLabel(b) {
   if (b.cancelledBy) return { text: "скасовано", color: ACCENT };
@@ -850,7 +854,7 @@ export function SuperAdminScreen() {
     : [];
   const counts = allRows.reduce((acc, r) => { acc[r.li.key] = (acc[r.li.key] || 0) + 1; return acc; }, {});
   const paying = allRows.filter(r => licenses[r.iid]?.status === "active" && r.li.key !== "readonly" && r.li.key !== "grace");
-  const mrr = paying.reduce((sum, r) => sum + (licenses[r.iid]?.plan === "yearly" ? 2999 / 12 : 299), 0);
+  const mrr = paying.reduce((sum, r) => sum + licenseMonthly(licenses[r.iid]), 0);
   const statsReady = allRows.length > 0 && allRows.every(r => bookingsCache[r.iid]);
   // Неактивний: акаунт старший за INACTIVE_DAYS, а нових записів за цей час не було
   const isInactive = (iid, info) => {
@@ -912,7 +916,7 @@ export function SuperAdminScreen() {
     <div style={{ background: tint(color, 18), borderRadius:16, padding:"14px 16px", marginBottom:14, border:`1px solid color-mix(in srgb,${color} 30%,transparent)`, boxShadow:SO, ...extra }}>{children}</div>
   );
   const attentionRows = allRows.filter(r => ["warning", "grace", "readonly"].includes(r.li.key));
-  const payTotal = payments.filter(p => !p.reversedAt).reduce((t, p) => t + (p.periodMs > 40 * DAY_MS ? 2999 : 299), 0);
+  const payTotal = payments.filter(p => !p.reversedAt).reduce((t, p) => t + payPrice(p), 0);
 
   return (
     <div style={{ minHeight:"100vh", background:"#0a0b0d", position:"relative", isolation:"isolate", paddingBottom:"calc(24px + env(safe-area-inset-bottom, 0px))" }}>
@@ -953,7 +957,7 @@ export function SuperAdminScreen() {
             <div style={{ display:"flex", gap:10, flexWrap:"wrap", marginBottom:14 }}>
               {tile("Майстрів", allRows.length, "#5b9bff", `trial: ${counts.trial || 0}`, () => go("instructors", "all"))}
               {tile("Платних", paying.length, "#4caf6b", "активні підписки", () => go("instructors", "active"))}
-              {tile("≈ Дохід / міс", `${Math.round(mrr)}₴`, "#f7c948", "за тарифами 299 / 2999")}
+              {tile("≈ Дохід / міс", `${Math.round(mrr)}₴`, "#f7c948", "за тарифами Соло, Салон, Про")}
               {tile("Потребують уваги", attentionRows.length, attentionRows.length ? "#ff5a3c" : "#4caf6b", "закінчуються / прострочені", () => go("instructors", "attention"))}
               {tile("Неактивні", inactiveCount == null ? "?" : inactiveCount, "#c084fc", `без записів ${INACTIVE_DAYS}+ дн.`, () => go("instructors", "inactive"))}
               {tile("Платежів", payments.length, "#2dd4bf", payments.length ? `≈ ${payTotal}₴ за тарифами` : "журнал з v01.10.8", () => go("payments"))}
@@ -1084,7 +1088,7 @@ export function SuperAdminScreen() {
                     <div style={{ fontSize:11, color:DIM }}>{new Date(p.at).toLocaleString("uk")} · {p.provider}</div>
                   </div>
                   <div style={{ textAlign:"right", flexShrink:0 }}>
-                    <div style={{ fontSize:13, fontWeight:800, color:TEXT }}>{p.periodMs > 40 * DAY_MS ? "Рік · 2999₴" : "Місяць · 299₴"}</div>
+                    <div style={{ fontSize:13, fontWeight:800, color:TEXT }}>{payLabel(p)}</div>
                     <div style={{ fontSize:11, fontWeight:700, color: p.reversedAt ? ACCENT : "#4caf6b" }}>{p.reversedAt ? "повернено" : "до " + fmtD(p.newExpiresAt)}</div>
                   </div>
                 </div>

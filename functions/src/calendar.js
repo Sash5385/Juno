@@ -4,6 +4,7 @@
 // перенесені й скасовані записи оновлюються без участі клієнта.
 // У події лише послуга, майстер, адреса й час — без імені й телефону клієнта (на випадок, якщо посилання витече).
 const { bookingRange, crypto, iRef, kyivLocalToMs, normLang, onRequest } = require("./base");
+const { hasFeature } = require("./plans");
 
 const ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
 const TOKEN_RE = /^[A-Za-z0-9_-]{32,64}$/;
@@ -67,6 +68,8 @@ async function handler(req, res) {
   const notFound = () => res.status(404).send("Not found");
   if (typeof i !== "string" || !ID_RE.test(i) || typeof u !== "string" || !ID_RE.test(u) || typeof token !== "string" || !TOKEN_RE.test(token)) return notFound();
   if (!tokenMatches((await iRef(i, `users/${u}/calToken`).get()).val(), token)) return notFound();
+  // Календар для клієнтів — функція тарифу Про (пробний період і старі оплати — повний доступ)
+  if (!hasFeature((await iRef(i, "license").get()).val(), "clientCalendar")) return notFound();
   const [bookings, profile, masters, lang] = await Promise.all([
     iRef(i, `bookings/${u}`).get(), iRef(i, "admin_settings/profile").get(), iRef(i, "masters").get(), iRef(i, `users/${u}/lang`).get(),
   ].map((p) => p.then((s) => s.val())));

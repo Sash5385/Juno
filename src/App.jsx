@@ -10,7 +10,8 @@ import { useAdminAuth, LoginScreen, InstructorSetupScreen, isVendor, SuperAdminS
 import { useAppUpdate } from "./hooks/useAppUpdate"
 import { useLicense, useLicenseState } from "./hooks/useLicense"
 import { setLicenseReadOnly } from "./firebaseDbGuard"
-import { LicenseBanner } from "./LicensePay"
+import { LicenseBanner, PlanLock } from "./LicensePay"
+import { setPlanLicense, useFeature } from "./hooks/usePlan"
 import { setGlobalLang, createT } from "./lang";
 import { readUiScale, uiScaleZoom, UI_SCALE_EVENT } from "./uiScale.js";
 import { ThemeContext, getTheme } from "./theme.js";
@@ -654,6 +655,11 @@ function AllMastersCards({ bookings, staff, settings, onPick }) {
 }
 
 function ViewRenderer({ allMode, staffList, onPickMaster, ws, onWs, masterKey, scheduleSettings, scheduleBookings, scheduleSetBookings, tab, settings, setSettings, bookings, setBookings, onSlotClick, onEmptySlotClick, openInfos, toggleInfo, activeDragIds, navTo, slotExistsRef, openSlotsRef, jumpTarget, setJumpTarget, onViewStudent, studentJump, onStudentJumpHandled }) {
+  // Функції тарифу: «Усі майстри» — з Салону, статистика — з Про
+  const canAll = useFeature("allMasters");
+  const canStats = useFeature("stats");
+  if (tab === "schedule" && allMode && !canAll) return <PlanLock feature="allMasters"/>;
+  if (tab === "stats" && !canStats) return <PlanLock feature="stats"/>;
   if (tab === "schedule" && allMode) return <FogScope><AllMastersCards bookings={bookings} staff={staffList} settings={settings} onPick={onPickMaster}/></FogScope>;
   if (tab === "schedule")  return <ScheduleView key={masterKey} settings={scheduleSettings || settings} setSettings={setSettings} bookings={scheduleBookings || bookings} setBookings={scheduleSetBookings || setBookings} onSlotClick={onSlotClick} onEmptySlotClick={onEmptySlotClick} activeDragIds={activeDragIds} navTo={navTo} slotExistsRef={slotExistsRef} openSlotsRef={openSlotsRef} jumpTarget={jumpTarget} setJumpTarget={setJumpTarget} onViewStudent={onViewStudent} masterColor={staffList.find(m => m.id === masterKey)?.color}/>;
   if (tab === "settings")  return ws ? <MasterProfileView ws={ws} onLeft={() => onWs(null)}/> : <SettingsView settings={settings} setSettings={setSettings}/>;
@@ -725,6 +731,8 @@ function AdminApp({ adminUser, ws, onWs }) {
   const vendor = isVendor(adminUser);
   const license = useLicense(vendor ? null : (ws?.iid || adminUser?.uid));
   const licState = useLicenseState(license);
+  // Тариф поточного простору — для замків функцій у будь-якому екрані (hooks/usePlan.js); вендор — без обмежень
+  useEffect(() => { setPlanLicense(vendor ? null : license); }, [license, vendor]);
   // Режим читання: guard у firebaseDbGuard.js відхиляє записи в instructors/{iid}/… (крім license/fcmTokens)
   useEffect(() => {
     setLicenseReadOnly(licState.level === "readonly" && !vendor, adminUser?.uid);
