@@ -48,5 +48,5 @@ export const LOGIN_CSS = `
 .lg-tile-tx{display:flex;flex-direction:column;gap:2px;min-width:0}.lg-tile-tx b{font-size:14px}.lg-tile-tx small{font-size:11px;color:#b6b8be}
 .lg-tile-ar{margin-left:auto;color:#b6b8be;display:flex}
 .lg-tile svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.lg-tile-ar svg{width:16px;height:16px}
-.lg-back{position:absolute;left:16px;top:14px;background:none;border:none;color:#8b8d93;font:inherit;font-size:12px;cursor:pointer;padding:0}
+.lg-back{position:relative;display:flex;width:fit-content;margin:14px auto -6px 14px;align-items:center;gap:4px;min-height:32px;padding:5px 12px 5px 9px;border-radius:999px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.22);color:#f1f2f4;font:inherit;font-size:13px;font-weight:600;cursor:pointer;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}.lg-back::before{content:"‹";font-size:17px;line-height:1;margin-top:-2px}.lg-back:hover{background:rgba(255,255,255,.2)}
 `;
