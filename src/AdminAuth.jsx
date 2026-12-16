@@ -323,9 +323,9 @@ export function InstructorSetupScreen({ onDone }) {
   const { BG_DEEP, SURFACE, SURF_HI, BORDER, TEXT, DIM, SO } = T;
   const LBL = { fontSize:12, color:DIM, marginBottom:6 };
   // Рядок списку: підпис ліворуч, поле праворуч (прозоре)
-  const ROW = { display:"flex", alignItems:"center", gap:10, minHeight:46, padding:"0 12px", borderBottom:`1px solid ${BORDER}`, cursor:"text" };
-  const RL = { fontSize:13, color:DIM, flexShrink:0, whiteSpace:"nowrap", width:92 };
-  const RI = { flex:1, minWidth:0, background:"transparent", border:"none", outline:"none", color:TEXT, fontSize:14, padding:"12px 0", fontFamily:"inherit" };
+  const ROW = { display:"flex", alignItems:"center", gap:12, minHeight:52, padding:"0 14px", borderBottom:`1px solid ${BORDER}`, cursor:"text" };
+  const RL = { fontSize:15, color:TEXT, flexShrink:0, whiteSpace:"nowrap", width:104 };
+  const RI = { flex:1, minWidth:0, background:"transparent", border:"none", outline:"none", color:TEXT, fontSize:16, padding:"14px 0", fontFamily:"inherit" };
   const BTN = `linear-gradient(145deg,${T.ACC_HI},${T.ACCENT})`;
   const [name,       setName]       = useState("");
   const [phone,      setPhone]      = useState("");
@@ -427,7 +427,7 @@ export function InstructorSetupScreen({ onDone }) {
               }}>{l}</button>
             ))}
           </div>
-          <div style={{ fontSize:11, color:DIM, marginTop:6 }}>
+          <div style={{ fontSize:13, lineHeight:1.4, color:DIM, marginTop:8 }}>
             {accountType===ACCOUNT_SALON ? "Кілька майстрів в одному акаунті: у кожного свій календар, клієнти спільні. Майстрів додасте пізніше." : "Ви працюєте самі: один календар, свої клієнти."}
           </div>
         </div>
@@ -439,12 +439,12 @@ export function InstructorSetupScreen({ onDone }) {
           </label>
           <div style={ROW}>
             <span style={RL}>Телефон *</span>
-            <PhoneField value={phone} onChange={setPhone} style={{ flex:1 }} inputStyle={RI}/>
+            <PhoneField value={phone} onChange={setPhone} placeholder="Номер" style={{ flex:1 }} inputStyle={RI}/>
           </div>
           <label style={ROW}>
             <span style={RL}>Посилання *</span>
             <span style={{ display:"flex", alignItems:"center", flex:1, minWidth:0 }}>
-              <span style={{ color:DIM, fontSize:13, flexShrink:0, userSelect:"none" }}>i/</span>
+              <span style={{ color:DIM, fontSize:16, flexShrink:0, userSelect:"none" }}>i/</span>
               <input value={slug} onChange={e=>handleSlugChange(e.target.value)} placeholder="ivan-marchenko" style={RI}/>
             </span>
           </label>
@@ -457,8 +457,8 @@ export function InstructorSetupScreen({ onDone }) {
             <input value={experience} onChange={e=>setExperience(e.target.value)} placeholder="5" type="number" min="0" max="50" style={RI}/>
           </label>
         </div>
-        <div style={{ fontSize:11, color:slugError?ACCENT:DIM, margin:"6px 4px 24px" }}>
-          {slugError || (slug.length >= 3 ? `Посилання: /i/${slug}` : "* — обов'язкові поля; посилання від 3 символів")}
+        <div style={{ fontSize:13, color:slugError?ACCENT:DIM, margin:"8px 4px 24px" }}>
+          {slugError || (slug.length >= 3 ? `Посилання: /i/${slug}` : "* — обов'язкові поля")}
         </div>
 
         {error && <div style={{ fontSize:12, color:ACCENT, textAlign:"center", marginBottom:14, padding:"8px", borderRadius:8, background:"rgba(255,90,60,0.1)" }}>{error}</div>}
