@@ -92,55 +92,45 @@ function StudentForm({ initial, onSave, onCancel, saveLabel="Зберегти" }
   const upd = (k,v) => setD(x=>({...x,[k]:v}));
   const valid = (d.name||"").trim();
   return (
-    <div style={{display:"flex",flexDirection:"column",gap:12}}>
-     <div className="win-cols win-gap" style={{gap:9}}>
-      <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:7}}>
-        <Field label="Ім'я"      value={d.name||""}     onChange={v=>upd("name",v)}     placeholder="Ім'я Прізвище" style={{marginBottom:0}}/>
-        <Field label="Телефон"   value={d.phone||""}    onChange={v=>upd("phone",v)}    placeholder="+380..." style={{marginBottom:0}}/>
-        <Field label={`Знижка ${curSym()} за годину`}  value={d.discount||""} onChange={v=>upd("discount",v.replace(/[^\d]/g,""))} placeholder="0" type="text" inputMode="numeric" style={{marginBottom:0}}/>
-        <div>
-          <div style={{fontSize:11,color:FAINT,letterSpacing:1,marginBottom:5}}>ТИП</div>
-          <div style={{display:"flex",gap:6}}>
-            {[["private","Індивід."],["school","Стандарт"]].map(([k,l])=>(
-              <UIBtn key={k} variant={d.type===k?"primary":"ghost"} flex={1}
-                style={{padding:"7px 4px",borderRadius:8,fontSize:11}}
-                onClick={()=>upd("type",k)}>{l}</UIBtn>
-            ))}
+    <div style={{display:"flex",flexDirection:"column",gap:16}}>
+     {/* Мобільний — один стовпчик; ПК — рівна сітка 2×4 (див. .stu-form в index.css) */}
+     <div className="stu-form">
+      <Field label="Ім'я"      value={d.name||""}     onChange={v=>upd("name",v)}     placeholder="Ім'я Прізвище" style={{marginBottom:0,gridArea:"name"}}/>
+      <Field label="Телефон"   value={d.phone||""}    onChange={v=>upd("phone",v)}    placeholder="+380..." style={{marginBottom:0,gridArea:"phone"}}/>
+      <div style={{gridArea:"type"}}>
+        <div style={{fontSize:11,color:FAINT,letterSpacing:1,marginBottom:5}}>ТИП</div>
+        <div style={{display:"flex",gap:4,padding:3,height:42,boxSizing:"border-box",background:BG_DEEP,border:`1px solid ${BORDER}`,borderRadius:10}}>
+          {[["private","Індивід."],["school","Стандарт"]].map(([k,l])=>(
+            <UIBtn key={k} variant={d.type===k?"primary":"ghost"} flex={1}
+              style={{padding:"0 6px",borderRadius:8,fontSize:13,height:"100%",boxShadow:"none",background:d.type===k?undefined:"transparent"}}
+              onClick={()=>upd("type",k)}>{l}</UIBtn>
+          ))}
+        </div>
+      </div>
+      <Field label={`Знижка ${curSym()} за годину`}  value={d.discount||""} onChange={v=>upd("discount",v.replace(/[^\d]/g,""))} placeholder="0" type="text" inputMode="numeric" style={{marginBottom:0,gridArea:"disc"}}/>
+      <Field label={`Фіксована ціна ${curSym()} за годину`} value={d.customPrice||""} onChange={v=>upd("customPrice",v.replace(/[^\d]/g,""))} placeholder="Стандартна ціна послуги" type="text" inputMode="numeric" style={{marginBottom:0,gridArea:"price"}}/>
+      <Field label="Нотатки" value={d.notes||""} onChange={v=>upd("notes",v)} placeholder="Нотатки…" textarea rows={2} style={{marginBottom:0,gridArea:"notes",order:1}}/>
+      {[
+        ["isVip","VIP клієнт",d.isVip?"Має доступ до VIP слотів":"Без доступу до VIP слотів","168,85,247","#c084fc","linear-gradient(145deg,#a855f7,#7c3aed)","vip"],
+        ["noIntervalLimit","Без ліміту частоти записів",d.noIntervalLimit?"Ігнорує обмеження мінімального інтервалу":"Застосовується загальне обмеження","234,179,8","#eab308","linear-gradient(145deg,#eab308,#ca8a04)","lim"],
+      ].map(([k,title,sub,rgb,tc,grad,area])=>(
+        <div key={k} onClick={()=>upd(k,!d[k])} style={{
+          gridArea:area,display:"flex",alignItems:"center",justifyContent:"space-between",gap:10,
+          padding:"10px 12px",borderRadius:10,cursor:"pointer",boxSizing:"border-box",minHeight:58,
+          background:d[k]?`rgba(${rgb},0.12)`:BG_DEEP,
+          border:d[k]?`1px solid rgba(${rgb},0.35)`:`1px solid ${BORDER}`,
+        }}>
+          <div style={{minWidth:0}}>
+            <div style={{fontSize:13,fontWeight:700,color:d[k]?tc:TEXT}}>{title}</div>
+            <div style={{fontSize:12,color:FAINT,marginTop:2}}>{sub}</div>
+          </div>
+          <div style={{width:36,height:20,borderRadius:10,position:"relative",background:d[k]?grad:"rgba(255,255,255,0.08)",transition:"background .2s",flexShrink:0}}>
+            <div style={{position:"absolute",top:2,left:d[k]?18:2,width:16,height:16,borderRadius:8,background:"#fff",transition:"left .2s"}}/>
           </div>
         </div>
-      </div>
-      <Field label={`Індивідуальна фіксована ціна ${curSym()} за годину`} value={d.customPrice||""} onChange={v=>upd("customPrice",v.replace(/[^\d]/g,""))} placeholder="Стандартна ціна послуги" type="text" inputMode="numeric" style={{marginBottom:0}}/>
-      <div onClick={()=>upd("isVip",!d.isVip)} style={{
-        display:"flex",alignItems:"center",justifyContent:"space-between",
-        padding:"10px 12px",borderRadius:10,cursor:"pointer",
-        background:d.isVip?"rgba(168,85,247,0.12)":BG_DEEP,
-        border:d.isVip?"1px solid rgba(168,85,247,0.35)":`1px solid ${BORDER}`,
-      }}>
-        <div>
-          <div style={{fontSize:12,fontWeight:700,color:d.isVip?"#c084fc":TEXT}}>VIP клієнт</div>
-          <div style={{fontSize:11,color:FAINT,marginTop:2}}>{d.isVip?"Має доступ до VIP слотів":"Без доступу до VIP слотів"}</div>
-        </div>
-        <div style={{width:36,height:20,borderRadius:10,position:"relative",background:d.isVip?"linear-gradient(145deg,#a855f7,#7c3aed)":"rgba(255,255,255,0.08)",transition:"background .2s",flexShrink:0}}>
-          <div style={{position:"absolute",top:2,left:d.isVip?18:2,width:16,height:16,borderRadius:8,background:"#fff",transition:"left .2s"}}/>
-        </div>
-      </div>
-      <div onClick={()=>upd("noIntervalLimit",!d.noIntervalLimit)} style={{
-        display:"flex",alignItems:"center",justifyContent:"space-between",
-        padding:"10px 12px",borderRadius:10,cursor:"pointer",
-        background:d.noIntervalLimit?"rgba(234,179,8,0.10)":BG_DEEP,
-        border:d.noIntervalLimit?"1px solid rgba(234,179,8,0.35)":`1px solid ${BORDER}`,
-      }}>
-        <div>
-          <div style={{fontSize:12,fontWeight:700,color:d.noIntervalLimit?"#eab308":TEXT}}>Без ліміту частоти записів</div>
-          <div style={{fontSize:11,color:FAINT,marginTop:2}}>{d.noIntervalLimit?"Ігнорує обмеження мінімального інтервалу":"Застосовується загальне обмеження"}</div>
-        </div>
-        <div style={{width:36,height:20,borderRadius:10,position:"relative",background:d.noIntervalLimit?"linear-gradient(145deg,#eab308,#ca8a04)":"rgba(255,255,255,0.08)",transition:"background .2s",flexShrink:0}}>
-          <div style={{position:"absolute",top:2,left:d.noIntervalLimit?18:2,width:16,height:16,borderRadius:8,background:"#fff",transition:"left .2s"}}/>
-        </div>
-      </div>
-      <Field label="Нотатки" value={d.notes||""} onChange={v=>upd("notes",v)} placeholder="Нотатки…" textarea rows={2} style={{marginBottom:0}}/>
+      ))}
      </div>
-      <div className="modal-footer" style={{gap:8}}>
+      <div className="modal-footer stu-foot" style={{gap:8}}>
         <UIBtn variant="ghost" onClick={onCancel}>Скасувати</UIBtn>
         <UIBtn variant="primary" disabled={!valid} onClick={()=>valid&&onSave(d)}>{saveLabel}</UIBtn>
       </div>
