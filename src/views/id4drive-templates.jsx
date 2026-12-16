@@ -41,7 +41,7 @@ const CATEGORIES = [
 
 // Імена гліфів MetalIcon для категорій / емодзі / каналів / тригерів
 const CAT_ICON = { reminder:"bell", confirm:"check", cancel:"cross", welcome:"smile", queue:"hourglass", custom:"edit" };
-const EMOJI_ICON = { "🔔":"bell", "✅":"check", "❌":"cross", "👋":"smile", "⏳":"hourglass", "⭐":"star" };
+const EMOJI_ICON = { "🔔":"bell", "✅":"check", "❌":"cross", "👋":"smile", "⏳":"hourglass", "⭐":"star", "🔄":"refresh", "💛":"heart", "🎉":"gift" };
 const CH_ICON = { chat:"chat", push:"bell" };
 const TRIG_ICON = { manual:"pointer", auto:"bolt" };
 const IL = { display:"inline-flex", alignItems:"center", gap:5 };
@@ -120,12 +120,12 @@ const STD_INFO = {
   t3: { emoji:"✅", title:"Підтвердження запису",  hint:"Коли ви підтвердили запис клієнта",  color:GREEN  },
   t4: { emoji:"❌", title:"Скасування запису",      hint:"Коли запис скасовано",            color:RED    },
   t5: { emoji:"👋", title:"Вітання нового клієнта",    hint:"Після реєстрації клієнта в застосунку", color:TEAL },
-  t6: { emoji:"⏳", title:"Вільний слот із черги",  hint:"Коли слот звільнився і хтось чекає в черзі", color:PURPLE },
+  t6: { emoji:"⏳", title:"Вільний слот із черги",  hint:"Звільнився слот, а хтось чекає в черзі", color:PURPLE },
   t7: { emoji:"⭐", title:"Прохання про відгук",    hint:"Надсилаєте вручну — оберіть кому",   color:BLUE   },
   t9: { emoji:"🔄", title:"Запис перенесено",       hint:"Коли запис перенесли на інший час", color:BLUE },
-  t10:{ emoji:"💛", title:"Дякуємо за перший візит", hint:"Через годину після першого візиту клієнта", color:GOLD },
+  t10:{ emoji:"💛", title:"Дякуємо за перший візит", hint:"Через годину після першого візиту", color:GOLD },
   t11:{ emoji:"👋", title:"Давно не були",           hint:"Коли клієнт не записувався N днів", color:TEAL },
-  t12:{ emoji:"🎉", title:"З днем народження",       hint:"Зранку в день народження (дата з анкети клієнта)", color:PURPLE },
+  t12:{ emoji:"🎉", title:"З днем народження",       hint:"Зранку в день народження клієнта", color:PURPLE },
 };
 const VAR_LABELS = [
   { v:"{ім'я}", label:"Ім'я клієнта" }, { v:"{дата}", label:"Дата" }, { v:"{час}", label:"Час" },
@@ -608,34 +608,20 @@ function SimpleEditModal({ tpl, stdBody, onSave, onClose }) {
 
 // ─── РЯДОК «СИТУАЦІЇ» у простому режимі ────────────────────────────
 // Нейтральна картка (як у решті застосунку): колір лише в іконці; металевий олівець — підказка, що текст можна змінити
-function SimpleRow({ emoji, title, hint, color, active, onToggle, onEdit, snippet, action, children }) {
-  const { TEXT, DIM, BORDER, SURFACE } = useContext(ThemeContext);
-  const stop = e => e.stopPropagation();
+
+// Рядок простого списку шаблонів: іконка, назва, коли спрацьовує, вимикач (sub — вкладений рядок нагадування)
+function TplRow({ icon, color, title, hint, on, onToggle, onOpen, right, first, sub }) {
+  const { TEXT, DIM, BORDER } = useContext(ThemeContext);
   return (
-    <div className="fade-in" onClick={onEdit} style={{
-      position:"relative",overflow:"hidden",borderRadius:16,padding:"12px 13px",cursor:onEdit?"pointer":"default",
-      background:SURFACE,backdropFilter:"blur(16px)",WebkitBackdropFilter:"blur(16px)",
-      border:`1px solid ${BORDER}`,opacity:active===false?0.6:1,
-    }}>
-      <div style={{display:"flex",alignItems:"center",gap:10}}>
-        {EMOJI_ICON[emoji]
-          ? <MetalIcon name={EMOJI_ICON[emoji]} color={color} square size={32}/>
-          : <span style={{width:32,height:32,borderRadius:10,display:"flex",alignItems:"center",justifyContent:"center",fontSize:18,flexShrink:0,background:`color-mix(in srgb,${color} 22%,transparent)`}}>{emoji}</span>}
-        <div style={{flex:1,minWidth:0}}>
-          <div style={{fontSize:14.5,fontWeight:700,color:TEXT}}>{title}</div>
-          <div style={{fontSize:11.5,color:DIM,fontWeight:500,marginTop:1}}>{hint}</div>
-        </div>
-        {onToggle && <div onClick={stop}><Toggle on={active} onChange={onToggle}/></div>}
-        {action}
+    <div onClick={onOpen} style={{display:"flex",alignItems:"center",gap:10,padding:sub?"8px 12px 8px 54px":"10px 12px",minHeight:sub?44:56,boxSizing:"border-box",
+      cursor:"pointer",borderTop:first?"none":`1px solid ${BORDER}`,opacity:on===false?0.55:1}}>
+      {!sub && <MetalIcon name={icon} color={color} square size={32}/>}
+      <div style={{flex:1,minWidth:0}}>
+        <div style={{fontSize:sub?13:14,fontWeight:700,color:TEXT}}>{title}</div>
+        {hint && <div style={{fontSize:11.5,color:DIM,marginTop:1}}>{hint}</div>}
       </div>
-      {snippet && (
-        <div style={{display:"flex",gap:8,alignItems:"flex-start",marginTop:9,padding:"8px 10px",borderRadius:10,background:"rgba(127,127,127,0.10)"}}>
-          <div style={{flex:1,minWidth:0,fontSize:12.5,lineHeight:1.45,color:TEXT,opacity:0.9,whiteSpace:"pre-line",
-            display:"-webkit-box",WebkitLineClamp:3,WebkitBoxOrient:"vertical",overflow:"hidden"}}>{snippet}</div>
-          {onEdit && <span aria-hidden style={{flexShrink:0,display:"flex"}}><MetalIcon name="edit" size={30}/></span>}
-        </div>
-      )}
-      {children}
+      {right}
+      {onToggle && <div onClick={e=>e.stopPropagation()}><Toggle on={on} onChange={onToggle}/></div>}
     </div>
   );
 }
@@ -643,6 +629,7 @@ function SimpleRow({ emoji, title, hint, color, active, onToggle, onEdit, snippe
 // ─── MAIN ────────────────────────────────────────────────────────
 export default function TemplatesView() {
   const { TEXT, FAINT, DIM, BORDER, SURFACE, ACC_HI, ACCENT, BTN_TX } = useContext(ThemeContext);
+  const { glow } = useFX();
   const css = makeCSS();
   const [templates, setTemplates] = useState(INIT_TEMPLATES);
   const [loaded, setLoaded] = useState(false);
@@ -733,47 +720,49 @@ export default function TemplatesView() {
         </div>
         {showInfo && <Hint>Що і коли надсилається клієнтам. Вимкніть непотрібне або натисніть на картку, щоб змінити текст. Стандартні тексти написані на «Ви».</Hint>}
 
-        <div style={{display:"flex",flexDirection:"column",gap:8}}>
-          <SimpleRow emoji="🔔" title="Нагадування перед записом" color={GOLD}
-            hint="Автоматично перед кожним записом (до 3 нагадувань)">
-            <div style={{display:"flex",flexDirection:"column",gap:6,marginTop:9}} onClick={e=>e.stopPropagation()}>
-              {reminders.map(r=>(
-                <div key={r.id} onClick={()=>setSimpleTpl(r)} style={{
-                  display:"flex",alignItems:"center",gap:8,padding:"9px 10px",borderRadius:12,cursor:"pointer",
-                  background:"rgba(127,127,127,0.10)",opacity:r.active?1:0.55,
-                }}>
-                  <div style={{flex:1,minWidth:0}}>
-                    <div style={{fontSize:13,fontWeight:700,color:TEXT}}>{hrsLabel(r.reminderHours ?? 24)}</div>
-                    <div style={{fontSize:12,color:TEXT,opacity:0.85,display:"-webkit-box",WebkitLineClamp:2,WebkitBoxOrient:"vertical",overflow:"hidden"}}>{snip(r)}</div>
-                  </div>
-                  {String(r.id).startsWith("rm") && <button aria-label="Видалити нагадування" onClick={e=>{e.stopPropagation();onDelete(r.id);}} style={{background:"none",border:"none",color:"#f87171",fontSize:20,cursor:"pointer",padding:"0 4px"}}>×</button>}
-                  <span aria-hidden style={{flexShrink:0,display:"flex"}}><MetalIcon name="edit" size={30}/></span>
-                  <div onClick={e=>e.stopPropagation()}><Toggle on={r.active} onChange={v=>onToggle(r.id,v)}/></div>
+        {/* Простий список у стилі картки клієнта: назва, коли спрацьовує, вимикач. Текст — по натисканню */}
+        {(() => {
+          const autoT = ["t3","t9","t4","t5","t6","t10","t11","t12"].map(stdOf).filter(Boolean).filter(t => t.trigger !== "manual");
+          const manualT = ["t3","t9","t4","t5","t6","t10","t11","t12","t7"].map(stdOf).filter(Boolean).filter(t => t.trigger === "manual");
+          const CARD = {background:glow(0.04),border:`1px solid ${BORDER}`,borderRadius:14,overflow:"hidden"};
+          const CAP = {fontSize:11,fontWeight:700,letterSpacing:1,textTransform:"uppercase",color:FAINT,padding:"4px 4px 0"};
+          return (
+            <>
+              <div style={CAP}>Автоматично</div>
+              <div style={CARD}>
+                <TplRow first icon="bell" color={GOLD} title="Нагадування перед записом" hint="До 3 нагадувань"
+                  onOpen={reminders[0] ? ()=>setSimpleTpl(reminders[0]) : addReminder}/>
+                {reminders.map(r => (
+                  <TplRow key={r.id} sub title={hrsLabel(r.reminderHours ?? 24)} on={r.active} onToggle={v=>onToggle(r.id,v)} onOpen={()=>setSimpleTpl(r)}
+                    right={String(r.id).startsWith("rm") ? <button aria-label="Видалити нагадування" onClick={e=>{e.stopPropagation();onDelete(r.id);}} style={{background:"none",border:"none",color:"#f87171",fontSize:20,cursor:"pointer",padding:"0 4px"}}>×</button> : null}/>
+                ))}
+                {reminders.length < 3 && (
+                  <div onClick={addReminder} style={{padding:"8px 12px 10px 54px",fontSize:12.5,fontWeight:700,color:ACC_HI,cursor:"pointer"}}>+ Додати нагадування</div>
+                )}
+                {autoT.map(tpl => {
+                  const info = STD_INFO[tpl.id];
+                  const hint = tpl.id === "t11" ? `Коли клієнт не записувався ${tpl.days || 60} днів` : info.hint;
+                  return <TplRow key={tpl.id} icon={EMOJI_ICON[info.emoji]||"bell"} color={info.color} title={info.title} hint={hint}
+                    on={tpl.active} onToggle={v=>onToggle(tpl.id,v)} onOpen={()=>setSimpleTpl(tpl)}/>;
+                })}
+              </div>
+              {manualT.length > 0 && <>
+                <div style={{...CAP,marginTop:6}}>Вручну</div>
+                <div style={CARD}>
+                  {manualT.map((tpl,i) => {
+                    const info = STD_INFO[tpl.id];
+                    return <TplRow key={tpl.id} first={i===0} icon={EMOJI_ICON[info.emoji]||"star"} color={info.color} title={info.title} hint="Оберіть, кому надіслати"
+                      onOpen={()=>setSimpleTpl(tpl)}
+                      right={<button onClick={e=>{e.stopPropagation();setSendTpl(tpl);}} style={{
+                        padding:"8px 13px",border:"none",borderRadius:99,cursor:"pointer",fontFamily:"inherit",
+                        background:`linear-gradient(145deg,${ACC_HI},${ACCENT})`,color:BTN_TX||"#fff",fontSize:12,fontWeight:700,flexShrink:0,
+                      }}>Надіслати</button>}/>;
+                  })}
                 </div>
-              ))}
-              {reminders.length < 3 && (
-                <button onClick={addReminder} style={{padding:"9px",borderRadius:12,border:`1px dashed ${BORDER}`,background:"transparent",color:DIM,fontSize:12.5,fontWeight:700,cursor:"pointer",fontFamily:"inherit"}}>+ Додати нагадування</button>
-              )}
-            </div>
-          </SimpleRow>
-          {["t3","t9","t4","t5","t6","t10","t11","t12","t7"].map(stdOf).filter(Boolean).map(tpl=>{
-            const info = STD_INFO[tpl.id];
-            const manual = tpl.trigger === "manual";
-            const hint = tpl.id === "t11" ? `Коли клієнт не записувався ${tpl.days || 60} днів` : info.hint;
-            return (
-              <SimpleRow key={tpl.id} emoji={info.emoji} title={info.title} hint={hint} color={info.color}
-                active={tpl.active} snippet={snip(tpl)}
-                onEdit={()=>setSimpleTpl(tpl)}
-                onToggle={manual ? undefined : (v=>onToggle(tpl.id,v))}
-                action={manual ? (
-                  <button onClick={e=>{e.stopPropagation();setSendTpl(tpl);}} style={{
-                    padding:"8px 13px",border:"none",borderRadius:99,cursor:"pointer",fontFamily:"inherit",
-                    background:`linear-gradient(145deg,${ACC_HI},${ACCENT})`,color:BTN_TX||"#fff",fontSize:12,fontWeight:700,flexShrink:0,
-                  }}>Кому надіслати</button>
-                ) : null}/>
-            );
-          })}
-        </div>
+              </>}
+            </>
+          );
+        })()}
 
         {/* ── ДОДАТКОВО: свої шаблони, канали, умови ── */}
         <div style={{marginTop:4}}>
