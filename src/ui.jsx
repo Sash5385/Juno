@@ -332,13 +332,13 @@ export function Hint({ children, style = {}, tone }) {
   const { DIM } = useContext(ThemeContext);
   const warn = tone === "warn";
   return (
-    // Звичайна підказка — градієнтна рамка (блакитний → фіолетовий → рожевий), текст 13.5px по центру; warn — жовта, як була
-    <div style={{ width: "100%", boxSizing: "border-box", display: "flex", alignItems: "center", gap: 10, padding: "11px 14px", borderRadius: 14,
+    // Звичайна підказка — градієнтна рамка (блакитний → фіолетовий → рожевий), текст 13px по центру, компактні відступи; warn — жовта, як була
+    <div style={{ width: "100%", boxSizing: "border-box", display: "flex", alignItems: "center", gap: 8, padding: "7px 12px", borderRadius: 12,
       background: warn ? "rgba(245,158,11,0.12)" : "linear-gradient(rgba(22,28,40,.92),rgba(22,28,40,.92)) padding-box, linear-gradient(135deg,#7fb2ff,#b38cff,#ff9ec7) border-box",
-      border: warn ? "1px solid rgba(245,158,11,0.38)" : "1px solid transparent", fontSize: 13.5, lineHeight: 1.45, color: warn ? DIM : "#c3cad6", textAlign: "center", ...style }}>
-      <MetalIcon name={warn ? "warn" : "info"} size={22} square/>
+      border: warn ? "1px solid rgba(245,158,11,0.38)" : "1px solid transparent", fontSize: 13, lineHeight: 1.35, color: warn ? DIM : "#c3cad6", textAlign: "center", ...style }}>
+      <MetalIcon name={warn ? "warn" : "info"} size={18} square/>
       <div style={{ flex: 1, minWidth: 0, textWrap: "balance" }}>{children}</div>
-      {!warn && <span aria-hidden="true" style={{ width: 22, flex: "none" }}/>/* противага іконці — текст точно по центру */}
+      {!warn && <span aria-hidden="true" style={{ width: 18, flex: "none" }}/>/* противага іконці — текст точно по центру */}
     </div>
   );
 }
