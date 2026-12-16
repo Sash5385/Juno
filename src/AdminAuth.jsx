@@ -411,7 +411,7 @@ export function InstructorSetupScreen({ onDone }) {
         <div style={{ textAlign:"center", marginBottom:28 }}>
           <img src={import.meta.env.BASE_URL + "icon-192.png"} alt="Juno" style={{width:64,height:64,borderRadius:"50%",marginBottom:10,boxShadow:"-3px 5px 14px rgba(0,0,0,0.45)"}}/>
           <div style={{ fontSize:20, fontWeight:800, color:TEXT }}>Налаштування профілю</div>
-          <Hint style={{marginTop:6, border:"1px solid transparent", color:"#c3cad6", background:"linear-gradient(rgba(22,28,40,.92),rgba(22,28,40,.92)) padding-box, linear-gradient(135deg,#7fb2ff,#b38cff,#ff9ec7) border-box"}}>Профіль — ваша візитка: його бачить кожен клієнт, який записується до вас</Hint>
+          <Hint style={{marginTop:6}}>Профіль — ваша візитка: його бачить кожен клієнт, який записується до вас</Hint>
         </div>
 
         <div style={{ marginBottom:14 }}>

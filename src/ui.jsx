@@ -329,13 +329,16 @@ export function ScrollChips({ children, activeKey, fade, style }) {
 // ── Hint: пояснювальний надпис на всю ширину в «бульбашці» з іконкою «i» (метал + глянець) ──
 // tone="warn" — жовта «бульбашка» зі знаком «!» для попереджень
 export function Hint({ children, style = {}, tone }) {
-  const { DIM, INK } = useContext(ThemeContext);
+  const { DIM } = useContext(ThemeContext);
   const warn = tone === "warn";
   return (
-    <div style={{ width: "100%", boxSizing: "border-box", display: "flex", alignItems: "flex-start", gap: 9, padding: "11px 12px", borderRadius: 14,
-      background: warn ? "rgba(245,158,11,0.12)" : `rgba(${INK},0.06)`, border: warn ? "1px solid rgba(245,158,11,0.38)" : `1px solid rgba(${INK},0.1)`, fontSize: 12.5, lineHeight: 1.45, color: DIM, textAlign: "left", ...style }}>
+    // Звичайна підказка — градієнтна рамка (блакитний → фіолетовий → рожевий), текст 13.5px по центру; warn — жовта, як була
+    <div style={{ width: "100%", boxSizing: "border-box", display: "flex", alignItems: "center", gap: 10, padding: "11px 14px", borderRadius: 14,
+      background: warn ? "rgba(245,158,11,0.12)" : "linear-gradient(rgba(22,28,40,.92),rgba(22,28,40,.92)) padding-box, linear-gradient(135deg,#7fb2ff,#b38cff,#ff9ec7) border-box",
+      border: warn ? "1px solid rgba(245,158,11,0.38)" : "1px solid transparent", fontSize: 13.5, lineHeight: 1.45, color: warn ? DIM : "#c3cad6", textAlign: "center", ...style }}>
       <MetalIcon name={warn ? "warn" : "info"} size={22} square/>
-      <div style={{ flex: 1, minWidth: 0, paddingTop: 2 }}>{children}</div>
+      <div style={{ flex: 1, minWidth: 0, textWrap: "balance" }}>{children}</div>
+      {!warn && <span aria-hidden="true" style={{ width: 22, flex: "none" }}/>/* противага іконці — текст точно по центру */}
     </div>
   );
 }
