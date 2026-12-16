@@ -49,6 +49,18 @@ function statsByClient(bookings, svcs) {
   });
   return map;
 }
+// Колір картки клієнта — колір послуги його останнього візиту (вкладка «Послуги»);
+// якщо візитів ще не було — колір послуги за старим типом клієнта (Стандарт/Індивідуальний).
+function clientColor(s, st, settings, theme) {
+  const PALETTE = makePalette(theme);
+  const colorOf = id => PALETTE.find(p=>p.id===id)?.color || theme.GREEN;
+  const svcs = settings?.services || [];
+  const last = st?.lastSvc && svcs.find(sv => sv.id === st.lastSvc);
+  if (last) return colorOf(last.colorId);
+  const t = s.type || "private";
+  const matched = svcs.find(sv => sv.type === t && sv.active) || svcs.find(sv => sv.type === t);
+  return matched ? colorOf(matched.colorId) : (t === "school" ? theme.GREEN : theme.GOLD);
+}
 const daysSince = (ds) => ds ? Math.round((new Date(ymd0(new Date()) + "T00:00:00") - new Date(ds + "T00:00:00")) / 86400000) : null;
 
 const Svg = (d, s=18, c="white", w=2) => (
@@ -93,20 +105,10 @@ function StudentForm({ initial, onSave, onCancel, saveLabel="Зберегти" }
   const valid = (d.name||"").trim();
   return (
     <div style={{display:"flex",flexDirection:"column",gap:16}}>
-     {/* Мобільний — один стовпчик; ПК — рівна сітка 2×4 (див. .stu-form в index.css) */}
+     {/* Мобільний — один стовпчик; ПК — рівна сітка у 2 колонки (див. .stu-form в index.css) */}
      <div className="stu-form">
       <Field label="Ім'я"      value={d.name||""}     onChange={v=>upd("name",v)}     placeholder="Ім'я Прізвище" style={{marginBottom:0,gridArea:"name"}}/>
       <Field label="Телефон"   value={d.phone||""}    onChange={v=>upd("phone",v)}    placeholder="+380..." style={{marginBottom:0,gridArea:"phone"}}/>
-      <div style={{gridArea:"type"}}>
-        <div style={{fontSize:11,color:FAINT,letterSpacing:1,marginBottom:5}}>ТИП</div>
-        <div style={{display:"flex",gap:4,padding:3,height:42,boxSizing:"border-box",background:BG_DEEP,border:`1px solid ${BORDER}`,borderRadius:10}}>
-          {[["private","Індивід."],["school","Стандарт"]].map(([k,l])=>(
-            <UIBtn key={k} variant={d.type===k?"primary":"ghost"} flex={1}
-              style={{padding:"0 6px",borderRadius:8,fontSize:13,height:"100%",boxShadow:"none",background:d.type===k?undefined:"transparent"}}
-              onClick={()=>upd("type",k)}>{l}</UIBtn>
-          ))}
-        </div>
-      </div>
       <Field label={`Знижка ${curSym()} за годину`}  value={d.discount||""} onChange={v=>upd("discount",v.replace(/[^\d]/g,""))} placeholder="0" type="text" inputMode="numeric" style={{marginBottom:0,gridArea:"disc"}}/>
       <Field label={`Фіксована ціна ${curSym()} за годину`} value={d.customPrice||""} onChange={v=>upd("customPrice",v.replace(/[^\d]/g,""))} placeholder="Стандартна ціна послуги" type="text" inputMode="numeric" style={{marginBottom:0,gridArea:"price"}}/>
       <Field label="Нотатки" value={d.notes||""} onChange={v=>upd("notes",v)} placeholder="Нотатки…" textarea rows={2} style={{marginBottom:0,gridArea:"notes",order:1}}/>
@@ -142,13 +144,7 @@ function StudentForm({ initial, onSave, onCancel, saveLabel="Зберегти" }
 function StudentCard({ s, onSelect, settings, st }) {
   const theme = useContext(ThemeContext);
   const { GREEN, GOLD, RED } = theme;
-  // Колір картки клієнта — той самий, що обраний для послуги цього типу
-  // (Стандарт/Індивідуальний) на вкладці «Послуги», а не фіксований GREEN/GOLD.
-  const PALETTE = makePalette(theme);
-  const colorOf = id => PALETTE.find(p=>p.id===id)?.color || GREEN;
-  const matchedSvc = (settings?.services || []).find(sv => sv.type === s.type && sv.active)
-                   || (settings?.services || []).find(sv => sv.type === s.type);
-  const typeColor = matchedSvc ? colorOf(matchedSvc.colorId) : (s.type === "school" ? GREEN : GOLD);
+  const typeColor = clientColor(s, st, settings, theme);
   const ini       = s.name.split(" ").map(w=>w[0]).slice(0,2).join("");
   const barColor  = s.blocked ? RED : typeColor;
 
@@ -202,7 +198,8 @@ function StudentCard({ s, onSelect, settings, st }) {
 
 // ─── STUDENT DETAIL SHEET ────────────────────────────────────────
 function StudentDetailSheet({ settings, s, st, onClose, onUpdate, onDelete, onBlock, autoOpenHistory, slotColor, autoColors, onColorChange }) {
-  const { BG_DEEP, SURF_HI, SURFACE, BORDER, TEXT, DIM, FAINT, ACCENT, ACC_HI, GREEN, BLUE, GOLD, RED, SO, SI } = useContext(ThemeContext);
+  const theme = useContext(ThemeContext);
+  const { BG_DEEP, SURF_HI, SURFACE, BORDER, TEXT, DIM, FAINT, ACCENT, ACC_HI, GREEN, BLUE, GOLD, RED, SO, SI } = theme;
   const { shade, glow, ink } = useFX();
   const [closing,      setClosing]     = useState(false);
   const [confirm, confirmNode] = useConfirm();
@@ -298,7 +295,7 @@ function StudentDetailSheet({ settings, s, st, onClose, onUpdate, onDelete, onBl
     }
   };
 
-  const typeColor = s.type === "school" ? GREEN : GOLD;
+  const typeColor = clientColor(s, st, settings, theme);
   const phone     = (s.phone||"").replace(/\D/g,"");
   const svcName   = (b) => ((settings?.services || []).find(x => x.id === b.serviceId) || {}).name || b.serviceName || b.svc || "—";
   const ini       = s.name.split(" ").map(w=>w[0]).slice(0,2).join("");
@@ -439,7 +436,9 @@ function StudentDetailSheet({ settings, s, st, onClose, onUpdate, onDelete, onBl
                   style={{padding:"10px",borderRadius:10,border:"none",cursor:"pointer",background:`linear-gradient(145deg,${SURF_HI},${SURFACE})`,color:DIM,fontSize:13,fontWeight:700,boxShadow:SO,fontFamily:"inherit"}}>Закрити</button>
               </div>
             ) : (
-              <div className="win-cols win-gap">
+              <div className="stu-det">
+               {/* ПК: дві рівні колонки (зв'язок | деталі) + рядок кнопок керування; мобільний — один стовпчик */}
+               <div className="stu-det-col">
                 {/* Підсумок: 4 однакові плитки — значення зверху, підпис знизу */}
                 {(() => {
                   const ds = st?.last ? daysSince(st.last) : null;
@@ -497,7 +496,9 @@ function StudentDetailSheet({ settings, s, st, onClose, onUpdate, onDelete, onBl
                   <ActBtn icon={ICONS.history}  label="Історія"   onClick={toggleHistory}/>
                   <ActBtn icon={ICONS.link}     label="Запросити" onClick={generateInvite}/>
                 </div>
+               </div>
 
+               <div className="stu-det-col">
                 {/* Нотатки — завжди видно */}
                 <button onClick={()=>setEditMode(true)} style={{background:glow(0.04),border:`1px solid ${BORDER}`,borderRadius:12,display:"flex",alignItems:"flex-start",gap:9,padding:"10px 12px",textAlign:"left",cursor:"pointer",fontFamily:"inherit",width:"100%"}}>
                   <MetalIcon name="note" size={20}/>
@@ -603,17 +604,20 @@ function StudentDetailSheet({ settings, s, st, onClose, onUpdate, onDelete, onBl
                     ))}
                   </div>
                 )}
+               </div>
 
-                {/* Керування: редагувати / заблокувати — порівну; видалити — окремо */}
-                <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:6,marginTop:2}}>
+                {/* Керування: редагувати / заблокувати — порівну; видалити — окремо (ПК — три в ряд) */}
+               <div className="stu-det-foot">
+                <div className="stu-det-btns" style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:6,marginTop:2}}>
                   <button onClick={()=>setEditMode(true)} style={{minHeight:42,borderRadius:11,border:`1px solid ${BORDER}`,background:glow(0.04),color:TEXT,fontFamily:"inherit",fontSize:13,fontWeight:700,cursor:"pointer"}}>Редагувати</button>
                   <button onClick={async()=>{ if (s.blocked || await confirm({ title:"Заблокувати клієнта?", text:`${s.name} не зможе записуватись, а майбутні записи буде скасовано.`, okLabel:"Заблокувати", danger:true, icon:"ban" })) onBlock(s.id); }} style={{minHeight:42,borderRadius:11,border:`1px solid ${s.blocked?"rgba(74,222,128,0.35)":"rgba(239,68,68,0.3)"}`,background:"transparent",color:s.blocked?GREEN:"#f87171",fontFamily:"inherit",fontSize:13,fontWeight:700,cursor:"pointer"}}>{s.blocked ? "Розблокувати" : "Заблокувати"}</button>
                 </div>
                 <button onClick={()=>setConfirmDel(true)} style={{
-                  width:"100%",minHeight:40,borderRadius:11,border:"none",
+                  width:"100%",minHeight:42,borderRadius:11,border:"none",
                   cursor:"pointer",background:"transparent",color:"#fca5a5",
                   fontSize:12.5,fontWeight:700,fontFamily:"inherit",
                 }}>Видалити клієнта</button>
+               </div>
               </div>
             )}
           </div>
