@@ -216,3 +216,10 @@ code {
 @media (min-width:900px){ .stu-det.stu-det-g{align-items:stretch} .stu-det-g>*{order:0!important} }
 /* Картка клієнта на ПК: колонки однакової висоти — плитки статистики зліва й останній блок справа тягнуться */
 @media (min-width:900px){ .stu-det{align-items:stretch} .stu-det:not(.stu-det-g)>.stu-det-col:nth-child(2)>:last-child{flex-grow:1} .stu-det:not(.stu-det-g)>.stu-det-col:first-child>:first-child{flex-grow:1} .stu-det:not(.stu-det-g)>.stu-det-col:first-child>:first-child>div{display:flex;flex-direction:column;justify-content:center} }
+/* Вікно послуги: мобільний — стовпчик (порядок через order); ПК — рівна сітка 2 колонки, рядки однакової висоти */
+.svc-form{display:flex;flex-direction:column;gap:10px}
+@media (min-width:900px){
+  .svc-form{display:grid;grid-template-columns:1fr 1fr;gap:14px 20px;max-width:1040px;margin:0 auto;align-items:stretch;
+    grid-template-areas:"prev color" "name dur" "next rebook" "group buffer" "addons addons"}
+  .svc-form>*{order:0!important}
+}
