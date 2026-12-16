@@ -321,8 +321,11 @@ export function InstructorSetupScreen({ onDone }) {
   // Стиль «Туман» — як у решті застосунку (локальні токени перекривають модульні)
   const T = FOG_STYLE.theme;
   const { BG_DEEP, SURFACE, SURF_HI, BORDER, TEXT, DIM, SO } = T;
-  const INP = { width:"100%", background:"rgba(255,255,255,0.06)", border:`1px solid ${BORDER}`, borderRadius:10, padding:"10px 14px", color:TEXT, fontSize:14, outline:"none", boxSizing:"border-box" };
   const LBL = { fontSize:12, color:DIM, marginBottom:6 };
+  // Рядок списку: підпис ліворуч, поле праворуч (прозоре)
+  const ROW = { display:"flex", alignItems:"center", gap:10, minHeight:46, padding:"0 12px", borderBottom:`1px solid ${BORDER}`, cursor:"text" };
+  const RL = { fontSize:13, color:DIM, flexShrink:0, whiteSpace:"nowrap", width:92 };
+  const RI = { flex:1, minWidth:0, background:"transparent", border:"none", outline:"none", color:TEXT, fontSize:14, padding:"12px 0", fontFamily:"inherit" };
   const BTN = `linear-gradient(145deg,${T.ACC_HI},${T.ACCENT})`;
   const [name,       setName]       = useState("");
   const [phone,      setPhone]      = useState("");
@@ -406,7 +409,7 @@ export function InstructorSetupScreen({ onDone }) {
 
   return (
     <div style={{ minHeight:"100vh", background:FOG_STYLE.wrap, display:"flex", alignItems:"center", justifyContent:"center", padding:"20px", paddingTop:"calc(20px + env(safe-area-inset-top, 0px))", paddingBottom:"calc(20px + env(safe-area-inset-bottom, 0px))" }}>
-      <div style={{ background:SURFACE, backdropFilter:"blur(16px)", WebkitBackdropFilter:"blur(16px)", borderRadius:20, padding:"32px 28px", width:"100%", maxWidth:400, boxShadow:SO, border:`1px solid ${BORDER}` }}>
+      <div style={{ background:SURFACE, backdropFilter:"blur(16px)", WebkitBackdropFilter:"blur(16px)", borderRadius:20, padding:"32px clamp(16px,5vw,28px)", width:"100%", maxWidth:400, boxShadow:SO, border:`1px solid ${BORDER}` }}>
         <button onClick={() => signOut(auth).catch(() => {})} disabled={saving} style={{ background:"none", border:"none", color:DIM, fontSize:13, fontWeight:700, cursor:"pointer", padding:"0 0 12px", fontFamily:"inherit" }}>← Назад</button>
         <div style={{ textAlign:"center", marginBottom:28 }}>
           <img src={import.meta.env.BASE_URL + "icon-192.png"} alt="Juno" style={{width:64,height:64,borderRadius:"50%",marginBottom:10,boxShadow:"-3px 5px 14px rgba(0,0,0,0.45)"}}/>
@@ -428,31 +431,34 @@ export function InstructorSetupScreen({ onDone }) {
             {accountType===ACCOUNT_SALON ? "Кілька майстрів в одному акаунті: у кожного свій календар, клієнти спільні. Майстрів додасте пізніше." : "Ви працюєте самі: один календар, свої клієнти."}
           </div>
         </div>
-        <div style={{ marginBottom:14 }}>
-          <div style={LBL}>{accountType===ACCOUNT_SALON ? "Назва салону *" : "Ім'я та прізвище *"}</div>
-          <input value={name} onChange={e=>handleNameChange(e.target.value)} placeholder={accountType===ACCOUNT_SALON ? "Салон Краса" : "Олександр Коваленко"} style={INP}/>
-        </div>
-        <div style={{ marginBottom:14 }}>
-          <div style={LBL}>Телефон *</div>
-          <PhoneField value={phone} onChange={setPhone} inputStyle={INP}/>
-        </div>
-        <div style={{ marginBottom:14 }}>
-          <div style={LBL}>Адреса в посиланні * (мін. 3 символи)</div>
-          <div style={{ display:'flex', alignItems:'center', background:BG_DEEP, border:`1px solid ${slugError?ACCENT:BORDER}`, borderRadius:10, overflow:'hidden' }}>
-            <span style={{ padding:'10px 8px 10px 14px', color:DIM, fontSize:12, flexShrink:0, userSelect:'none' }}>i/</span>
-            <input value={slug} onChange={e=>handleSlugChange(e.target.value)} placeholder="ivan-marchenko"
-              style={{ ...INP, border:'none', borderRadius:0, padding:'10px 14px 10px 0', flex:1, minWidth:0 }}/>
+        {/* Поля — єдиний список у стилі iOS: підпис ліворуч, значення поруч */}
+        <div style={{ background:BG_DEEP, border:`1px solid ${slugError?ACCENT:BORDER}`, borderRadius:14, overflow:"hidden" }}>
+          <label style={ROW}>
+            <span style={RL}>{accountType===ACCOUNT_SALON ? "Назва *" : "Ім'я *"}</span>
+            <input value={name} onChange={e=>handleNameChange(e.target.value)} placeholder={accountType===ACCOUNT_SALON ? "Салон Краса" : "Олександр Коваленко"} style={RI}/>
+          </label>
+          <div style={ROW}>
+            <span style={RL}>Телефон *</span>
+            <PhoneField value={phone} onChange={setPhone} style={{ flex:1 }} inputStyle={RI}/>
           </div>
-          {slugError && <div style={{ fontSize:11, color:ACCENT, marginTop:4 }}>{slugError}</div>}
-          {!slugError && slug.length >= 3 && <div style={{ fontSize:11, color:DIM, marginTop:4 }}>Посилання: /i/{slug}</div>}
+          <label style={ROW}>
+            <span style={RL}>Посилання *</span>
+            <span style={{ display:"flex", alignItems:"center", flex:1, minWidth:0 }}>
+              <span style={{ color:DIM, fontSize:13, flexShrink:0, userSelect:"none" }}>i/</span>
+              <input value={slug} onChange={e=>handleSlugChange(e.target.value)} placeholder="ivan-marchenko" style={RI}/>
+            </span>
+          </label>
+          <label style={ROW}>
+            <span style={RL}>Місто</span>
+            <input value={address} onChange={e=>setAddress(e.target.value)} placeholder="Київ, вул. Хрещатик" style={RI}/>
+          </label>
+          <label style={{ ...ROW, borderBottom:"none" }}>
+            <span style={RL}>Досвід, років</span>
+            <input value={experience} onChange={e=>setExperience(e.target.value)} placeholder="5" type="number" min="0" max="50" style={RI}/>
+          </label>
         </div>
-        <div style={{ marginBottom:14 }}>
-          <div style={LBL}>Місто / Адреса</div>
-          <input value={address} onChange={e=>setAddress(e.target.value)} placeholder="Київ, вул. Хрещатик" style={INP}/>
-        </div>
-        <div style={{ marginBottom:24 }}>
-          <div style={LBL}>Досвід роботи (років)</div>
-          <input value={experience} onChange={e=>setExperience(e.target.value)} placeholder="5" type="number" min="0" max="50" style={INP}/>
+        <div style={{ fontSize:11, color:slugError?ACCENT:DIM, margin:"6px 4px 24px" }}>
+          {slugError || (slug.length >= 3 ? `Посилання: /i/${slug}` : "* — обов'язкові поля; посилання від 3 символів")}
         </div>
 
         {error && <div style={{ fontSize:12, color:ACCENT, textAlign:"center", marginBottom:14, padding:"8px", borderRadius:8, background:"rgba(255,90,60,0.1)" }}>{error}</div>}
