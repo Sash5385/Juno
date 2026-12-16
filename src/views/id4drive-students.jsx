@@ -105,8 +105,8 @@ function StudentForm({ initial, onSave, onCancel, saveLabel="Зберегти" }
   const upd = (k,v) => setD(x=>({...x,[k]:v}));
   const valid = (d.name||"").trim();
   // Стиль — як у картці клієнта: картки-списки з іконками, підпис зверху, значення під ним
-  const CARD = {background:glow(0.04),border:`1px solid ${BORDER}`,borderRadius:12,overflow:"hidden"};
-  const ROW  = {display:"flex",alignItems:"center",gap:10,padding:"8px 12px",minHeight:56,boxSizing:"border-box",cursor:"text"};
+  const CARD = {background:glow(0.04),border:`1px solid ${BORDER}`,borderRadius:12,overflow:"hidden",display:"flex",flexDirection:"column"};
+  const ROW  = {flex:1,display:"flex",alignItems:"center",gap:10,padding:"8px 12px",minHeight:56,boxSizing:"border-box",cursor:"text"};
   const CAP  = {display:"block",fontSize:11,fontWeight:700,letterSpacing:1,textTransform:"uppercase",color:FAINT};
   const INP  = {display:"block",width:"100%",background:"transparent",border:"none",outline:"none",padding:"2px 0 0",color:TEXT,fontSize:15,fontWeight:700,fontFamily:"inherit",boxSizing:"border-box"};
   const line = (icon, cap, input, first) => (
@@ -122,26 +122,24 @@ function StudentForm({ initial, onSave, onCancel, saveLabel="Зберегти" }
   );
   const BTN = {minHeight:42,borderRadius:11,fontFamily:"inherit",fontSize:13,fontWeight:700,cursor:"pointer"};
   return (
-    <div className="stu-det" style={{alignItems:"stretch"}}>
-     <div className="stu-det-col">
-      <div style={CARD}>
+    <div className="stu-det stu-det-g">
+     {/* ПК: сітка 2×2 — картки в одному рядку однакової висоти; мобільний — порядок через order */}
+      <div style={{...CARD,order:0}}>
         {line("user", "Ім'я", <input value={d.name||""} onChange={e=>upd("name",e.target.value)} placeholder="Ім'я Прізвище" style={INP}/>, true)}
         {line("phone", "Телефон", <input type="tel" value={d.phone||""} onChange={e=>upd("phone",e.target.value)} placeholder="+380..." style={INP}/>)}
       </div>
-      <div style={CARD}>
-        {line("tag", `Знижка ${curSym()} за годину`, <input inputMode="numeric" value={d.discount||""} onChange={e=>upd("discount",e.target.value.replace(/[^\d]/g,""))} placeholder="0" style={INP}/>, true)}
-        {line("coin", `Фіксована ціна ${curSym()} за годину`, <input inputMode="numeric" value={d.customPrice||""} onChange={e=>upd("customPrice",e.target.value.replace(/[^\d]/g,""))} placeholder="Стандартна ціна послуги" style={INP}/>)}
-      </div>
-     </div>
-     <div className="stu-det-col">
-      <label style={{...CARD,flex:"1 0 auto",display:"flex",alignItems:"flex-start",gap:10,padding:"10px 12px",cursor:"text"}}>
+      <label style={{...CARD,order:2,display:"flex",flexDirection:"row",alignItems:"flex-start",gap:10,padding:"10px 12px",cursor:"text"}}>
         <MetalIcon name="note" size={20}/>
         <span style={{flex:1,minWidth:0}}>
           <span style={CAP}>Нотатки</span>
           <textarea value={d.notes||""} onChange={e=>upd("notes",e.target.value)} placeholder="Побажання, алергії, деталі…" rows={2} style={{...INP,fontWeight:500,fontSize:14,lineHeight:1.45,resize:"none"}}/>
         </span>
       </label>
-      <div style={CARD}>
+      <div style={{...CARD,order:1}}>
+        {line("tag", `Знижка ${curSym()} за годину`, <input inputMode="numeric" value={d.discount||""} onChange={e=>upd("discount",e.target.value.replace(/[^\d]/g,""))} placeholder="0" style={INP}/>, true)}
+        {line("coin", `Фіксована ціна ${curSym()} за годину`, <input inputMode="numeric" value={d.customPrice||""} onChange={e=>upd("customPrice",e.target.value.replace(/[^\d]/g,""))} placeholder="Стандартна ціна послуги" style={INP}/>)}
+      </div>
+      <div style={{...CARD,order:3}}>
         {[
           ["isVip","crown","VIP клієнт",d.isVip?"Має доступ до VIP слотів":"Без доступу до VIP слотів","#c084fc","linear-gradient(145deg,#a855f7,#7c3aed)"],
           ["noIntervalLimit","timer","Без ліміту частоти записів",d.noIntervalLimit?"Ігнорує обмеження мінімального інтервалу":"Застосовується загальне обмеження","#eab308","linear-gradient(145deg,#eab308,#ca8a04)"],
@@ -156,8 +154,7 @@ function StudentForm({ initial, onSave, onCancel, saveLabel="Зберегти" }
           </div>
         ))}
       </div>
-     </div>
-     <div className="stu-det-foot2">
+     <div className="stu-det-foot2" style={{order:4}}>
       <button onClick={onCancel} style={{...BTN,border:`1px solid ${BORDER}`,background:glow(0.04),color:DIM}}>Скасувати</button>
       <button disabled={!valid} onClick={()=>valid&&onSave(d)} style={{...BTN,border:"none",color:valid?"#fff":DIM,cursor:valid?"pointer":"default",
         background:valid?`linear-gradient(145deg,${ACC_HI},${ACCENT})`:SURF_HI,boxShadow:valid?SO:"none"}}>{saveLabel}</button>
