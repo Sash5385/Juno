@@ -23,14 +23,11 @@ const makeCategories = ({TEXT, PURPLE, BLUE, TEAL}) => ({
   "cat-new": { name:"Новачок",  color:TEAL   },
 });
 
-// Стандартні послуги («Стандарт» і «Індивідуальний») видаляти й архівувати не можна — лише вимикати.
-const PROTECTED_SERVICE_IDS = ["sv1","sv2"];
+// Готових послуг немає: майстер створює свої. Колишні «Стандарт» (sv1) та «Індивідуальний» (sv2) — звичайні, їх можна видалити.
+const PROTECTED_SERVICE_IDS = [];
 const isProtectedService = svc => PROTECTED_SERVICE_IDS.includes(svc?.id);
 
-const INIT_SERVICES = [
-  { id:"sv1", name:"Стандарт", type:"school",  duration:60,  price:0,    colorId:"green",  active:true,  archived:false, description:"", accessCats:["cat-all"], lessons:0, income:0, instructions:"" },
-  { id:"sv2", name:"Індивідуальний", type:"private", duration:60,  price:0,    colorId:"yellow", active:true,  archived:false, description:"", accessCats:["cat-all"], lessons:0, income:0, instructions:"" },
-];
+const INIT_SERVICES = [];
 
 const REBOOK_OPTIONS = [0,14,21,30,45,60,90];
 const rebookOf = svc => { const d = Math.round(Number(svc?.rebookDays)); return d > 0 ? Math.min(365, d) : 0; };

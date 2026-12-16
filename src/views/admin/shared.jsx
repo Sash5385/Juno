@@ -361,10 +361,8 @@ const DEFAULT_SETTINGS = {
   // surcharges
   surcharges: [],
   // services
-  services: [
-    { id:"sv1", name:"Стандарт", type:"school",  duration:60, price:0, colorId:"green",  active:true, description:"" },
-    { id:"sv2", name:"Індивідуальний", type:"private", duration:60, price:0, colorId:"yellow", active:true, description:"" },
-  ],
+  services: [], // без готових послуг — майстер створює свої
+
   // categories
   categories: [
     { id:"cat-vip", name:"VIP",       colorId:"purple" },
