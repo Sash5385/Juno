@@ -444,7 +444,7 @@ function StudentDetailSheet({ settings, s, st, onClose, onUpdate, onDelete, onBl
             ) : inviteOpen ? (
               <div style={{display:"flex",flexDirection:"column",gap:10}}>
                 <div style={{textAlign:"center"}}><div style={{fontSize:15,fontWeight:800,color:GOLD}}><span style={{display:"inline-flex",alignItems:"center",gap:7}}><MetalIcon name="link" size={20}/>Запросити клієнта</span></div><div style={{fontSize:12,color:DIM,marginTop:2,overflowWrap:"anywhere"}}>{s.name}</div></div>
-                <Hint>Клієнт реєструється за посиланням, а знижка, ціна й нотатки з картки переносяться на його акаунт.</Hint>
+                <Hint>Знижка, ціна й нотатки перейдуть до клієнта після реєстрації</Hint>
                 <div style={{background:glow(0.04),border:`1px solid ${BORDER}`,borderRadius:10,padding:"9px 12px",fontSize:12,color:TEXT,wordBreak:"break-all"}}>{inviteLink}</div>
                 {inviteError && <div style={{fontSize:12,color:"#fca5a5"}}>{inviteError}</div>}
                 <div style={{display:"grid",gridTemplateColumns:"repeat(3, minmax(0,1fr))",gap:7}}>
@@ -612,7 +612,7 @@ function StudentDetailSheet({ settings, s, st, onClose, onUpdate, onDelete, onBl
                           ))}
                         </div>
                       ) : (
-                        <Hint>Заготовки пакетів створюються в Налаштування → Пакети.</Hint>
+                        <Hint>Заготовки пакетів — у Налаштування → Пакети</Hint>
                       )}
                     </div>
                   );

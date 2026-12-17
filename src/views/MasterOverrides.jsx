@@ -59,7 +59,7 @@ export default function MasterOverrides({ mid }) {
       {own && <WeekScheduleEditor weekSchedule={week} updDay={(i, p) => saveWeek(week.map((d, k) => (k === i ? { ...d, ...p } : d)))} setWeek={saveWeek} />}
 
       <div style={{ ...head, marginTop: 12 }}>Послуги та ціни</div>
-      <Hint style={{marginTop: -4}}>Залиште порожнім — діє ціна салону. Змініть число, щоб призначити свою.</Hint>
+      <Hint style={{marginTop: -4}}>Порожнє — ціна салону; впишіть число, щоб задати свою ціну</Hint>
       {services.length === 0 && <div style={{ color: DIM, fontSize: 13 }}>Послуг ще немає.</div>}
       {services.map((s) => {
         const o = ms.svc?.[s.id];

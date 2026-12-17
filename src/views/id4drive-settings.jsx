@@ -323,7 +323,7 @@ function NavBarEditor({ settings: accSettings, setSettings: setAccSettings }) {
         <Toggle color={BLUE} on={!!navLocal} onChange={toggleLocal}/>
       </Row>
       <div style={{height:8}}/>
-      <Hint style={{marginBottom:8}}>Кнопка з телефоном — вкладка на нижній панелі телефона (до трьох). Решта видимих вкладок — у «Ще». На ПК видно всі видимі вкладки в цьому порядку.</Hint>
+      <Hint style={{marginBottom:8}}>До трьох кнопок — на панелі телефона, решта — в меню «Ще»</Hint>
       <RowBlock color={navAccentOf(settings)[0]} label="Колір панелі" hint="Активна вкладка, кнопка «+» і «Ще»">
         <div style={{display:"flex",gap:10,flexWrap:"wrap"}}>
           {Object.entries(NAV_ACCENTS).map(([id,[c,hi]]) => {
@@ -677,7 +677,7 @@ function PhotoCropModal({ file, round, outSize, title, onCancel, onDone }) {
     <div style={{ position:"fixed", inset:0, zIndex:9700, background:"rgba(0,0,0,0.88)", display:"flex", alignItems:"center", justifyContent:"center", padding:16, boxSizing:"border-box" }}>
       <div style={{ width:"100%", maxWidth:400, background:BG_DEEP, borderRadius:20, border:`1px solid ${BORDER}`, padding:"16px 16px 18px", boxSizing:"border-box", maxHeight:"96dvh", overflowY:"auto" }}>
         <div style={{ fontSize:16, fontWeight:800, color:TEXT, textAlign:"center", marginBottom:4 }}>{title}</div>
-        <Hint style={{ marginBottom:14 }}>Перетягніть фото і збільште двома пальцями — що в рамці, те й побачать клієнти</Hint>
+        <Hint style={{ marginBottom:14 }}>Перетягніть і збільште фото — клієнти бачать те, що в рамці</Hint>
         {err ? (
           <div style={{ color:"#fca5a5", fontSize:13, textAlign:"center", padding:"30px 0" }}>Не вдалося відкрити фото. Спробуйте інший файл.</div>
         ) : (
@@ -1334,7 +1334,7 @@ select{color-scheme:dark}
               : "Надбавка — це додаткова платна опція до запису. Наприклад, «виїзд до клієнта» або «складніше завдання».\n\n• Кожна надбавка — це фіксована сума в обраній валюті. Додайте стільки варіантів, скільки потрібно; зайвий можна видалити кнопкою «×».\n• Як користуватись: у розкладі відкрийте меню слота й додайте потрібну надбавку до запису.\n• Клієнт одразу бачить підсумкову ціну вже з надбавкою."}
           />}
           {showHint && <Hint style={{marginBottom:12}}>
-            Суми відображаються в меню слота при виборі надбавки.
+            Суми видно в меню слота, коли обираєте надбавку до ціни
           </Hint>}
           {(settings.surcharges || []).map((amt, i) => (
             <div key={i} style={{
@@ -1424,7 +1424,7 @@ select{color-scheme:dark}
         return (
           <div>
             {showHint && <Hint style={{marginBottom:12}}>
-              Заготовки пакетів (абонементів): скільки записів, на скільки днів і на які послуги. Додати пакет клієнту можна в його картці («Клієнти»). Записи за пакетом списуються автоматично, а при скасуванні повертаються.
+              Пакет — записи, термін і послуги; видати — в картці клієнта
             </Hint>}
             {pkgs.map((pk, i) => (
               <div key={pk.id || i} style={{marginBottom:8,padding:"10px 12px",borderRadius:14,background:`linear-gradient(145deg,${SURF_HI},${SURFACE})`,boxShadow:SO}}>
@@ -1609,7 +1609,7 @@ select{color-scheme:dark}
           <div style={{height:10}}/>
           <div data-notrans="1" style={{marginBottom:14,padding:"12px 12px 10px",borderRadius:14,background:`linear-gradient(145deg,${SURF_HI},${SURFACE})`,boxShadow:SO}}>
             <div style={{fontSize:12,fontWeight:800,letterSpacing:1,color:`color-mix(in srgb,${TEAL} 60%,#fff)`,textTransform:"uppercase",marginBottom:4,display:"flex",alignItems:"center",gap:7}}><MetalIcon name="globe" size={20}/>Напрямок послуг</div>
-            <Hint style={{marginBottom:10}}>Змінює слова в усьому застосунку (і в клієнта): майстер, клієнт, запис. Сторінка перезавантажиться.</Hint>
+            <Hint style={{marginBottom:10}}>Змінює слова «майстер», «клієнт», «запис» в усьому застосунку</Hint>
             <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8}}>
               {DIRECTION_IDS.map(id => {
                 const dir = DIRECTIONS[id]; const on = normDirection(settings.direction) === id;
@@ -1715,7 +1715,7 @@ select{color-scheme:dark}
                   background:`linear-gradient(145deg,${ACC_HI},${ACCENT})`,color:BTN_TX||"#fff",boxShadow:SO,opacity:photoUploading?0.6:1,
                 }}>{photoUploading?"Завантаження…":"Завантажити фото"}</button>
                 <input ref={photoInputRef} type="file" accept="image/*" onChange={handlePhotoChange} style={{display:"none"}}/>
-                {showHint && <Hint style={{marginTop:6}}>JPG/PNG, до 5 МБ — покажеться клієнтам на сторінці запису</Hint>}
+                {showHint && <Hint style={{marginTop:6}}>JPG чи PNG до 5 МБ — це фото побачать на сторінці запису</Hint>}
                 {photoError && <div style={{fontSize:11,color:RED,marginTop:4}}>{photoError}</div>}
               </div>
             </div>
@@ -1743,7 +1743,7 @@ select{color-scheme:dark}
               )}
               <input ref={galleryInputRef} type="file" accept="image/*" onChange={handleGalleryAdd} style={{display:"none"}}/>
             </div>
-            {showHint && <Hint>Фото ваших робіт і робочого місця — на сторінці запису вони показуються анімованим колажем.</Hint>}
+            {showHint && <Hint>Фото ваших робіт покажуться колажем на сторінці запису</Hint>}
             {galleryError && <div style={{fontSize:11,color:RED,marginTop:6}}>{galleryError}</div>}
           </ProfileCard>
 
@@ -1769,7 +1769,7 @@ select{color-scheme:dark}
             <PhoneField value={profile?.phone ?? ""} onChange={v=>updProfile("phone", v)}
               inputStyle={{width:"100%",boxSizing:"border-box",background:BG_DEEP,border:"none",outline:"none",color:TEXT,fontSize:13,padding:"10px 12px",borderRadius:10,boxShadow:SI,fontFamily:"inherit",marginBottom:0}} style={{marginBottom:6}}
             />
-            {showHint && <Hint>Дзвінок, Viber, WhatsApp і Telegram на сторінці запису працюють через цей номер.</Hint>}
+            {showHint && <Hint>Дзвінок, Viber, WhatsApp і Telegram ідуть на цей номер</Hint>}
           </ProfileCard>
 
           {/* УМОВИ */}
@@ -1781,7 +1781,7 @@ select{color-scheme:dark}
               placeholder="Наприклад: скасування пізніше ніж за 24 години оплачується повністю; запізнення не продовжує запис; при собі мати документ, що посвідчує особу…"
               style={{width:"100%",boxSizing:"border-box",background:BG_DEEP,border:"none",outline:"none",color:TEXT,fontSize:12,padding:"10px 12px",borderRadius:10,boxShadow:SI,resize:"vertical",fontFamily:"inherit",lineHeight:1.5,marginBottom:6}}
             />
-            {showHint && <Hint>Порожнє поле — блок «Умови відвідування» просто не покажеться на сайті.</Hint>}
+            {showHint && <Hint>Порожнє поле — блок «Умови відвідування» не покажеться</Hint>}
           </ProfileCard>
 
           {/* ЛОКАЦІЯ */}
@@ -1836,7 +1836,7 @@ select{color-scheme:dark}
               )}
             </div>
             {addressError && <div style={{fontSize:11,color:RED,marginTop:8}}>{addressError}</div>}
-            {showHint && <Hint style={{marginTop:8}}>Знайдіть адресу нижче, клікніть на карту або перетягніть мітку — клієнти побачать саме цю точку і адресу на сторінці запису.</Hint>}
+            {showHint && <Hint style={{marginTop:8}}>Знайдіть адресу чи перетягніть мітку — цю точку бачать клієнти</Hint>}
           </ProfileCard>
 
           <div style={{textAlign:"center",fontSize:12,fontWeight:700,color:profileSaved?GREEN:DIM,minHeight:18}}>{profileSaving?"Зберігаємо…":profileSaved?"✓ Збережено":"Зміни зберігаються автоматично"}</div>
@@ -2090,7 +2090,7 @@ select{color-scheme:dark}
             </div>
             <div style={{fontSize:14, fontWeight:700, color:statusColor}}>{statusLabel}</div>
             {blocked && (
-              <Hint tone="warn" style={{marginTop:2}}>Акаунт у режимі читання. Оплатіть підписку нижче, щоб відновити роботу.</Hint>
+              <Hint tone="warn" style={{marginTop:2}}>Акаунт лише для читання — оплатіть підписку нижче, щоб працювати</Hint>
             )}
             <div style={{marginTop:10, paddingTop:10, borderTop:"1px solid rgba(255,255,255,0.1)", display:"flex", flexDirection:"column", gap:5}}>
               {rows.map(([label, value]) => (

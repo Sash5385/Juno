@@ -697,7 +697,7 @@ function InstructorDetail({ loading, data, iid, onStudentDeleted }) {
             <div style={{ fontSize:16, fontWeight:800, color:TEXT, marginBottom:4 }}>Видалити клієнта?</div>
             <div style={{ fontSize:13, color:DIM, marginBottom:12, overflowWrap:"anywhere" }}>{delStudent.name}</div>
           </div>
-          <Hint tone="warn">Будуть видалені профіль, записи, чат і сповіщення клієнта в цього майстра; майбутні записи скасовуються, слоти звільняються. Неможливо скасувати.</Hint>
+          <Hint tone="warn">Профіль, записи, чат і сповіщення клієнта зникнуть назавжди</Hint>
         </Modal>
       )}
       {toastNode}
@@ -986,7 +986,7 @@ export function SuperAdminScreen() {
                   <div style={{ fontSize:11, color:"rgba(255,255,255,0.6)", marginBottom:6 }}>Усього нових записів: <b style={{ color:TEXT }}>{total30}</b></div>
                   <BarChart data={data} height={70} />
                 </>);
-              })() : <Hint style={{marginTop:6}}>Завантажує записи всіх майстрів один раз — потрібно для графіка та «Неактивні».</Hint>}
+              })() : <Hint style={{marginTop:6}}>Записи всіх майстрів для графіка і вкладки «Неактивні»</Hint>}
             </>)}
 
             {panel(attentionRows.length ? "#ff5a3c" : "#4caf6b", <>
@@ -1099,7 +1099,7 @@ export function SuperAdminScreen() {
                   </div>
                 </div>
               ))}
-              <Hint style={{marginTop:8}}>Сума в журналі — тарифна; тестові платежі по 1₴ показані за тарифом.</Hint>
+              <Hint style={{marginTop:8}}>Суми в журналі — за тарифом, тестові платежі по 1₴ теж</Hint>
             </>)}
           </>
         )}
@@ -1166,7 +1166,7 @@ export function SuperAdminScreen() {
                 <div style={{ minWidth:0 }}>
                   <div style={{ fontSize:14, fontWeight:800, color:TEXT, display:"flex", alignItems:"center", gap:7 }}><MetalIcon name="download" size={22}/>Нічна резервна копія</div>
                   <Hint style={{marginTop:2}}>
-                    Щодня о 03:00 — записи, клієнти, налаштування в Cloud Storage, зберігається 30 днів
+                    Щодня о 03:00 — копія бази в Cloud Storage на 30 днів
                   </Hint>
                 </div>
                 <button aria-label="Нічна резервна копія" onClick={toggleBackup} disabled={backupOn === null} aria-pressed={!!backupOn}
@@ -1187,7 +1187,7 @@ export function SuperAdminScreen() {
                   background: backupPending ? "rgba(255,255,255,0.08)" : "rgba(192,132,252,0.18)", border:"1px solid rgba(192,132,252,0.5)", color:"#c084fc" }}>
                 {backupPending ? <span style={{display:"inline-flex",alignItems:"center",gap:6}}><MetalIcon name="hourglass" size={20}/>Копія створюється…</span> : <span style={{display:"inline-flex",alignItems:"center",gap:6}}><MetalIcon name="download" size={20}/>Зробити копію зараз</span>}
               </button>
-              <Hint style={{marginTop:6}}>Працює незалежно від тумблера. Файли: Storage → backups/дата/</Hint>
+              <Hint style={{marginTop:6}}>Працює без тумблера, копії лежать у Storage → backups</Hint>
             </>)}
             {panel("#5b9bff", <>
               <div style={{ fontSize:14, fontWeight:800, color:TEXT, marginBottom:6 }}>ℹ️ Акаунт</div>

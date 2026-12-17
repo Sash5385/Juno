@@ -437,7 +437,7 @@ function EditModal({ tpl, onSave, onClose }) {
       <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:0,padding:"12px 14px",background:`linear-gradient(155deg,${SURF_HI},${SURFACE})`,borderRadius:14,boxShadow:SI}}>
         <div>
           <div style={{fontSize:13,fontWeight:700,color:TEXT}}>Активний шаблон</div>
-          <Hint style={{marginTop:2}}>Вимкнений шаблон не відправляється автоматично</Hint>
+          <Hint style={{marginTop:2}}>Вимкнений шаблон не надсилається</Hint>
         </div>
         <Toggle on={form.active} onChange={v=>upd("active",v)}/>
       </div>
@@ -571,7 +571,7 @@ function SimpleEditModal({ tpl, stdBody, onSave, onClose }) {
             style={{width:"100%",background:"transparent",border:"none",outline:"none",color:TEXT,fontSize:13,resize:"none",fontFamily:"inherit",lineHeight:1.5}}/>
         </Inset>
 
-        <Hint style={{marginBottom:6}}>Натисніть, щоб вставити в текст — підставиться автоматично:</Hint>
+        <Hint style={{marginBottom:6}}>Натисніть, щоб вставити в повідомлення</Hint>
         <div style={{display:"grid",gridTemplateColumns:"repeat(3,minmax(0,1fr))",gap:5,marginBottom:16}}>
           {[...VAR_LABELS, ...(tpl.trigger === "auto_reschedule" ? VAR_RESCHED : [])].map(x=>(
             <span key={x.v} className="var-chip" onClick={()=>insertVar(x.v)}>{x.label}</span>
@@ -718,7 +718,7 @@ export default function TemplatesView() {
           <span style={{fontSize:12.5,color:DIM,fontWeight:600}}>Що і коли надсилається клієнтам</span>
           <button onClick={()=>setShowInfo(v=>!v)} aria-label="Підказка" style={{width:36,height:36,borderRadius:12,border:"none",cursor:"pointer",background:"transparent",display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0}}><MetalIcon name="info" size={26}/></button>
         </div>
-        {showInfo && <Hint>Що і коли надсилається клієнтам. Вимкніть непотрібне або натисніть на картку, щоб змінити текст. Стандартні тексти написані на «Ви».</Hint>}
+        {showInfo && <Hint>Що й коли отримують клієнти — натисніть рядок, щоб змінити текст</Hint>}
 
         {/* Простий список у стилі картки клієнта: назва, коли спрацьовує, вимикач. Текст — по натисканню */}
         {(() => {

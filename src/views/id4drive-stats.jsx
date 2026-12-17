@@ -881,7 +881,7 @@ export default function StatsView({ onViewStudent, direction } = {}) {
             </div>
           </Card>
         ))}
-        {secEff === "masters" && <Hint>Зайнятість — заброньовані години від робочих за графіком майстра (або салону).</Hint>}
+        {secEff === "masters" && <Hint>Зайнятість — заброньовані години від робочих за графіком</Hint>}
 
         {/* ── INCOME GOAL ── */}
         {secEff === "overview" && <Card className="fu" style={{padding:"12px 13px"}}>
@@ -1072,7 +1072,7 @@ export default function StatsView({ onViewStudent, direction } = {}) {
               </div>
             )}
             {!hmHasData && <div style={{fontSize:12,color:DIM,marginTop:9,textAlign:"center"}}>За цей період записів немає</div>}
-            {loadOne != null && <Hint style={{marginTop:10}}>Зайнятість — заброньовані години від робочих за графіком майстра (або салону).</Hint>}
+            {loadOne != null && <Hint style={{marginTop:10}}>Зайнятість — заброньовані години від робочих за графіком</Hint>}
             {quiet && (
               <div style={{marginTop:10,padding:"8px 10px",borderRadius:10,background:`${GOLD}1a`,fontSize:12,color:`color-mix(in srgb,${GOLD} 60%,#fff)`,lineHeight:1.4}}>
                 {`Найбільше вільного часу в ${DOW_LONG[quiet.d]} з ${quiet.h}:00 до ${quiet.h + 2}:00 — можна дати знижку на ці години.`}
@@ -1191,7 +1191,7 @@ export default function StatsView({ onViewStudent, direction } = {}) {
         {secEff === "clients" && coh && coh.some(c => c.total > 0) && (
           <Card className="fu" style={{padding:"12px 13px"}}>
             <div style={secTitle}>Утримання</div>
-            <Hint style={{margin:"2px 0 8px"}}>Скільки клієнтів, що прийшли вперше в цьому місяці, ходять досі</Hint>
+            <Hint style={{margin:"2px 0 8px"}}>Нові клієнти місяця, які ходять досі</Hint>
             {coh.map(c => (
               <div key={c.month} style={{display:"flex",alignItems:"center",gap:8,padding:"4px 0"}}>
                 <span style={{width:72,flexShrink:0,fontSize:12,color:DIM,fontWeight:700}}>{UK_MONTHS[c.month]}</span>

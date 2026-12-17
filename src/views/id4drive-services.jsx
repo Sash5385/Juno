@@ -188,7 +188,7 @@ function ServiceFormModal({ svc, onSave, onClose }) {
 
       <Sec icon="hourglass" title="Перерва після запису" area="buffer" order={7}>
         <Opts list={BUFFER_OPTIONS} val={bufferOf(form)} set={v=>upd("bufferMin",v)} label={v=>v===0?"Ні":`${v} хв`}/>
-        <Note>Час на прибирання чи відпочинок: слот одразу після запису буде зайнятий. У тривалість і ціну перерва не входить.</Note>
+        <Note>Перерва займає слот після запису, не входить у ціну й час</Note>
       </Sec>
 
       <Sec icon="users" title="Місць у групі" area="group" order={5}>
@@ -246,7 +246,7 @@ function ServiceFormModal({ svc, onSave, onClose }) {
             <button onClick={addAddon} style={{minHeight:40,borderRadius:10,border:`1px dashed ${BORDER}`,background:"transparent",color:TEXT,fontSize:13,fontWeight:700,cursor:"pointer",fontFamily:"inherit"}}>＋ Додати допуслугу</button>
           )}
         </div>
-        <Note>Клієнт відмічає допуслуги при записі: сума додається до ціни, хвилини — до тривалості запису.</Note>
+        <Note>Ціна й хвилини допуслуг самі додаються до запису</Note>
       </Sec>}
       </div>
       </div>
