@@ -223,3 +223,6 @@ code {
     grid-template-areas:"prev color" "name dur" "next rebook" "group buffer" "addons addons"}
   .svc-form>*{order:0!important}
 }
+/* Легенда календаря статистики: 2×2 на телефоні, 4 в ряд на ширших екранах */
+.cal-leg{grid-template-columns:1fr 1fr}
+@media (min-width:600px){ .cal-leg{grid-template-columns:repeat(4,minmax(0,1fr))} }
