@@ -363,7 +363,7 @@ function StudentDetailSheet({ settings, s, st, onClose, onUpdate, onDelete, onBl
           }}
         >
           {/* Handle */}
-          <div style={{width:36,height:4,borderRadius:2,background:glow(0.15),margin:"10px auto 0",flexShrink:0}} />
+          <div className="modal-grabber" style={{width:36,height:4,borderRadius:2,background:glow(0.15),margin:"10px auto 0",flexShrink:0}} />
 
           {/* Header */}
           <div style={{
@@ -649,12 +649,12 @@ function StudentDetailSheet({ settings, s, st, onClose, onUpdate, onDelete, onBl
 
       {/* Історія записів — окрема модалка (таймлайн з тривалістю і сумою годин) */}
       {historyOpen && createPortal(
-        <div onClick={()=>setHistoryOpen(false)} style={{
+        <div className="pc-center-scrim" onClick={()=>setHistoryOpen(false)} style={{
           position:"fixed",inset:0,zIndex:260,
           background:shade(0.55),backdropFilter:"blur(8px)",
           display:"flex",alignItems:"flex-end",justifyContent:"center",
         }}>
-          <div className="sheet" onClick={e=>e.stopPropagation()} style={{
+          <div className="sheet pc-center-box" onClick={e=>e.stopPropagation()} style={{"--pcw":"620px",
             position:"relative",width:"100%",
             background:BG_DEEP,
             borderRadius:"24px 24px 0 0",
@@ -663,7 +663,7 @@ function StudentDetailSheet({ settings, s, st, onClose, onUpdate, onDelete, onBl
             padding:"12px 16px calc(20px + env(safe-area-inset-bottom))",
             boxSizing:"border-box",
           }}>
-            <div style={{width:36,height:4,borderRadius:2,background:glow(0.15),margin:"0 auto 14px"}}/>
+            <div className="modal-grabber" style={{width:36,height:4,borderRadius:2,background:glow(0.15),margin:"0 auto 14px"}}/>
             <div style={{position:"relative",textAlign:"center",padding:"0 40px",marginBottom:14}}>
               <div style={{fontSize:16,fontWeight:800,color:TEXT}}>Історія записів</div>
               <div style={{fontSize:12,color:DIM,marginTop:2,overflowWrap:"anywhere"}}>{s.name}</div>
@@ -1023,7 +1023,7 @@ export default function StudentsView({ studentJump, onStudentJumpHandled, bookin
             maxHeight:"88vh",overflowY:"auto",
           }}>
             <button aria-label="Закрити" onClick={()=>setShowNew(false)} style={{position:"absolute",top:12,right:14,width:32,height:32,borderRadius:"50%",border:"none",cursor:"pointer",background:"none",color:"#ef4444",display:"flex",alignItems:"center",justifyContent:"center",fontSize:14,fontWeight:800,lineHeight:1,padding:0}}><MetalIcon name="cross" size={32}/></button>
-            <div style={{width:38,height:4,borderRadius:2,background:ink(0.12),margin:"0 auto 14px"}}/>
+            <div className="modal-grabber" style={{width:38,height:4,borderRadius:2,background:ink(0.12),margin:"0 auto 14px"}}/>
             <div style={{fontSize:16,fontWeight:800,color:TEXT,margin:"0 40px 14px",textAlign:"center"}}>Новий клієнт</div>
             <StudentForm
               initial={{name:"",phone:"+380",discount:0,customPrice:"",notes:"",type:"private",isVip:false,noIntervalLimit:false}}

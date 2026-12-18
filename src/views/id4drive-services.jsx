@@ -99,7 +99,7 @@ function Opts({ list, val, set, label, style, basis=56 }) {
 }
 
 // ─── SERVICE FORM MODAL ──────────────────────────────────────────
-function ServiceFormModal({ svc, onSave, onClose }) {
+function ServiceFormModal({ svc, onSave, onClose, onDelete }) {
   const theme = useContext(ThemeContext);
   const { SURF_HI, SURFACE, BG_DEEP, TEXT, DIM, ACCENT, ACC_HI, GOLD, SO, BTN_TX } = theme;
   const PALETTE = makePalette(theme);
@@ -125,6 +125,7 @@ function ServiceFormModal({ svc, onSave, onClose }) {
   return (
     <Modal open onClose={onClose} sheet size="lg" title={isNew?"Нова послуга":"Послуга"} subtitle={isNew?null:form.name}
       footer={<>
+        {!isNew && onDelete && <Btn variant="ghost" aria-label="Видалити послугу" onClick={()=>onDelete(svc)} style={{flex:"0 0 48px",padding:0}}><MetalIcon name="trash" size={22}/></Btn>}
         <Btn variant="ghost" flex={1} onClick={onClose}>Скасувати</Btn>
         <Btn variant="primary" flex={1} disabled={!valid} onClick={()=>valid&&onSave({...form,price:Number(form.price)||0,addons:capacityOf(form)>1?[]:normAddons(form.addons),bufferMin:bufferOf(form),capacity:capacityOf(form),rebookDays:rebookOf(form)})}>
           {isNew?"Створити":"Зберегти"}
@@ -158,13 +159,8 @@ function ServiceFormModal({ svc, onSave, onClose }) {
         </div>
       </Sec>
 
-      <Sec icon="tag" title="Назва і тип" area="name" order={1}>
+      <Sec icon="tag" title="Назва" area="name" order={1}>
         <input value={form.name} onChange={e=>upd("name",e.target.value)} placeholder="Назва послуги..." style={{...INP,fontSize:16,padding:"4px 0 10px",borderBottom:`1px solid ${BORDER}`}}/>
-        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:6,marginTop:10}}>
-          {[["school","clipboard","Стандарт",theme.GREEN],["private","user","Індивідуальний",GOLD]].map(([k,ic,l,c])=>(
-            <Chip key={k} active={form.type===k} color={c} onClick={()=>upd("type",k)} style={{minHeight:38}}><span style={{display:"inline-flex",alignItems:"center",gap:6}}><MetalIcon name={ic} size={18}/>{l}</span></Chip>
-          ))}
-        </div>
       </Sec>
 
       <Sec icon="timer" title="Тривалість і ціна" area="dur" order={2}>
@@ -201,7 +197,7 @@ function ServiceFormModal({ svc, onSave, onClose }) {
 
       <Sec icon="calendar" title="Нова ціна з дати" area="next" order={3}>
         <div style={{display:"grid",gridTemplateColumns:"1fr 1fr auto",gap:10,alignItems:"center"}}>
-          <input type="date" value={form.nextPriceFrom||""} onChange={e=>upd("nextPriceFrom", e.target.value||null)} style={{...INP,fontSize:14,fontWeight:600}}/>
+          <label style={{position:"relative",display:"block",cursor:"pointer"}}><span style={{...INP,display:"block",fontSize:14,fontWeight:600,color:form.nextPriceFrom?TEXT:DIM}}>{form.nextPriceFrom ? form.nextPriceFrom.split("-").reverse().join(".") : "дд.мм.рррр"}</span><input type="date" aria-label="Дата нової ціни" value={form.nextPriceFrom||""} onClick={e=>{try{e.currentTarget.showPicker?.()}catch{/* старі браузери */}}} onChange={e=>upd("nextPriceFrom", e.target.value||null)} style={{position:"absolute",inset:0,width:"100%",height:"100%",opacity:0,cursor:"pointer",fontSize:16}}/></label>
           <label style={{display:"flex",alignItems:"baseline",gap:6,cursor:"text",borderLeft:`1px solid ${BORDER}`,paddingLeft:10}}>
             <input type="number" value={form.nextPrice ?? ""} min={0} placeholder="ціна" onChange={e=>upd("nextPrice", e.target.value===""?null:+e.target.value)} style={{...INP,fontSize:16,color:GOLD,width:"100%",flex:1}}/>
             <span style={{color:GOLD,fontSize:12,fontWeight:700}}>{cur()}</span>
@@ -431,7 +427,7 @@ function ServicesBody() {
       <style>{css}</style>
       <ServicesFog services={services} colorOf={fogColor} fmt={fmtDur} capOf={capacityOf} isProtected={isProtectedService} onEdit={setEditSvc} onToggle={onToggle} onDelete={setDeleteSvc} onAdd={()=>setEditSvc(false)} getHandlers={getHandlers}/>
 
-      {editSvc!==null && <ServiceFormModal svc={editSvc||null} onSave={onSave} onClose={()=>setEditSvc(null)}/>}
+      {editSvc!==null && <ServiceFormModal svc={editSvc||null} onSave={onSave} onClose={()=>setEditSvc(null)} onDelete={isProtectedService(editSvc||{}) ? null : (x)=>{ setEditSvc(null); setDeleteSvc(x); }}/>}
       {deleteSvc && <DeleteConfirm svc={deleteSvc} onConfirm={onDelete} onArchive={onArchive} onClose={()=>setDeleteSvc(null)}/>}
     </>
   );

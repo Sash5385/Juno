@@ -1935,7 +1935,7 @@ select{color-scheme:dark}
             );
             return (
               <button key={sec.id} data-active={isActive?"1":"0"} onClick={()=>switchSection(sec.id)} style={{
-                minWidth:0,fontSize:"min(10.5px, 3vw)",fontWeight:700,fontFamily:"inherit",cursor:"pointer",padding:"3px 1px 4px",borderRadius:12,lineHeight:1.15,
+                minWidth:0,fontSize:"min(12px, 3.3vw)",fontWeight:700,fontFamily:"inherit",cursor:"pointer",padding:"5px 1px 6px",minHeight:48,borderRadius:12,lineHeight:1.15,
                 display:"flex",flexDirection:"column",alignItems:"center",gap:0,
                 border:`1px solid ${isActive?"transparent":BORDER}`,backdropFilter:"blur(16px)",WebkitBackdropFilter:"blur(16px)",
                 background:isActive?`linear-gradient(145deg,${ACC_HI},${ACCENT})`:SURFACE,color:isActive?"#06182e":DIM,

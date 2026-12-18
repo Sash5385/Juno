@@ -246,9 +246,9 @@ export function Modal({ open, onClose, children, size = "md", sheet = true, titl
     : { maxWidth: W, width: "100%", margin: "0 16px", background: SHEET || panel(SURF_HI, SURFACE), borderRadius: MODAL_R ?? RADIUS.modal, overflow: "hidden", boxShadow: `0 20px 60px ${shade(0.6)}`, display: "flex", flexDirection: "column", maxHeight: maxH || "88vh" };
   // Портал у body: вікно не обрізається батьківськими контейнерами (колонки .win-cols, transform, overflow)
   return createPortal(
-    <div onClick={onClose} style={{ position: "fixed", inset: 0, zIndex: z, background: shade(SCRIM), backdropFilter: "blur(8px)", display: "flex", alignItems: sheet ? "flex-end" : "center", justifyContent: "center" }}>
-      <div onClick={e => e.stopPropagation()} className={sheet ? "modal-sheet-in" : "modal-pop-in"} style={containerStyle}>
-        {sheet && grabber && <div style={{ width: 36, height: 4, borderRadius: 2, background: ink(0.18), margin: "10px auto 0", flexShrink: 0 }} />}
+    <div onClick={onClose} className={sheet ? "pc-center-scrim" : undefined} style={{ position: "fixed", inset: 0, zIndex: z, background: shade(SCRIM), backdropFilter: "blur(8px)", display: "flex", alignItems: sheet ? "flex-end" : "center", justifyContent: "center" }}>
+      <div onClick={e => e.stopPropagation()} className={sheet ? "modal-sheet-in pc-center-box" : "modal-pop-in"} style={sheet ? { ...containerStyle, "--pcw": (cols || size === "lg" || W > 560) ? "1040px" : "620px" } : containerStyle}>
+        {sheet && grabber && <div className="modal-grabber" style={{ width: 36, height: 4, borderRadius: 2, background: ink(0.18), margin: "10px auto 0", flexShrink: 0 }} />}
         {title && (
           <div style={{ position: "relative", display: "flex", flexDirection: "column", alignItems: "center", gap: 6, padding: "14px 56px 12px", borderBottom: `1px solid ${BORDER}`, flexShrink: 0, textAlign: "center" }}>
             {icon && <div style={{ width: 38, height: 38, borderRadius: 10, background: ink(0.07), display: "flex", alignItems: "center", justifyContent: "center", fontSize: 18 }}>{icon}</div>}
