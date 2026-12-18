@@ -335,7 +335,7 @@ function StudentDetailSheet({ settings, s, st, onClose, onUpdate, onDelete, onBl
         @keyframes _sd-bg-in{from{opacity:0}to{opacity:1}}
         @keyframes _sd-bg-out{from{opacity:1}to{opacity:0}}
       `}</style>
-      <div
+      <div className="pc-center-scrim"
         onClick={closing ? undefined : _close}
         style={{
           position:"fixed",inset:0,zIndex:200,
@@ -344,7 +344,7 @@ function StudentDetailSheet({ settings, s, st, onClose, onUpdate, onDelete, onBl
           animation:closing ? `_sd-bg-out 0.26s ease-in forwards` : `_sd-bg-in 0.2s ease-out`,
         }}
       >
-        <div
+        <div className="pc-center-box"
           onClick={e=>e.stopPropagation()}
           onAnimationEnd={closing ? ()=>{
             setClosing(false);
@@ -723,7 +723,7 @@ function StudentDetailSheet({ settings, s, st, onClose, onUpdate, onDelete, onBl
 // overlayOnly — лише картка клієнта поверх поточного екрана (з огляду «Усі майстри»), без списку й без переходу на вкладку
 export default function StudentsView({ studentJump, onStudentJumpHandled, bookings=[], settings, overlayOnly = false } = {}) {
   const { BG_DEEP, SURFACE, SURF_HI, BORDER, TEXT, DIM, FAINT, ACCENT, ACC_HI, GREEN, BLUE, SHEET, BTN_TX } = useContext(ThemeContext);
-  const { ink } = useFX();
+  const { ink, shade } = useFX();
 
   const css = `
 @keyframes ex{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:translateY(0)}}
@@ -1009,12 +1009,12 @@ export default function StudentsView({ studentJump, onStudentJumpHandled, bookin
 
       {/* New student sheet */}
       {showNew && createPortal(
-        <div onClick={()=>setShowNew(false)} style={{
-          position:"fixed",inset:0,zIndex:200,background:ink(0.6),
+        <div className="pc-center-scrim" onClick={()=>setShowNew(false)} style={{
+          position:"fixed",inset:0,zIndex:200,background:shade(0.55),
           display:"flex",alignItems:"flex-end",justifyContent:"center",
           backdropFilter:"blur(8px)",
         }}>
-          <div className="sheet" onClick={e=>e.stopPropagation()} style={{
+          <div className="sheet pc-center-box" onClick={e=>e.stopPropagation()} style={{
             position:"relative",
             width:"100%",background:SHEET||BG_DEEP,
             borderRadius:"28px 28px 0 0",
