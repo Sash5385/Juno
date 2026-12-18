@@ -449,7 +449,9 @@ function TopBar({ tab, onChange, settings, setSettings, allCount = 0 }) {
   const allPick = useAllCols();
   const lang = useContext(LangContext);
   const tl = createT(lang);
-  const tabLabel = tl(TAB_IDS.find(x=>x.id===tab)?.lk || tab);
+  const tabLabel0 = tl(TAB_IDS.find(x=>x.id===tab)?.lk || tab);
+  // У шапці — повна назва замість скорочення з навбару («Налашт.» → «Налаштування»)
+  const tabLabel = tabLabel0.endsWith(".") && TAB_TITLES[tab] ? TAB_TITLES[tab] : tabLabel0;
   const [showInfo, setShowInfo] = useState(false);
   const [pick, setPick] = useState(null); // розклад: відкритий вибір «Масштаб» (h) / «Днів» (d)
   const instruction = INSTRUCTIONS[tab];
