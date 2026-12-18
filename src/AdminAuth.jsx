@@ -17,6 +17,9 @@ import { FOG_STYLE } from "./uiStyles";
 import { ACCOUNT_SOLO, ACCOUNT_SALON, ownerRow } from "./workspace";
 import { passkeysSupported, loginWithPasskey, passkeyErrorText, shouldAutoPasskey } from "./passkeys";
 import { LEGAL_READY } from "./legal.js";
+import LangSwitch from "./i18n/LangSwitch";
+// Кнопка мови в стилі «Змінити роль»
+const LG_LANG = { minHeight: 32, borderRadius: 999, padding: "5px 12px", fontSize: 13, fontWeight: 700, color: "#f1f2f4", background: "rgba(255,255,255,.12)", border: "1px solid rgba(255,255,255,.22)", backdropFilter: "blur(8px)", WebkitBackdropFilter: "blur(8px)" };
 import { tariffPrice } from "./pricing.js";
 
 // Вендор SaaS (ви) — бачить усіх майстрів замість власного кабінету.
@@ -188,6 +191,7 @@ export function LoginScreen() {
       <div className="lg-bg" aria-hidden="true"><i/><i/><i/></div>
       {!loginRole ? (
         <>
+          <div className="lg-lang-fix"><LangSwitch style={LG_LANG}/></div>
           <div className="lg-sch" aria-hidden="true">
             <img className="s3" src={import.meta.env.BASE_URL + "login-schedule.jpg"} alt=""/>
             <img className="s2" src={import.meta.env.BASE_URL + "login-schedule.jpg"} alt=""/>
@@ -216,7 +220,10 @@ export function LoginScreen() {
         </>
       ) : (
       <div className="lg-card">
-        <button type="button" className="lg-back" onClick={resetRole}>Змінити роль</button>
+        <div className="lg-top">
+          <button type="button" className="lg-back" onClick={resetRole}>Змінити роль</button>
+          <LangSwitch style={LG_LANG}/>
+        </div>
         <div className="lg-head">
           <img className="lg-logo" src={import.meta.env.BASE_URL + "icon-192.png"} alt="Juno"/>
           <div className="lg-title">Juno</div>
