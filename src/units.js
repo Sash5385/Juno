@@ -38,6 +38,14 @@ export function durClock(min) {
   return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
 }
 
+// Коротко словами, як у клієнта: «1 год», «1 год 30 хв», «45 хв»
+export function durShort(min) {
+  const t = Math.max(0, Math.round(Number(min) || 0));
+  const h = Math.floor(t / 60), m = t % 60;
+  if (h === 0) return `${m} хв`;
+  return m === 0 ? `${h} год` : `${h} год ${m} хв`;
+}
+
 // Місяці в родовому відмінку для дат: «7 грудня»
 export const MONTHS_GEN = ["січня", "лютого", "березня", "квітня", "травня", "червня", "липня", "серпня", "вересня", "жовтня", "листопада", "грудня"];
 export const WEEKDAYS_FULL = ["неділя", "понеділок", "вівторок", "середа", "четвер", "п'ятниця", "субота"]; // за getDay()

@@ -383,7 +383,7 @@ export function buildDemoTree() {
     dateOverrides: [], pendingEnabled: true, lockPastBookings: false,
     packages: [{ id: "pk1", name: "5 записів", count: 5, days: 90, price: 2500, serviceIds: [] }],
     intake: { enabled: true, fields: [
-      { id: "f1", label: "Що хочете отримати від запису?", type: "text", required: true },
+      { id: "f1", label: "Що хочете отримати від запису?", type: "text", required: false },
       { id: "f2", label: "Як зручніше спілкуватись", type: "select", options: ["Телефон", "Месенджер", "Не телефонуйте"], required: false },
       { id: "f3", label: "Є особливі побажання чи обмеження", type: "yesno", required: false },
     ] },

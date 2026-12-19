@@ -571,7 +571,7 @@ function SimpleEditModal({ tpl, stdBody, onSave, onClose }) {
             style={{width:"100%",background:"transparent",border:"none",outline:"none",color:TEXT,fontSize:13,resize:"none",fontFamily:"inherit",lineHeight:1.5}}/>
         </Inset>
 
-        <Hint style={{marginBottom:6}}>Натисніть, щоб вставити в повідомлення</Hint>
+        <div style={{fontSize:11,color:FAINT,margin:"0 2px 6px"}}>Натисніть, щоб вставити в повідомлення</div>
         <div style={{display:"grid",gridTemplateColumns:"repeat(3,minmax(0,1fr))",gap:5,marginBottom:16}}>
           {[...VAR_LABELS, ...(tpl.trigger === "auto_reschedule" ? VAR_RESCHED : [])].map(x=>(
             <span key={x.v} className="var-chip" onClick={()=>insertVar(x.v)}>{x.label}</span>

@@ -1,6 +1,6 @@
 // Винесено з id4drive-admin-v5.jsx (без змін логіки).
 import { useState, useEffect, useMemo, useContext, useRef } from "react";
-import { durText, durClock, minutesText } from "../../units.js";
+import { durText, durClock, durShort, minutesText } from "../../units.js";
 import PhoneField from "../../PhoneField.jsx";
 import { MetalIcon } from "../../MetalIcon";
 import { update, onValue, off } from "firebase/database";
@@ -311,7 +311,7 @@ function BookingModal({ booking, onClose, onAction, settings, bookings, onViewSt
               {[
                 { label:"Дата",  val:`${day.num} ${day.month}`, sub:day.fullLabel },
                 { label:"Час",   val:`${fmtTime(booking.startMin)}`, sub:`–${fmtTime(booking.startMin+durMinDisplay)}` },
-                { label:"Ціна",  val:`${money(price)}`, sub: mergeInfo ? `${mergeInfo.count} записи, ${durText(durMinDisplay)}` : booking.surcharge && discountAmtDisplay ? `+${money(booking.surcharge)} / −${money(discountAmtDisplay)}` : booking.surcharge ? `+${money(booking.surcharge)}` : discountAmtDisplay ? `−${money(discountAmtDisplay)} знижка` : (svc ? durText(svc.duration) : "—"), gold: !!booking.surcharge && !mergeInfo },
+                { label:"Ціна",  val:`${money(price)}`, sub: mergeInfo ? `${mergeInfo.count} записи, ${durText(durMinDisplay)}` : booking.surcharge && discountAmtDisplay ? `+${money(booking.surcharge)} / −${money(discountAmtDisplay)}` : booking.surcharge ? `+${money(booking.surcharge)}` : discountAmtDisplay ? `−${money(discountAmtDisplay)} знижка` : "", gold: !!booking.surcharge && !mergeInfo },
               ].map(({ label, val, sub, gold }, i) => { const tc = [BLUE, PURPLE, GREEN][i]; return (
                 <div key={i} style={{
                   padding:"12px 4px",borderRadius:14,minWidth:0,
@@ -523,9 +523,10 @@ function BookingModal({ booking, onClose, onAction, settings, bookings, onViewSt
           {(hasStarted || isNoshow) && (
             <button onClick={() => { onAction(isNoshow ? "attended" : "noshow", booking); _close(); }} style={{
               width:"100%",margin:0,padding:"12px 10px",borderRadius:14,cursor:"pointer",fontFamily:"inherit",
-              border:`1px solid ${isNoshow ? `${GREEN}55` : "rgba(239,68,68,0.35)"}`,
-              background:isNoshow ? `${GREEN}14` : "rgba(239,68,68,0.10)",
-              color:isNoshow ? GREEN : "#fca5a5",fontSize:13,fontWeight:800,
+              // «Не прийшов» — нейтральна (не плутати з червоним «Скасувати запис»)
+              border:`1px solid ${isNoshow ? `${GREEN}55` : ink(0.14)}`,
+              background:isNoshow ? `${GREEN}14` : ink(0.06),
+              color:isNoshow ? GREEN : TEXT,fontSize:13,fontWeight:800,
             }}>{isNoshow ? "↺ Клієнт прийшов" : <span style={{display:"inline-flex",alignItems:"center",gap:7}}><MetalIcon name="ban" size={20}/>Не прийшов</span>}</button>
           )}
 
@@ -936,7 +937,7 @@ function NewBookingModal({ data, onClose, onConfirm, settings, bookings = [] }) 
                 <span style={{overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{s.name}</span>
                 {!ok && <span style={{fontSize:11,color:RED,fontWeight:600}}>Не вміщається в цей час</span>}
               </span>
-              <span style={{fontSize:12,fontWeight:700,color:on?c:TEXT_FAINT,whiteSpace:"nowrap"}}>{`${money(s.price)} · ${durClock(s.duration)}`}</span>
+              <span style={{fontSize:12,fontWeight:700,color:on?c:TEXT_FAINT,whiteSpace:"nowrap"}}>{`${money(s.price)} · ${durShort(s.duration)}`}</span>
             </button>
           );
         })}
