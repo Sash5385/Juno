@@ -1248,9 +1248,23 @@ select{color-scheme:dark}
           <Row compact label={t('set.restr.schoolCalendar')} hint={t('set.restr.schoolCalendar_h')}>
             <NumInput compact value={settings.schoolCalendarOpenDays ?? 14} onChange={v=>upd("schoolCalendarOpenDays",v)} min={1} max={365} suffix={` ${t('days')}`}/>
           </Row>
-          <Row compact label={lang==="en"?"Min interval between bookings":"Пауза між записами клієнта"} hint={lang==="en"?"Minimum days between any two bookings for one client. 0 — disabled.":"Не частіше ніж раз на N днів. 0 — без обмеження"} last>
+          <Row compact label={lang==="en"?"Min interval between bookings":"Пауза між записами клієнта"} hint={lang==="en"?"Minimum days between any two bookings for one client. 0 — disabled.":"Не частіше ніж раз на N днів. 0 — без обмеження"}>
             <NumInput compact value={settings.minBookingIntervalDays ?? 0} onChange={v=>upd("minBookingIntervalDays",v)} min={0} max={30} suffix={` ${t('days')}`}/>
           </Row>
+          <Row compact color={svColor(settings.prepayEnabled)} label="Передоплата 50%" hint="Клієнт оплачує половину ціни за вашим посиланням. Неоплачений запис знімається сам" last={!settings.prepayEnabled}>
+            <Toggle color={svColor(settings.prepayEnabled)} on={!!settings.prepayEnabled} onChange={v=>upd("prepayEnabled",v)}/>
+          </Row>
+          {settings.prepayEnabled && (() => {
+            const link = settings.prepayLink || "";
+            const bad = link && !/^https:\/\/[^\s]{4,}$/.test(link);
+            return (
+              <div style={{padding:"4px 2px 2px"}}>
+                <input value={link} maxLength={300} inputMode="url" placeholder="https://send.monobank.ua/…" onChange={e=>upd("prepayLink",e.target.value.trim())}
+                  style={{padding:"10px 12px",borderRadius:10,border:`1px solid ${bad?RED:BORDER}`,background:"rgba(0,0,0,0.18)",color:TEXT,fontSize:16,fontFamily:"inherit",width:"100%",boxSizing:"border-box"}}/>
+                <div style={{fontSize:11,color:bad?RED:FAINT,margin:"5px 2px 0",lineHeight:1.35}}>{bad ? "Посилання має починатися з https://" : "Посилання на оплату (Monobank, LiqPay). Оплату позначаєте в записі; повернення — самі"}</div>
+              </div>
+            );
+          })()}
         </div>
       );
 

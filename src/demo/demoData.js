@@ -146,6 +146,7 @@ export function buildDemoTree() {
       ...extra,
     };
     if (b.status === "pending") delete b.createdBy; // запис створив сам клієнт
+    if (b.payStatus === "awaiting") { b.prepayAmount = Math.round((SERVICES.find((x) => x.id === svc)?.price || 600) * 0.5 / 10) * 10; b.payDueAt = nowTs + 2 * 3600000; }
     (bookings[st.uid] ||= {})[id] = b;
     (occ[date] ||= []).push([startMin, startMin + durMin]);
     list.push({ uid: st.uid, b });
@@ -189,6 +190,7 @@ export function buildDemoTree() {
       } else if (d >= 2 && rnd() < 0.14) {
         // запис клієнта, що чекає підтвердження
         extra.status = "pending";
+        extra.payStatus = "awaiting"; // передоплата (демо: увімкнено)
         extra.studentNote = STUDENT_NOTES[Math.floor(rnd() * STUDENT_NOTES.length)];
       }
       if (start >= 17 * 60 && rnd() < 0.3) extra.surcharge = 100;
@@ -380,7 +382,7 @@ export function buildDemoTree() {
     hourHeightPx: 60, autoHourHeight: true,
     lunchEnabled: true, lunchStart: 13, lunchEnd: 14,
     weekSchedule: [weekday, weekday, weekday, weekday, weekday, { enabled: true, start: 10, end: 16, lunchEnabled: false, lunchStart: 13, lunchEnd: 14 }, { enabled: false, start: 9, end: 18, lunchEnabled: false, lunchStart: 13, lunchEnd: 14 }],
-    dateOverrides: [], pendingEnabled: true, lockPastBookings: false,
+    dateOverrides: [], pendingEnabled: true, lockPastBookings: false, prepayEnabled: true, prepayLink: "https://send.monobank.ua/",
     packages: [{ id: "pk1", name: "5 записів", count: 5, days: 90, price: 2500, serviceIds: [] }],
     intake: { enabled: true, fields: [
       { id: "f1", label: "Що хочете отримати від запису?", type: "text", required: false },

@@ -1824,6 +1824,11 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
       }, 2000);
       return;
     }
+    if (action === "markPaid") {
+      setBookings(bs=>bs.map(x=>x.id===b.id?{...x,payStatus:"paid",paidAt:Date.now()}:x));
+      if (b.userId) update(iRef(`bookings/${b.userId}/${b._fbKey || b.id}`), { payStatus:"paid", paidAt:Date.now() }).catch(()=>{});
+      return;
+    }
     if (action === "noshow")  { setBookings(bs=>bs.map(x=>x.id===b.id?{...x,status:"noshow"}:x)); return; }
     if (action === "attended") { setBookings(bs=>bs.map(x=>x.id===b.id?{...x,status:"confirmed"}:x)); return; }
     if (action === "delete")  setBookings(bs=>bs.filter(x=>x.id!==b.id));
@@ -2807,7 +2812,7 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
                 const handleH = Math.min(12, Math.max(4, Math.floor(height / 6)));
                 // Група: свій колір — бірюзовий, заповнена — червоний
                 const c = gi?.rep ? (gi.members.length >= (Number(origB.groupCap) || 0) ? "hsl(0,72%,56%)" : "hsl(174,72%,42%)") : slotColor(b);
-                const isPending = b.status==="pending" && settings.pendingEnabled;
+                const isPending = b.status==="pending" && (settings.pendingEnabled || b.guest);
                 const isCancelling = cancellingSet.has(b.id);
                 const isBlock = b.type === "block";
                 const isVipSlot = b.type === "vip-slot";

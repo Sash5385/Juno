@@ -316,6 +316,11 @@ await t("instructor saves currency CHF", A, () => update(R(I1, "instructors/inst
 await t("instructor saves unknown currency", X, () => update(R(I1, "instructors/inst1/admin_settings"), { currency: "XYZ" }));
 await t("student changes master currency", X, () => set(R(S1, "instructors/inst1/admin_settings/currency"), "EUR"));
 await t("anonymous reads currency", A, () => get(R(anon, "instructors/inst1/admin_settings/currency")));
+// Передоплата: посилання майстра на оплату — лише https; клієнт сам статус оплати не ставить
+await t("instructor saves https prepay link", A, () => update(R(I1, "instructors/inst1/admin_settings"), { prepayEnabled: true, prepayLink: "https://send.monobank.ua/jar/abc" }));
+await t("instructor saves http prepay link", X, () => set(R(I1, "instructors/inst1/admin_settings/prepayLink"), "http://evil.example/pay"));
+await t("instructor saves javascript: prepay link", X, () => set(R(I1, "instructors/inst1/admin_settings/prepayLink"), "javascript:alert(1)"));
+await t("student changes prepay link", X, () => set(R(S1, "instructors/inst1/admin_settings/prepayLink"), "https://evil.example/pay"));
 console.log("── WORKSPACE (тип акаунта, склад, masterId)");
 await t("owner sets accountType salon", A, () => set(R(I1, "instructors/inst1/admin_settings/accountType"), "salon"));
 await t("owner sets accountType solo", A, () => set(R(I1, "instructors/inst1/admin_settings/accountType"), "solo"));

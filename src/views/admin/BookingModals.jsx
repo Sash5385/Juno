@@ -325,6 +325,37 @@ function BookingModal({ booking, onClose, onAction, settings, bookings, onViewSt
                 </div>
               ); })}
             </div>
+            {/* Гість без Telegram: номер введено вручну — майстер підтверджує запис сам */}
+            {booking.guest && booking.status === "pending" && (
+              <div style={{display:"flex",alignItems:"center",gap:10,padding:"10px 12px",borderRadius:14,
+                background:`color-mix(in srgb,${BLUE} 14%,rgba(255,255,255,0.04))`,border:`1px solid color-mix(in srgb,${BLUE} 38%,transparent)`}}>
+                <div style={{flex:1,minWidth:0}}>
+                  <div style={{fontSize:11,fontWeight:800,letterSpacing:1,color:BLUE,textTransform:"uppercase"}}>Гостьовий запис</div>
+                  <div style={{fontSize:12,color:DIM,fontWeight:600,marginTop:2,lineHeight:1.35}}>Номер не підтверджено — зателефонуйте й підтвердіть</div>
+                </div>
+                <button onClick={() => onAction("confirm", booking)} style={{flexShrink:0,minHeight:40,padding:"0 14px",borderRadius:12,cursor:"pointer",fontFamily:"inherit",fontSize:13,fontWeight:800,
+                  background:`color-mix(in srgb,${GREEN} 22%,transparent)`,border:`1px solid color-mix(in srgb,${GREEN} 50%,transparent)`,color:TEXT}}>Підтвердити</button>
+              </div>
+            )}
+            {/* Передоплата: строк і «Оплату отримано» (сервер ставить payStatus новим записам клієнта) */}
+            {(booking.payStatus === "awaiting" || booking.payStatus === "paid") && (() => {
+              const paid = booking.payStatus === "paid", tc = paid ? GREEN : GOLD;
+              const due = booking.payDueAt ? new Date(booking.payDueAt) : null;
+              const dueTxt = due ? `до ${String(due.getHours()).padStart(2,"0")}:${String(due.getMinutes()).padStart(2,"0")}${due.toDateString() !== new Date().toDateString() ? `, ${due.getDate()} ${_MLABELS[due.getMonth()]}` : ""}` : "";
+              return (
+                <div style={{display:"flex",alignItems:"center",gap:10,padding:"10px 12px",borderRadius:14,
+                  background:`color-mix(in srgb,${tc} 14%,rgba(255,255,255,0.04))`,border:`1px solid color-mix(in srgb,${tc} 38%,transparent)`}}>
+                  <div style={{flex:1,minWidth:0}}>
+                    <div style={{fontSize:11,fontWeight:800,letterSpacing:1,color:tc,textTransform:"uppercase"}}>Передоплата</div>
+                    <div style={{fontSize:13,color:TEXT,fontWeight:700,marginTop:2}}>{paid ? `${money(booking.prepayAmount || 0)} · отримано` : `${money(booking.prepayAmount || 0)} · ${dueTxt}`}</div>
+                  </div>
+                  {!paid && (
+                    <button onClick={() => onAction("markPaid", booking)} style={{flexShrink:0,minHeight:40,padding:"0 14px",borderRadius:12,cursor:"pointer",fontFamily:"inherit",fontSize:13,fontWeight:800,
+                      background:`color-mix(in srgb,${GREEN} 22%,transparent)`,border:`1px solid color-mix(in srgb,${GREEN} 50%,transparent)`,color:TEXT}}>Оплату отримано</button>
+                  )}
+                </div>
+              );
+            })()}
             {!editOpen && !isPastLocked && (
               <button onClick={openEdit} style={{
                 width:"100%",padding:"10px",borderRadius:14,cursor:"pointer",fontFamily:"inherit",

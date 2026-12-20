@@ -1081,6 +1081,9 @@ function AdminApp({ adminUser, ws, onWs }) {
         calBg: settings.calBg ?? "fog",
         calClip: settings.calClip ?? true,
         autoSlots: settings.autoSlots ?? false,
+        // Передоплата: клієнт бачить кнопку оплати за посиланням майстра; сервер ставить payStatus/payDueAt новим записам
+        prepayEnabled: !!(settings.prepayEnabled && /^https:\/\/\S{4,}$/.test(settings.prepayLink || "")),
+        prepayLink: /^https:\/\/\S{4,}$/.test(settings.prepayLink || "") ? settings.prepayLink : null,
       }).catch(() => {});
     }, 800);
   // eslint-disable-next-line react-hooks/exhaustive-deps

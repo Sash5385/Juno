@@ -329,6 +329,8 @@ const DEFAULT_SETTINGS = {
   dateOverrides: [], // [{ date:"2024-06-20", type:"closed"|"custom", start?:9, end?:18, lunchEnabled?:false, reason?:"" }]
   // pending
   pendingEnabled: false, // toggle: requires confirmation
+  prepayEnabled: false, // передоплата 50% за посиланням майстра
+  prepayLink: "",
   // visual
   theme: "dark",     // dark | light
   language: "uk",    // uk | en
