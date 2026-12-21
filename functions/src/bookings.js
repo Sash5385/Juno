@@ -1,11 +1,11 @@
 // Тригер записів: новий, скасування, підтвердження, перенесення.
 // Частина Cloud Functions (точка входу — functions/index.js).
-const { admin, db, fmtDateLong, iRef, isLicenseReadonly, onValueWritten, syncRemindIdx, t } = require("./base");
+const { db, fmtDateLong, iRef, isLicenseReadonly, onValueWritten, syncRemindIdx, t } = require("./base");
 const { buildAdminLink, buildNewBookingBody, buildRescheduleBody, pushAdmin, pushBookingStaff, pushStudent, saveNotification, sendActiveTemplates } = require("./notify");
 const { inviteNextInQueue, queueKeyOf } = require("./queueCore");
 const { buildRescheduleSlotUpdates, buildSlotUpdates, ensureGroupSeat, freeBookingSlots } = require("./slotOps");
 const { consumePackage, releasePackage } = require("./packages");
-const { PRICE_AUDIT_ONLY, auditBookingPrice, isRealReschedule, rejectStudentBookingReason } = require("./bookingRules");
+const { PRICE_AUDIT_ONLY, auditBookingPrice, guestKindOf, isRealReschedule, rejectStudentBookingReason } = require("./bookingRules");
 const { dueKey, prepayFieldsFor } = require("./prepay");
 
 exports.onBookingChanged = onValueWritten(
@@ -93,12 +93,7 @@ exports.onBookingChanged = onValueWritten(
         }
         if (!pay) pay = await prepayFieldsFor(iid, after).catch((e) => { console.error("prepayFieldsFor failed", e?.message || e); return null; });
         // Гість без Telegram (анонімний вхід, лише введений номер) — запис підтверджує майстер
-        if (!uid.startsWith("tg_") && !uid.startsWith("guest_")) {
-          const u = await admin.auth().getUser(uid).catch(() => null);
-          if (u && !u.providerData?.length && !u.email && !u.phoneNumber) {
-            await iRef(iid, `bookings/${uid}/${bookingId}`).update({ guest: true }).catch(() => {});
-          }
-        }
+        if ((await guestKindOf(uid)) === "anon") await iRef(iid, `bookings/${uid}/${bookingId}`).update({ guest: true }).catch(() => {});
         if (pay) {
           await iRef(iid, `bookings/${uid}/${bookingId}`).update(pay).catch(() => {});
           if (pay.payDueAt) await db.ref(`system/payDue/${dueKey(iid, uid, bookingId)}`).set(pay.payDueAt).catch(() => {});
