@@ -1,5 +1,5 @@
 import { useState, useEffect, useContext } from "react";
-import { ref, get, set, update, remove } from "firebase/database";
+import { ref, get, set, remove } from "firebase/database";
 import { db, auth } from "../firebase";
 import { ThemeContext } from "../theme.js";
 import { useConfirm } from "../ConfirmModal";
@@ -65,8 +65,9 @@ export default function SalonSection({ settings, upd }) {
     if (!token) { setMsg("Вставте посилання-запрошення або код."); return; }
     const inv = (await get(ref(db, `salon_invites/${token}`))).val();
     if (!inv || inv.expiresAt < Date.now() || inv.usedBy) { setMsg("Запрошення недійсне, прострочене або вже використане."); return; }
-    // Одним записом: місце в салоні + позначка «запрошення використане» (код видно на публічній сторінці, тож він одноразовий)
-    await update(ref(db), { [`salons/${inv.salon}/masters/${uid}`]: token, [`salon_invites/${token}/usedBy`]: uid });
+    // Код видно на публічній сторінці салону, тож він одноразовий: спершу забираємо запрошення, потім займаємо місце
+    await set(ref(db, `salon_invites/${token}/usedBy`), uid);
+    await set(ref(db, `salons/${inv.salon}/masters/${uid}`), token);
     try { localStorage.removeItem(INVITE_KEY); } catch { /* ok */ }
     setCode("");
     upd("salonSlug", inv.salon);

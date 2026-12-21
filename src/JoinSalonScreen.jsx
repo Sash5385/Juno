@@ -2,7 +2,7 @@ import { useState, useEffect, lazy, Suspense } from "react";
 import { Hint } from "./ui";
 import { useConfirm } from "./ConfirmModal";
 const MasterOverrides = lazy(() => import("./views/MasterOverrides"));
-import { ref, get, set, update, remove } from "firebase/database";
+import { ref, get, set, remove } from "firebase/database";
 import { signOut } from "firebase/auth";
 import { db, auth } from "./firebase";
 import { FOG_STYLE } from "./uiStyles";
@@ -41,11 +41,9 @@ export function JoinSalonScreen({ token, onDone, onCancel }) {
     if (!uid || !info || !name.trim()) return;
     setBusy(true); setErr("");
     try {
-      // Одним записом: рядок у складі + позначка «запрошення використане» (правила пускають лише так — посилання одноразове)
-      await update(ref(db), {
-        [`instructors/${info.iid}/staff/${uid}`]: { ...masterRow(name, colorForUid(uid)), inviteToken: token },
-        [`workspace_invites/${token}/usedBy`]: uid,
-      });
+      // Посилання одноразове: спершу забираємо запрошення (вдається лише першому), потім правила пускають у склад
+      await set(ref(db, `workspace_invites/${token}/usedBy`), uid);
+      await set(ref(db, `instructors/${info.iid}/staff/${uid}`), { ...masterRow(name, colorForUid(uid)), inviteToken: token });
       await set(ref(db, `staff_index/${uid}`), { iid: info.iid, at: Date.now() });
       forgetWorkspaceInvite();
       onDone({ iid: info.iid, name: name.trim(), salonName: info.salonName });
