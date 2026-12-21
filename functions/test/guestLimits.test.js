@@ -50,3 +50,14 @@ test("не більше 20 гостьових записів на годину �
   for (let i = 0; i < 20; i++) assert.equal(await rejectStudentBookingReason("i3", `tg_${100 + i}`, bk(`+38050${String(1000000 + i)}`)), null);
   assert.equal(await rejectStudentBookingReason("i3", "tg_999", bk("+380507770000")), "rate-limit");
 });
+
+test("передоплата — від ціни послуги на сервері, а не від ціни з клієнта", async () => {
+  const { prepayFieldsFor } = require("../src/prepay");
+  setAt("instructors/i4/admin_data/services", [{ id: "s1", price: 600, duration: 60 }]);
+  setAt("instructors/i4/admin_settings", { prepayEnabled: true, prepayLink: "https://send.monobank.ua/jar/x" });
+  const f = await prepayFieldsFor("i4", "anon1", { ...bk("+380501112233"), serviceId: "s1", price: 0 });
+  assert.equal(f.payStatus, "awaiting");
+  assert.equal(f.prepayAmount, 300);
+  setAt("instructors/i4/admin_settings/prepayEnabled", false);
+  assert.equal(await prepayFieldsFor("i4", "anon1", { ...bk("+380501112233"), serviceId: "s1", price: 600 }), null);
+});

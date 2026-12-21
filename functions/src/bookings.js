@@ -91,7 +91,10 @@ exports.onBookingChanged = onValueWritten(
           const old = (await iRef(iid, `bookings/${uid}/${after.rescheduledFrom}`).get().catch(() => null))?.val();
           if (old?.payStatus === "paid") pay = { payStatus: "paid", prepayAmount: old.prepayAmount || null, paidAt: old.paidAt || null };
         }
-        if (!pay) pay = await prepayFieldsFor(iid, after).catch((e) => { console.error("prepayFieldsFor failed", e?.message || e); return null; });
+        // Пакет, який сервер не зміг списати (packageError), передоплати не скасовує
+        let pb = after;
+        if (after.packageId && (await iRef(iid, `bookings/${uid}/${bookingId}/packageError`).get().catch(() => null))?.val()) pb = { ...after, packageId: null, packageUseId: null };
+        if (!pay) pay = await prepayFieldsFor(iid, uid, pb).catch((e) => { console.error("prepayFieldsFor failed", e?.message || e); return null; });
         // Гість без Telegram (анонімний вхід, лише введений номер) — запис підтверджує майстер
         if ((await guestKindOf(uid)) === "anon") await iRef(iid, `bookings/${uid}/${bookingId}`).update({ guest: true }).catch(() => {});
         if (pay) {

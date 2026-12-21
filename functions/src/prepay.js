@@ -27,12 +27,15 @@ function payDueAt(createdAt, visitMs) {
 const dueKey = (iid, uid, bookingId) => `${iid}~${uid}~${bookingId}`;
 
 // Поля передоплати для нового запису клієнта або null (вимкнено, без ціни, пакет, перенесення оплаченого)
-async function prepayFieldsFor(iid, after, now = Date.now()) {
+// Сума — від розрахункової ціни сервера (ціні з клієнта не віримо: 0 обійшов би передоплату); послугу не знайдено — від ціни запису
+async function prepayFieldsFor(iid, uid, after, now = Date.now()) {
   if (!after || after.packageId || after.packageUseId || after.groupKey) return null;
-  const amount = prepayAmount(after.price);
-  if (!amount) return null;
   const st = (await iRef(iid, "admin_settings").get().catch(() => null))?.val() || {};
   if (!st.prepayEnabled || !LINK_RE.test(st.prepayLink || "")) return null;
+  const { expectedBookingPrice } = require("./bookingRules");
+  const expected = await expectedBookingPrice(iid, uid, after).catch(() => null);
+  const amount = prepayAmount(expected != null ? expected : after.price);
+  if (!amount) return null;
   const visit = kyivLocalToMs(after.date, after.time);
   if (!Number.isFinite(visit)) return null;
   return { payStatus: "awaiting", prepayAmount: amount, payDueAt: payDueAt(now, visit) };

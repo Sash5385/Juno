@@ -18,7 +18,8 @@ const { readSlotDay } = require("./slotOps");
 // Звірка ціни запису клієнта з цінами послуги (та сама формула, що в клієнті BookTab.jsx).
 // ТИХИЙ РЕЖИМ: лише лог + system/priceAudit, запис не змінюється. Повертає { expected, got } або null.
 const PRICE_AUDIT_ONLY = true;
-async function auditBookingPrice(iid, uid, b) {
+// Розрахункова ціна запису за даними майстра (послуга, знижка, надбавки слота, допуслуги); null — послугу не знайдено
+async function expectedBookingPrice(iid, uid, b) {
   if (b.groupKey) return null;
   const list = (await iRef(iid, "admin_data/services").get()).val();
   const arr = Array.isArray(list) ? list : Object.values(list || {});
@@ -55,7 +56,12 @@ async function auditBookingPrice(iid, uid, b) {
     const base = Math.round(svcPrice * (baseHours / baseDur)) + sur;
     lesson = discount > 0 ? Math.max(0, Math.round(base - discount * baseHours)) : base;
   }
-  const expected = lesson + addonPrice;
+  return lesson + addonPrice;
+}
+
+async function auditBookingPrice(iid, uid, b) {
+  const expected = await expectedBookingPrice(iid, uid, b);
+  if (expected == null) return null;
   const got = Number(b.price) || 0;
   return Math.abs(expected - got) > 1 ? { expected, got } : null;
 }
@@ -101,4 +107,4 @@ async function rejectStudentBookingReason(iid, uid, b, { group = false } = {}) {
 }
 
 // Для інших модулів functions/src
-Object.assign(exports, { PRICE_AUDIT_ONLY, auditBookingPrice, guestKindOf, isRealReschedule, rejectStudentBookingReason });
+Object.assign(exports, { PRICE_AUDIT_ONLY, auditBookingPrice, expectedBookingPrice, guestKindOf, isRealReschedule, rejectStudentBookingReason });
