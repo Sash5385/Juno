@@ -2,7 +2,7 @@ import { useState, useEffect, lazy, Suspense } from "react";
 import { Hint } from "./ui";
 import { useConfirm } from "./ConfirmModal";
 const MasterOverrides = lazy(() => import("./views/MasterOverrides"));
-import { ref, get, set, remove } from "firebase/database";
+import { ref, get, set, update, remove } from "firebase/database";
 import { signOut } from "firebase/auth";
 import { db, auth } from "./firebase";
 import { FOG_STYLE } from "./uiStyles";
@@ -28,7 +28,7 @@ export function JoinSalonScreen({ token, onDone, onCancel }) {
     (async () => {
       try {
         const inv = (await get(ref(db, `workspace_invites/${token}`))).val();
-        if (!inv || !inv.iid || !(inv.expiresAt > Date.now())) return null;
+        if (!inv || !inv.iid || inv.usedBy || !(inv.expiresAt > Date.now())) return null;
         const salonName = (await get(ref(db, `instructors/${inv.iid}/admin_settings/profile/name`)).catch(() => null))?.val() || "салон";
         return { iid: inv.iid, salonName };
       } catch { return null; }
@@ -41,7 +41,11 @@ export function JoinSalonScreen({ token, onDone, onCancel }) {
     if (!uid || !info || !name.trim()) return;
     setBusy(true); setErr("");
     try {
-      await set(ref(db, `instructors/${info.iid}/staff/${uid}`), { ...masterRow(name, colorForUid(uid)), inviteToken: token });
+      // Одним записом: рядок у складі + позначка «запрошення використане» (правила пускають лише так — посилання одноразове)
+      await update(ref(db), {
+        [`instructors/${info.iid}/staff/${uid}`]: { ...masterRow(name, colorForUid(uid)), inviteToken: token },
+        [`workspace_invites/${token}/usedBy`]: uid,
+      });
       await set(ref(db, `staff_index/${uid}`), { iid: info.iid, at: Date.now() });
       forgetWorkspaceInvite();
       onDone({ iid: info.iid, name: name.trim(), salonName: info.salonName });

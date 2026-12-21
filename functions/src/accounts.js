@@ -67,9 +67,11 @@ exports.deleteAccount = onRequest({ region: "europe-west1", cors: true, timeoutS
           JSON.stringify({ iid, deletedAt: Date.now(), deletedBy: caller.uid, data: inst || null }),
           { contentType: "application/json", resumable: false });
       } catch (e) { console.error("deleteAccount: archive failed", e); res.status(500).json({ error: "archive" }); return; }
-      const slug = inst?.admin_settings?.profile?.slug || (await db.ref(`instructor_index/${iid}/slug`).get()).val();
       const upd = { [`instructors/${iid}`]: null, [`instructor_index/${iid}`]: null };
-      if (slug) upd[`slugs/${slug}`] = null;
+      // Звільняємо лише адреси, що справді належать цьому акаунту (slugs/{slug}/iid === iid). Адресу з профілю не беремо на віру:
+      // майстер міг вписати туди чужу адресу і, видаливши себе, звільнити її для перехоплення.
+      const own = (await db.ref("slugs").orderByChild("iid").equalTo(iid).get()).val() || {};
+      for (const s of Object.keys(own)) upd[`slugs/${s}`] = null;
       upd[`payment_test/${iid}`] = null;
       upd[`passkeys/${iid}`] = null;
       await db.ref().update(upd);

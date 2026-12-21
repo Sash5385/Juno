@@ -5,20 +5,20 @@ service firebase.storage {
       allow read: if true;
       allow write: if request.auth != null && request.auth.uid == iid
         && request.resource.size < 5 * 1024 * 1024
-        && request.resource.contentType.matches('image/.*');
+        && request.resource.contentType.matches('image/(jpeg|png|webp)');
     }
     match /instructors/{iid}/gallery/{file} {
       allow read: if true;
       allow write, delete: if request.auth != null && request.auth.uid == iid
         && (request.resource == null || (request.resource.size < 5 * 1024 * 1024
-          && request.resource.contentType.matches('image/.*')));
+          && request.resource.contentType.matches('image/(jpeg|png|webp)')));
     }
     // Портфоліо майстрів салону (master_settings/{mid}/works). Поки що завантажує лише власник простору.
     match /instructors/{iid}/works/{mid}/{file} {
       allow read: if true;
       allow write, delete: if request.auth != null && request.auth.uid == iid
         && (request.resource == null || (request.resource.size < 2 * 1024 * 1024
-          && request.resource.contentType.matches('image/.*')));
+          && request.resource.contentType.matches('image/(jpeg|png|webp)')));
     }
   }
 }
