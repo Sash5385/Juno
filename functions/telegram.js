@@ -6,7 +6,7 @@
 //   webhook на /start {code} пише instructors/{iid}/users/{uid}/telegram = { chatId, at } і tg_chats/{chatId}/{iid~uid}.
 // Нагадування в Telegram — функція тарифу (Про або доплата до Соло): без неї tgSendToStudent нічого не шле.
 // Вхід клієнта через Telegram (loginHandler): кабінет просить код (action start) → відкриває t.me/{bot}?start=login_{code}
-//   → бот просить підтвердити кнопкою «✅ Увійти в Juno» → кабінет опитує (action poll) і отримує custom token
+//   → бот просить обрати число з екрана входу (одна з трьох кнопок) → кабінет опитує (action poll) і отримує custom token
 //   Firebase для uid tg_{id користувача Telegram}. Вузли tg_logins/{code} і tg_login_wait/{chatId} — лише сервер.
 const admin = require("firebase-admin");
 const crypto = require("crypto");
@@ -89,13 +89,14 @@ async function handleWebhook(req, res) {
     const login = text.match(/^\/start\s+login_([A-Za-z0-9]{32})$/);
     if (login) { await loginStart(token, chatId, msg.from, login[1], L); res.status(200).send("ok"); return; }
     const wait = (await db().ref(`tg_login_wait/${chatId}`).get()).val();
-    // Гостьовий запис: клієнт ділиться СВОЇМ контактом (кнопка request_contact) — беремо номер, лише якщо контакт його власний
-    if (wait && wait.contact && msg.contact) {
+    // Спершу людина обирає число з екрана, що почав вхід (захист від підсунутого посилання); хибне — код згорає
+    if (wait && Array.isArray(wait.pins) && wait.pins.includes(text)) { await loginPin(token, chatId, msg.from, wait, text, L); res.status(200).send("ok"); return; }
+    // Гостьовий запис: лише ПІСЛЯ правильного числа клієнт ділиться СВОЇМ контактом (кнопка request_contact) — беремо номер, лише якщо контакт його власний
+    if (wait && wait.contact && wait.pinOk && msg.contact) {
       const own = msg.contact.user_id && msg.contact.user_id === msg.from?.id;
       await loginConfirm(token, chatId, msg.from, wait, L, own ? msg.contact.phone_number : null);
       res.status(200).send("ok"); return;
     }
-    if (wait && text === wait.label) { await loginConfirm(token, chatId, msg.from, wait, L); res.status(200).send("ok"); return; }
 
     const m = text.match(/^\/start(?:\s+([A-Za-z0-9]{16,40}))?$/);
     if (m && m[1]) {
@@ -131,24 +132,51 @@ async function handleWebhook(req, res) {
 }
 
 // ── Вхід клієнта через Telegram ──
-const loginLabel = (L) => t(L, "✅ Увійти в Juno");
+// /start login_{code}: бот показує три числа, одне з них — на екрані, що почав вхід. Той, кому підсунули чуже посилання,
+// екрана нападника не бачить, тож обрати правильне не зможе; хибне число — код згорає.
+const loginExpired = (L) => t(L, "Посилання для входу застаріло. Поверніться в застосунок і натисніть «Увійти через Telegram» ще раз.");
+const loginValid = (c, from) => c && !c.tgId && c.pin && Date.now() - (c.at || 0) < LOGIN_TTL_MS && from?.id;
+function loginChoices(pin) {
+  const set = new Set([pin]);
+  while (set.size < 3) set.add(10 + crypto.randomInt(90));
+  return [...set].map(String).sort(() => crypto.randomInt(3) - 1);
+}
 
-// /start login_{code}: просимо підтвердити вхід кнопкою (захист від чужого посилання на вхід)
 async function loginStart(token, chatId, from, code, L) {
   const c = (await db().ref(`tg_logins/${code}`).get()).val();
-  if (!c || c.tgId || !(Date.now() - (c.at || 0) < LOGIN_TTL_MS) || !from?.id) {
-    await reply(token, chatId, t(L, "Посилання для входу застаріло. Поверніться в застосунок і натисніть «Увійти через Telegram» ще раз."));
-    return;
-  }
-  const contact = !!c.contact;
-  const label = contact ? t(L, "📱 Поділитися номером") : loginLabel(L);
-  await db().ref(`tg_login_wait/${chatId}`).set({ code, label, at: Date.now(), ...(contact ? { contact: true } : {}) });
+  if (!loginValid(c, from)) { await reply(token, chatId, loginExpired(L)); return; }
+  const pins = loginChoices(c.pin);
+  await db().ref(`tg_login_wait/${chatId}`).set({ code, pins, at: Date.now(), ...(c.contact ? { contact: true } : {}) });
   await tgApi(token, "sendMessage", {
     chat_id: chatId,
-    text: contact
-      ? t(L, "Щоб підтвердити запис, поділіться номером кнопкою нижче. Якщо ви зараз не записуєтесь у Juno — нічого не натискайте.")
-      : t(L, "Підтвердіть вхід у Juno кнопкою нижче. Якщо ви зараз не входите в Juno — нічого не натискайте."),
-    reply_markup: { keyboard: [[contact ? { text: label, request_contact: true } : { text: label }]], one_time_keyboard: true, resize_keyboard: true },
+    text: t(L, "Оберіть число, яке ви бачите на екрані входу в Juno. Якщо ви зараз самі не входите в Juno — нічого не натискайте."),
+    reply_markup: { keyboard: [pins.map((p) => ({ text: p }))], one_time_keyboard: true, resize_keyboard: true },
+  }).catch(() => {});
+}
+
+async function loginPin(token, chatId, from, wait, chosen, L) {
+  const ref = db().ref(`tg_logins/${wait.code}`);
+  const c = (await ref.get()).val();
+  const done = { reply_markup: { remove_keyboard: true } };
+  if (!loginValid(c, from)) {
+    await db().ref(`tg_login_wait/${chatId}`).remove().catch(() => {});
+    await tgApi(token, "sendMessage", { chat_id: chatId, text: loginExpired(L), ...done }).catch(() => {});
+    return;
+  }
+  if (String(c.pin) !== chosen) {
+    await db().ref(`tg_login_wait/${chatId}`).remove().catch(() => {});
+    await ref.remove().catch(() => {}); // хибне число: код згорає, вгадувати далі не можна
+    await tgApi(token, "sendMessage", { chat_id: chatId, text: t(L, "Число не збігається, вхід скасовано. Якщо ви входили самі — почніть вхід у застосунку ще раз."), ...done }).catch(() => {});
+    return;
+  }
+  if (!wait.contact) { await loginConfirm(token, chatId, from, wait, L); return; }
+  // Гостьовий запис: число правильне — тепер просимо поділитися номером
+  const label = t(L, "📱 Поділитися номером");
+  await db().ref(`tg_login_wait/${chatId}`).set({ code: wait.code, contact: true, pinOk: true, at: Date.now() });
+  await tgApi(token, "sendMessage", {
+    chat_id: chatId,
+    text: t(L, "Щоб підтвердити запис, поділіться номером кнопкою нижче. Якщо ви зараз не записуєтесь у Juno — нічого не натискайте."),
+    reply_markup: { keyboard: [[{ text: label, request_contact: true }]], one_time_keyboard: true, resize_keyboard: true },
   }).catch(() => {});
 }
 
@@ -157,8 +185,8 @@ async function loginConfirm(token, chatId, from, wait, L, phone = null) {
   const ref = db().ref(`tg_logins/${wait.code}`);
   const c = (await ref.get()).val();
   const done = { reply_markup: { remove_keyboard: true } };
-  if (!c || c.tgId || !(Date.now() - (c.at || 0) < LOGIN_TTL_MS) || !from?.id) {
-    await tgApi(token, "sendMessage", { chat_id: chatId, text: t(L, "Посилання для входу застаріло. Поверніться в застосунок і натисніть «Увійти через Telegram» ще раз."), ...done }).catch(() => {});
+  if (!loginValid(c, from)) {
+    await tgApi(token, "sendMessage", { chat_id: chatId, text: loginExpired(L), ...done }).catch(() => {});
     return;
   }
   const name = [from.first_name, from.last_name].filter(Boolean).join(" ").slice(0, 60);
@@ -167,7 +195,7 @@ async function loginConfirm(token, chatId, from, wait, L, phone = null) {
   await tgApi(token, "sendMessage", { chat_id: chatId, text: wait.contact ? t(L, "✅ Номер отримано. Поверніться в Juno — запис завершиться сам.") : t(L, "✅ Вхід підтверджено. Поверніться в застосунок Juno."), ...done }).catch(() => {});
 }
 
-// POST { action: "start", contact? } → { code, bot }; POST { action: "poll", code } → { pending } | { token, name, phone } | 410
+// POST { action: "start", contact? } → { code, bot, pin }; POST { action: "poll", code } → { pending } | { token, name, phone } | 410
 // contact: true — гостьовий запис: бот просить поділитися номером (request_contact), номер віддаємо разом із токеном
 async function loginHandler(req, res, createToken) {
   if (req.method !== "POST") { res.status(405).json({ error: "method" }); return; }
@@ -176,11 +204,12 @@ async function loginHandler(req, res, createToken) {
   const action = req.body?.action;
   if (action === "start") {
     const code = crypto.randomBytes(16).toString("hex"); // 32 символи, 128 біт
-    await db().ref(`tg_logins/${code}`).set({ at: Date.now(), ...(req.body?.contact === true ? { contact: true } : {}) });
+    const pin = 10 + crypto.randomInt(90); // число для звірки в боті (показує лише екран, що почав вхід)
+    await db().ref(`tg_logins/${code}`).set({ at: Date.now(), pin, ...(req.body?.contact === true ? { contact: true } : {}) });
     // Прибирання прострочених кодів (вузол лише сервера, тож чистимо тут)
     const old = await db().ref("tg_logins").orderByChild("at").endAt(Date.now() - LOGIN_TTL_MS).limitToFirst(20).get().catch(() => null);
     if (old?.exists()) await Promise.all(Object.keys(old.val()).map((k) => db().ref(`tg_logins/${k}`).remove().catch(() => {})));
-    res.json({ code, bot: username });
+    res.json({ code, bot: username, pin: String(pin) });
     return;
   }
   if (action === "poll") {

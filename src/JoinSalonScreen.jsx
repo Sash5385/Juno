@@ -28,7 +28,7 @@ export function JoinSalonScreen({ token, onDone, onCancel }) {
     (async () => {
       try {
         const inv = (await get(ref(db, `workspace_invites/${token}`))).val();
-        if (!inv || !inv.iid || !(inv.expiresAt > Date.now())) return null;
+        if (!inv || !inv.iid || inv.usedBy || !(inv.expiresAt > Date.now())) return null;
         const salonName = (await get(ref(db, `instructors/${inv.iid}/admin_settings/profile/name`)).catch(() => null))?.val() || "салон";
         return { iid: inv.iid, salonName };
       } catch { return null; }
@@ -41,6 +41,8 @@ export function JoinSalonScreen({ token, onDone, onCancel }) {
     if (!uid || !info || !name.trim()) return;
     setBusy(true); setErr("");
     try {
+      // Посилання одноразове: спершу забираємо запрошення (вдається лише першому), потім правила пускають у склад
+      await set(ref(db, `workspace_invites/${token}/usedBy`), uid);
       await set(ref(db, `instructors/${info.iid}/staff/${uid}`), { ...masterRow(name, colorForUid(uid)), inviteToken: token });
       await set(ref(db, `staff_index/${uid}`), { iid: info.iid, at: Date.now() });
       forgetWorkspaceInvite();

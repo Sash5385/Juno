@@ -11,6 +11,10 @@ on:
         required: false
         default: ""
 
+# Мінімальні права GITHUB_TOKEN (деплой його не використовує)
+permissions:
+  contents: read
+
 jobs:
   tests:
     uses: ./.github/workflows/tests.yml
