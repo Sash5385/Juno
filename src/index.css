@@ -200,3 +200,33 @@ code {
   #settings-side .ss-txt b { font-size: 13.5px; }
   #settings-side .ss-txt span { font-size: 11.5px; color: rgba(255,255,255,0.55); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 }
+
+/* Картка клієнта: мобільний — стовпчик; ПК — дві рівні колонки + рядок кнопок керування */
+.stu-det,.stu-det-col{display:flex;flex-direction:column;gap:10px}
+@media (min-width:900px){
+  .stu-det{display:grid;grid-template-columns:1fr 1fr;gap:16px 20px;max-width:1040px;width:100%;margin:0 auto;align-items:start}
+  .stu-det-foot{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
+  .stu-det-btns{display:contents!important}
+  .stu-det-btns>button,.stu-det-foot>button{margin-top:0}
+  .stu-det-foot>button{border:1px solid rgba(239,68,68,0.3)!important}
+}
+/* Кнопки форми клієнта: дві рівні; на ПК — на всю ширину під колонками */
+.stu-det-foot2{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+@media (min-width:900px){ .stu-det-foot2{grid-column:1/-1;gap:20px} }
+/* ПК: картка клієнта і «Новий клієнт» — вікно по центру замість шторки на всю ширину */
+@media (min-width:900px){ .pc-center-scrim{align-items:center!important;padding:24px} .pc-center-box{max-width:var(--pcw,1040px);border-radius:28px!important;max-height:88vh!important} .pc-center-box .modal-grabber{display:none} }
+@media (min-width:900px){ .stu-det.stu-det-g{align-items:stretch} .stu-det-g>*{order:0!important} }
+/* Картка клієнта на ПК: колонки однакової висоти — плитки статистики зліва й останній блок справа тягнуться */
+@media (min-width:900px){ .stu-det{align-items:stretch} .stu-det:not(.stu-det-g)>.stu-det-col:nth-child(2)>:last-child{flex-grow:1} .stu-det:not(.stu-det-g)>.stu-det-col:first-child>:first-child{flex-grow:1} .stu-det:not(.stu-det-g)>.stu-det-col:first-child>:first-child>div{display:flex;flex-direction:column;justify-content:center} }
+/* Вікно послуги: мобільний — стовпчик (порядок через order); ПК — рівна сітка 2 колонки, рядки однакової висоти */
+.svc-form{display:flex;flex-direction:column;gap:10px}
+@media (min-width:900px){
+  .svc-form{display:grid;grid-template-columns:1fr 1fr;gap:14px 20px;max-width:1040px;margin:0 auto;align-items:stretch;
+    grid-template-areas:"prev color" "name dur" "next rebook" "group buffer" "addons addons"}
+  .svc-form>*{order:0!important}
+}
+/* Легенда календаря статистики: 2×2 на телефоні, 4 в ряд на ширших екранах */
+.cal-leg{grid-template-columns:1fr 1fr}
+@media (min-width:600px){ .cal-leg{grid-template-columns:repeat(4,minmax(0,1fr))} }
+/* Послуги на ПК: 4 картки в ряд замість 2 */
+@media (min-width:900px){ .svc-fog-grid{grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:10px!important} }

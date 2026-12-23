@@ -17,6 +17,9 @@ import { FOG_STYLE } from "./uiStyles";
 import { ACCOUNT_SOLO, ACCOUNT_SALON, ownerRow } from "./workspace";
 import { passkeysSupported, loginWithPasskey, passkeyErrorText, shouldAutoPasskey } from "./passkeys";
 import { LEGAL_READY } from "./legal.js";
+import LangSwitch from "./i18n/LangSwitch";
+// Кнопка мови в стилі «Змінити роль»
+const LG_LANG = { minHeight: 32, borderRadius: 999, padding: "5px 12px", fontSize: 13, fontWeight: 700, color: "#f1f2f4", background: "rgba(255,255,255,.12)", border: "1px solid rgba(255,255,255,.22)", backdropFilter: "blur(8px)", WebkitBackdropFilter: "blur(8px)" };
 import { tariffPrice } from "./pricing.js";
 
 // Вендор SaaS (ви) — бачить усіх майстрів замість власного кабінету.
@@ -188,6 +191,7 @@ export function LoginScreen() {
       <div className="lg-bg" aria-hidden="true"><i/><i/><i/></div>
       {!loginRole ? (
         <>
+          <div className="lg-lang-fix"><LangSwitch style={LG_LANG}/></div>
           <div className="lg-sch" aria-hidden="true">
             <img className="s3" src={import.meta.env.BASE_URL + "login-schedule.jpg"} alt=""/>
             <img className="s2" src={import.meta.env.BASE_URL + "login-schedule.jpg"} alt=""/>
@@ -200,7 +204,7 @@ export function LoginScreen() {
             <div className="lg-sub">Оберіть, щоб продовжити</div>
             <button type="button" className="lg-tile" onClick={() => pickRole("admin")}>
               <span className="lg-tile-ic lg-ic-a"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="5" rx="2"/><rect x="13" y="11" width="8" height="10" rx="2"/><rect x="3" y="14" width="8" height="7" rx="2"/></svg></span>
-              <span className="lg-tile-tx"><b>Я адміністратор</b><small>Салон, команда, звіти</small></span>
+              <span className="lg-tile-tx"><b>Я адміністратор</b><small>Салон, майстри, звіти</small></span>
               <span className="lg-tile-ar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></span>
             </button>
             <button type="button" className="lg-tile" onClick={() => pickRole("master")}>
@@ -216,7 +220,10 @@ export function LoginScreen() {
         </>
       ) : (
       <div className="lg-card">
-        <button type="button" className="lg-back" onClick={resetRole}>Змінити роль</button>
+        <div className="lg-top">
+          <button type="button" className="lg-back" onClick={resetRole}>Змінити роль</button>
+          <LangSwitch style={LG_LANG}/>
+        </div>
         <div className="lg-head">
           <img className="lg-logo" src={import.meta.env.BASE_URL + "icon-192.png"} alt="Juno"/>
           <div className="lg-title">Juno</div>
@@ -321,8 +328,11 @@ export function InstructorSetupScreen({ onDone }) {
   // Стиль «Туман» — як у решті застосунку (локальні токени перекривають модульні)
   const T = FOG_STYLE.theme;
   const { BG_DEEP, SURFACE, SURF_HI, BORDER, TEXT, DIM, SO } = T;
-  const INP = { width:"100%", background:"rgba(255,255,255,0.06)", border:`1px solid ${BORDER}`, borderRadius:10, padding:"10px 14px", color:TEXT, fontSize:14, outline:"none", boxSizing:"border-box" };
   const LBL = { fontSize:12, color:DIM, marginBottom:6 };
+  // Рядок списку: підпис ліворуч, поле праворуч (прозоре)
+  const ROW = { display:"flex", alignItems:"center", gap:12, minHeight:52, padding:"0 14px", borderBottom:`1px solid ${BORDER}`, cursor:"text" };
+  const RL = { fontSize:15, color:TEXT, flexShrink:0, whiteSpace:"nowrap", width:104 };
+  const RI = { flex:1, minWidth:0, background:"transparent", border:"none", outline:"none", color:TEXT, fontSize:16, padding:"14px 0", fontFamily:"inherit" };
   const BTN = `linear-gradient(145deg,${T.ACC_HI},${T.ACCENT})`;
   const [name,       setName]       = useState("");
   const [phone,      setPhone]      = useState("");
@@ -406,12 +416,12 @@ export function InstructorSetupScreen({ onDone }) {
 
   return (
     <div style={{ minHeight:"100vh", background:FOG_STYLE.wrap, display:"flex", alignItems:"center", justifyContent:"center", padding:"20px", paddingTop:"calc(20px + env(safe-area-inset-top, 0px))", paddingBottom:"calc(20px + env(safe-area-inset-bottom, 0px))" }}>
-      <div style={{ background:SURFACE, backdropFilter:"blur(16px)", WebkitBackdropFilter:"blur(16px)", borderRadius:20, padding:"32px 28px", width:"100%", maxWidth:400, boxShadow:SO, border:`1px solid ${BORDER}` }}>
+      <div style={{ background:SURFACE, backdropFilter:"blur(16px)", WebkitBackdropFilter:"blur(16px)", borderRadius:20, padding:"32px clamp(16px,5vw,28px)", width:"100%", maxWidth:400, boxShadow:SO, border:`1px solid ${BORDER}` }}>
         <button onClick={() => signOut(auth).catch(() => {})} disabled={saving} style={{ background:"none", border:"none", color:DIM, fontSize:13, fontWeight:700, cursor:"pointer", padding:"0 0 12px", fontFamily:"inherit" }}>← Назад</button>
         <div style={{ textAlign:"center", marginBottom:28 }}>
           <img src={import.meta.env.BASE_URL + "icon-192.png"} alt="Juno" style={{width:64,height:64,borderRadius:"50%",marginBottom:10,boxShadow:"-3px 5px 14px rgba(0,0,0,0.45)"}}/>
           <div style={{ fontSize:20, fontWeight:800, color:TEXT }}>Налаштування профілю</div>
-          <Hint style={{marginTop:6}}>Заповніть інформацію про себе — клієнти побачать її при записі</Hint>
+          <Hint style={{marginTop:6}}>Профіль — ваша візитка: його бачить кожен клієнт, який записується до вас</Hint>
         </div>
 
         <div style={{ marginBottom:14 }}>
@@ -424,35 +434,38 @@ export function InstructorSetupScreen({ onDone }) {
               }}>{l}</button>
             ))}
           </div>
-          <div style={{ fontSize:11, color:DIM, marginTop:6 }}>
+          <div style={{ fontSize:13, lineHeight:1.4, color:DIM, marginTop:8 }}>
             {accountType===ACCOUNT_SALON ? "Кілька майстрів в одному акаунті: у кожного свій календар, клієнти спільні. Майстрів додасте пізніше." : "Ви працюєте самі: один календар, свої клієнти."}
           </div>
         </div>
-        <div style={{ marginBottom:14 }}>
-          <div style={LBL}>{accountType===ACCOUNT_SALON ? "Назва салону *" : "Ім'я та прізвище *"}</div>
-          <input value={name} onChange={e=>handleNameChange(e.target.value)} placeholder={accountType===ACCOUNT_SALON ? "Салон Краса" : "Олександр Коваленко"} style={INP}/>
-        </div>
-        <div style={{ marginBottom:14 }}>
-          <div style={LBL}>Телефон *</div>
-          <PhoneField value={phone} onChange={setPhone} inputStyle={INP}/>
-        </div>
-        <div style={{ marginBottom:14 }}>
-          <div style={LBL}>Адреса в посиланні * (мін. 3 символи)</div>
-          <div style={{ display:'flex', alignItems:'center', background:BG_DEEP, border:`1px solid ${slugError?ACCENT:BORDER}`, borderRadius:10, overflow:'hidden' }}>
-            <span style={{ padding:'10px 8px 10px 14px', color:DIM, fontSize:12, flexShrink:0, userSelect:'none' }}>i/</span>
-            <input value={slug} onChange={e=>handleSlugChange(e.target.value)} placeholder="ivan-marchenko"
-              style={{ ...INP, border:'none', borderRadius:0, padding:'10px 14px 10px 0', flex:1, minWidth:0 }}/>
+        {/* Поля — єдиний список у стилі iOS: підпис ліворуч, значення поруч */}
+        <div style={{ background:BG_DEEP, border:`1px solid ${slugError?ACCENT:BORDER}`, borderRadius:14, overflow:"hidden" }}>
+          <label style={ROW}>
+            <span style={RL}>{accountType===ACCOUNT_SALON ? "Назва *" : "Ім'я *"}</span>
+            <input value={name} onChange={e=>handleNameChange(e.target.value)} placeholder={accountType===ACCOUNT_SALON ? "Салон Краса" : "Олександр Коваленко"} style={RI}/>
+          </label>
+          <div style={ROW}>
+            <span style={RL}>Телефон *</span>
+            <PhoneField value={phone} onChange={setPhone} placeholder="Номер" style={{ flex:1 }} inputStyle={RI}/>
           </div>
-          {slugError && <div style={{ fontSize:11, color:ACCENT, marginTop:4 }}>{slugError}</div>}
-          {!slugError && slug.length >= 3 && <div style={{ fontSize:11, color:DIM, marginTop:4 }}>Посилання: /i/{slug}</div>}
+          <label style={ROW}>
+            <span style={RL}>Посилання *</span>
+            <span style={{ display:"flex", alignItems:"center", flex:1, minWidth:0 }}>
+              <span style={{ color:DIM, fontSize:16, flexShrink:0, userSelect:"none" }}>i/</span>
+              <input value={slug} onChange={e=>handleSlugChange(e.target.value)} placeholder="ivan-marchenko" style={RI}/>
+            </span>
+          </label>
+          <label style={ROW}>
+            <span style={RL}>Місто</span>
+            <input value={address} onChange={e=>setAddress(e.target.value)} placeholder="Київ, вул. Хрещатик" style={RI}/>
+          </label>
+          <label style={{ ...ROW, borderBottom:"none" }}>
+            <span style={RL}>Досвід, років</span>
+            <input value={experience} onChange={e=>setExperience(e.target.value)} placeholder="5" type="number" min="0" max="50" style={RI}/>
+          </label>
         </div>
-        <div style={{ marginBottom:14 }}>
-          <div style={LBL}>Місто / Адреса</div>
-          <input value={address} onChange={e=>setAddress(e.target.value)} placeholder="Київ, вул. Хрещатик" style={INP}/>
-        </div>
-        <div style={{ marginBottom:24 }}>
-          <div style={LBL}>Досвід роботи (років)</div>
-          <input value={experience} onChange={e=>setExperience(e.target.value)} placeholder="5" type="number" min="0" max="50" style={INP}/>
+        <div style={{ fontSize:13, color:slugError?ACCENT:DIM, margin:"8px 4px 24px" }}>
+          {slugError || (slug.length >= 3 ? `Посилання: /i/${slug}` : "* — обов'язкові поля")}
         </div>
 
         {error && <div style={{ fontSize:12, color:ACCENT, textAlign:"center", marginBottom:14, padding:"8px", borderRadius:8, background:"rgba(255,90,60,0.1)" }}>{error}</div>}
@@ -691,7 +704,7 @@ function InstructorDetail({ loading, data, iid, onStudentDeleted }) {
             <div style={{ fontSize:16, fontWeight:800, color:TEXT, marginBottom:4 }}>Видалити клієнта?</div>
             <div style={{ fontSize:13, color:DIM, marginBottom:12, overflowWrap:"anywhere" }}>{delStudent.name}</div>
           </div>
-          <Hint tone="warn">Будуть видалені профіль, записи, чат і сповіщення клієнта в цього майстра; майбутні записи скасовуються, слоти звільняються. Неможливо скасувати.</Hint>
+          <Hint tone="warn">Профіль, записи, чат і сповіщення клієнта зникнуть назавжди</Hint>
         </Modal>
       )}
       {toastNode}
@@ -980,7 +993,7 @@ export function SuperAdminScreen() {
                   <div style={{ fontSize:11, color:"rgba(255,255,255,0.6)", marginBottom:6 }}>Усього нових записів: <b style={{ color:TEXT }}>{total30}</b></div>
                   <BarChart data={data} height={70} />
                 </>);
-              })() : <Hint style={{marginTop:6}}>Завантажує записи всіх майстрів один раз — потрібно для графіка та «Неактивні».</Hint>}
+              })() : <Hint style={{marginTop:6}}>Записи всіх майстрів для графіка і вкладки «Неактивні»</Hint>}
             </>)}
 
             {panel(attentionRows.length ? "#ff5a3c" : "#4caf6b", <>
@@ -1093,7 +1106,7 @@ export function SuperAdminScreen() {
                   </div>
                 </div>
               ))}
-              <Hint style={{marginTop:8}}>Сума в журналі — тарифна; тестові платежі по 1₴ показані за тарифом.</Hint>
+              <Hint style={{marginTop:8}}>Суми в журналі — за тарифом, тестові платежі по 1₴ теж</Hint>
             </>)}
           </>
         )}
@@ -1160,7 +1173,7 @@ export function SuperAdminScreen() {
                 <div style={{ minWidth:0 }}>
                   <div style={{ fontSize:14, fontWeight:800, color:TEXT, display:"flex", alignItems:"center", gap:7 }}><MetalIcon name="download" size={22}/>Нічна резервна копія</div>
                   <Hint style={{marginTop:2}}>
-                    Щодня о 03:00 — записи, клієнти, налаштування в Cloud Storage, зберігається 30 днів
+                    Щодня о 03:00 — копія бази в Cloud Storage на 30 днів
                   </Hint>
                 </div>
                 <button aria-label="Нічна резервна копія" onClick={toggleBackup} disabled={backupOn === null} aria-pressed={!!backupOn}
@@ -1181,7 +1194,7 @@ export function SuperAdminScreen() {
                   background: backupPending ? "rgba(255,255,255,0.08)" : "rgba(192,132,252,0.18)", border:"1px solid rgba(192,132,252,0.5)", color:"#c084fc" }}>
                 {backupPending ? <span style={{display:"inline-flex",alignItems:"center",gap:6}}><MetalIcon name="hourglass" size={20}/>Копія створюється…</span> : <span style={{display:"inline-flex",alignItems:"center",gap:6}}><MetalIcon name="download" size={20}/>Зробити копію зараз</span>}
               </button>
-              <Hint style={{marginTop:6}}>Працює незалежно від тумблера. Файли: Storage → backups/дата/</Hint>
+              <Hint style={{marginTop:6}}>Працює без тумблера, копії лежать у Storage → backups</Hint>
             </>)}
             {panel("#5b9bff", <>
               <div style={{ fontSize:14, fontWeight:800, color:TEXT, marginBottom:6 }}>ℹ️ Акаунт</div>

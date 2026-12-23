@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useContext } from "react";
-import { durText, minutesText, unabbrev } from "../units.js";
+import { durText, unabbrev } from "../units.js";
 import { MetalIcon } from "../MetalIcon";
 import { get, set } from "firebase/database";
 import { iRef } from "../firebase";
@@ -23,14 +23,11 @@ const makeCategories = ({TEXT, PURPLE, BLUE, TEAL}) => ({
   "cat-new": { name:"Новачок",  color:TEAL   },
 });
 
-// Стандартні послуги («Стандарт» і «Індивідуальний») видаляти й архівувати не можна — лише вимикати.
-const PROTECTED_SERVICE_IDS = ["sv1","sv2"];
+// Готових послуг немає: майстер створює свої. Колишні «Стандарт» (sv1) та «Індивідуальний» (sv2) — звичайні, їх можна видалити.
+const PROTECTED_SERVICE_IDS = [];
 const isProtectedService = svc => PROTECTED_SERVICE_IDS.includes(svc?.id);
 
-const INIT_SERVICES = [
-  { id:"sv1", name:"Стандарт", type:"school",  duration:60,  price:0,    colorId:"green",  active:true,  archived:false, description:"", accessCats:["cat-all"], lessons:0, income:0, instructions:"" },
-  { id:"sv2", name:"Індивідуальний", type:"private", duration:60,  price:0,    colorId:"yellow", active:true,  archived:false, description:"", accessCats:["cat-all"], lessons:0, income:0, instructions:"" },
-];
+const INIT_SERVICES = [];
 
 const REBOOK_OPTIONS = [0,14,21,30,45,60,90];
 const rebookOf = svc => { const d = Math.round(Number(svc?.rebookDays)); return d > 0 ? Math.min(365, d) : 0; };
@@ -68,13 +65,41 @@ function SlotPreview({ svc, height=80 }) {
 }
 
 // ─── INSET ───────────────────────────────────────────────────────
-function Inset({ children, style={} }) {
-  const { BG_DEEP, SURF_LO, SI } = useContext(ThemeContext);
-  return <div style={{background:`linear-gradient(135deg,${BG_DEEP},${SURF_LO})`,borderRadius:14,boxShadow:SI,padding:"10px 14px",...style}}>{children}</div>;
+
+// ─── Елементи вікна послуги — як у картці клієнта: картка з іконкою й підписом, поле без рамки, рівні кнопки-варіанти
+const capStyle = (t) => ({display:"block",fontSize:11,fontWeight:700,letterSpacing:1,textTransform:"uppercase",color:t.FAINT});
+const INP_SVC = (TEXT) => ({display:"block",background:"transparent",border:"none",outline:"none",color:TEXT,fontWeight:800,fontFamily:"inherit",boxSizing:"border-box",width:"100%",padding:0});
+function Sec({ icon, title, area, order, children }) {
+  const theme = useContext(ThemeContext);
+  const { glow } = useFX();
+  return (
+    <div style={{gridArea:area,order,background:glow(0.04),border:`1px solid ${theme.BORDER}`,borderRadius:12,padding:"10px 12px 12px",boxSizing:"border-box",minWidth:0}}>
+      <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:10}}><MetalIcon name={icon} size={20}/><span style={capStyle(theme)}>{title}</span></div>
+      {children}
+    </div>
+  );
+}
+function Note({ children }) {
+  const { FAINT } = useContext(ThemeContext);
+  return <div style={{fontSize:11.5,color:FAINT,lineHeight:1.45,marginTop:8}}>{children}</div>;
+}
+function Opts({ list, val, set, label, style, basis=56 }) {
+  const { ACC_HI, ACCENT, SURF_HI, SURFACE, TEXT, BTN_TX, SO } = useContext(ThemeContext);
+  return (
+    <div style={{display:"flex",gap:6,flexWrap:"wrap",...style}}>
+      {list.map(v=>(
+        <button key={v} onClick={()=>set(v)} style={{
+          flex:`1 0 ${basis}px`,minHeight:36,padding:"6px 8px",borderRadius:9,border:"none",cursor:"pointer",fontSize:12,fontWeight:700,fontFamily:"inherit",
+          background:val===v?`linear-gradient(145deg,${ACC_HI},${ACCENT})`:`linear-gradient(135deg,${SURF_HI},${SURFACE})`,
+          color:val===v?(BTN_TX||"#fff"):TEXT,boxShadow:SO,
+        }}>{label(v)}</button>
+      ))}
+    </div>
+  );
 }
 
 // ─── SERVICE FORM MODAL ──────────────────────────────────────────
-function ServiceFormModal({ svc, onSave, onClose }) {
+function ServiceFormModal({ svc, onSave, onClose, onDelete }) {
   const theme = useContext(ThemeContext);
   const { SURF_HI, SURFACE, BG_DEEP, TEXT, DIM, ACCENT, ACC_HI, GOLD, SO, BTN_TX } = theme;
   const PALETTE = makePalette(theme);
@@ -94,224 +119,131 @@ function ServiceFormModal({ svc, onSave, onClose }) {
   const delAddon = i => upd("addons", addons.filter((_,j)=>j!==i));
   const valid = form.name.trim() && form.accessCats.length > 0;
   const accentColor = PALETTE.find(p=>p.id===form.colorId)?.color || theme.GREEN;
-
+  const { BORDER } = theme;
+  const CAP = capStyle(theme);
+  const INP = INP_SVC(TEXT);
   return (
     <Modal open onClose={onClose} sheet size="lg" title={isNew?"Нова послуга":"Послуга"} subtitle={isNew?null:form.name}
       footer={<>
+        {!isNew && onDelete && <Btn variant="ghost" aria-label="Видалити послугу" onClick={()=>onDelete(svc)} style={{flex:"0 0 48px",padding:0}}><MetalIcon name="trash" size={22}/></Btn>}
         <Btn variant="ghost" flex={1} onClick={onClose}>Скасувати</Btn>
         <Btn variant="primary" flex={1} disabled={!valid} onClick={()=>valid&&onSave({...form,price:Number(form.price)||0,addons:capacityOf(form)>1?[]:normAddons(form.addons),bufferMin:bufferOf(form),capacity:capacityOf(form),rebookDays:rebookOf(form)})}>
           {isNew?"Створити":"Зберегти"}
         </Btn>
       </>}>
-      <div className="win-cols" style={{
+      <div style={{
         margin:"-14px -20px 0",padding:"16px 20px 20px",transition:"background .2s",
         background:`linear-gradient(165deg,color-mix(in srgb,${accentColor} 26%,${BG_DEEP}) 0%,${BG_DEEP} 65%)`,
       }}>
-      {/* slot preview */}
-      <div style={{marginBottom:16}}>
-        <div style={{fontSize:11,color:theme.LBL||"rgba(255,255,255,0.74)",letterSpacing:1.5,textTransform:"uppercase",marginBottom:8}}>ВИГЛЯД У РОЗКЛАДІ</div>
+      {/* Секції-картки у стилі картки клієнта; ПК — рівна сітка 2 колонки (рядки однакової висоти), мобільний — стовпчик */}
+      <div className="svc-form">
+      <Sec icon="eye" title="Вигляд у розкладі" area="prev" order={0}>
         <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8}}>
           <SlotPreview svc={form} height={72}/>
           <SlotPreview svc={{...form,duration:form.duration*2}} height={72}/>
         </div>
-        <div style={{fontSize:11,color:theme.LBL||"rgba(255,255,255,0.74)",marginTop:4,textAlign:"center"}}>1 слот · 2 слоти (подвійний)</div>
-      </div>
+        <Note>1 слот · 2 слоти (подвійний)</Note>
+      </Sec>
 
-      {/* name */}
-      <div style={{marginBottom:14}}>
-        <div style={{fontSize:11,color:theme.LBL||"rgba(255,255,255,0.74)",letterSpacing:1,marginBottom:6}}>НАЗВА</div>
-        <Inset style={{padding:"4px 14px"}}>
-          <input value={form.name} onChange={e=>upd("name",e.target.value)} placeholder="Назва послуги..."
-            style={{width:"100%",background:"transparent",border:"none",outline:"none",color:TEXT,fontSize:15,fontWeight:800,padding:"10px 0",fontFamily:"inherit"}}/>
-        </Inset>
-      </div>
-
-      {/* type */}
-      <div style={{marginBottom:14}}>
-        <div style={{fontSize:11,color:theme.LBL||"rgba(255,255,255,0.74)",letterSpacing:1,marginBottom:8}}>ТИП</div>
-        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8}}>
-          <Chip active={form.type==="school"}  color={theme.GREEN} onClick={()=>upd("type","school")}><span style={{display:"inline-flex",alignItems:"center",gap:6}}><MetalIcon name="clipboard" size={18}/>Стандарт</span></Chip>
-          <Chip active={form.type==="private"} color={GOLD}        onClick={()=>upd("type","private")}><span style={{display:"inline-flex",alignItems:"center",gap:6}}><MetalIcon name="user" size={18}/>Індивідуальний</span></Chip>
-        </div>
-      </div>
-
-      {/* duration + price */}
-      <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10,marginBottom:14}}>
-        <div>
-          <div style={{fontSize:11,color:theme.LBL||"rgba(255,255,255,0.74)",letterSpacing:1,marginBottom:6}}>ТРИВАЛІСТЬ</div>
-          <Inset style={{padding:"10px 14px",display:"flex",alignItems:"center",gap:6}}>
-            <input type="number" value={form.duration} min={5} max={480} onChange={e=>upd("duration",+e.target.value)}
-              style={{flex:1,background:"transparent",border:"none",outline:"none",color:TEXT,fontSize:18,fontWeight:800,width:60,fontFamily:"inherit"}}/>
-            <span style={{color:DIM,fontSize:11}}>хвилин</span>
-          </Inset>
-          <div style={{display:"flex",gap:5,marginTop:6,flexWrap:"wrap"}}>
-            {[30,60,90,120,180].map(v=>(
-              <button key={v} onClick={()=>upd("duration",v)} style={{
-                flex:"1 1 auto",padding:"7px 8px",borderRadius:theme.CHIP_R??8,border:"none",cursor:"pointer",fontSize:11,fontWeight:700,fontFamily:"inherit",
-                background:form.duration===v?`linear-gradient(145deg,${ACC_HI},${ACCENT})`:`linear-gradient(135deg,${SURF_HI},${SURFACE})`,
-                color:form.duration===v?(BTN_TX||"#fff"):TEXT,boxShadow:SO,
-              }}>{v}</button>
-            ))}
-          </div>
-        </div>
-        <div>
-          <div style={{fontSize:11,color:theme.LBL||"rgba(255,255,255,0.74)",letterSpacing:1,marginBottom:6}}>{`ЦІНА (${cur()})`}</div>
-          <Inset style={{padding:"10px 14px",display:"flex",alignItems:"center",gap:6}}>
-            <input type="number" value={form.price} min={0} onChange={e=>upd("price",e.target.value===""?"":+e.target.value)}
-              style={{flex:1,background:"transparent",border:"none",outline:"none",color:GOLD,fontSize:18,fontWeight:800,width:80,fontFamily:"inherit"}}/>
-            <span style={{color:GOLD,fontSize:14,fontWeight:700}}>{cur()}</span>
-          </Inset>
-        </div>
-      </div>
-
-      {/* scheduled price change */}
-      <div style={{marginBottom:14}}>
-        <div style={{fontSize:11,color:theme.LBL||"rgba(255,255,255,0.74)",letterSpacing:1,marginBottom:6}}>НОВА ЦІНА З ДАТИ</div>
-        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr auto",gap:10,alignItems:"center"}}>
-          <Inset style={{padding:"8px 12px"}}>
-            <input type="date" value={form.nextPriceFrom||""} onChange={e=>upd("nextPriceFrom", e.target.value||null)}
-              style={{width:"100%",background:"transparent",border:"none",outline:"none",color:TEXT,fontSize:13,fontFamily:"inherit"}}/>
-          </Inset>
-          <Inset style={{padding:"8px 12px",display:"flex",alignItems:"center",gap:6}}>
-            <input type="number" value={form.nextPrice ?? ""} min={0} placeholder="ціна"
-              onChange={e=>upd("nextPrice", e.target.value===""?null:+e.target.value)}
-              style={{flex:1,background:"transparent",border:"none",outline:"none",color:GOLD,fontSize:15,fontWeight:800,width:70,fontFamily:"inherit"}}/>
-            <span style={{color:GOLD,fontSize:12,fontWeight:700}}>{cur()}</span>
-          </Inset>
-          {(form.nextPrice != null || form.nextPriceFrom) && (
-            <button aria-label="Скасувати нову ціну" onClick={()=>{upd("nextPrice",null);upd("nextPriceFrom",null);}} style={{
-              width:32,height:32,borderRadius:theme.BTN_R!=null?Math.min(theme.BTN_R,16):9,border:"none",cursor:"pointer",
-              background:`${ACCENT}1f`,color:ACCENT,fontSize:14,fontWeight:800,
-            }}>✕</button>
-          )}
-        </div>
-        {form.nextPrice != null && form.nextPriceFrom && (
-          <div style={{fontSize:11,color:theme.LBL||"rgba(255,255,255,0.74)",marginTop:6}}>
-            {`З ${form.nextPriceFrom} ціна автоматично стане ${money(form.nextPrice)} для записів з цією датою й пізніше.`}
-          </div>
-        )}
-      </div>
-
-      {/* rebook reminder */}
-      <div style={{marginBottom:14}}>
-        <div style={{fontSize:11,color:theme.LBL||"rgba(255,255,255,0.74)",letterSpacing:1,marginBottom:8}}>НАГАДАТИ ПРО ПОВТОРНИЙ ЗАПИС</div>
-        <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
-          {REBOOK_OPTIONS.map(v=>(
-            <button key={v} onClick={()=>upd("rebookDays",v)} style={{
-              flex:"1 1 auto",padding:"8px 11px",borderRadius:theme.CHIP_R??9,border:"none",cursor:"pointer",fontSize:12,fontWeight:700,fontFamily:"inherit",
-              background:rebookOf(form)===v?`linear-gradient(145deg,${ACC_HI},${ACCENT})`:`linear-gradient(135deg,${SURF_HI},${SURFACE})`,
-              color:rebookOf(form)===v?(BTN_TX||"#fff"):TEXT,boxShadow:SO,
-            }}>{v===0?"Вимкнено":`${v} дн.`}</button>
-          ))}
-        </div>
-        <div style={{fontSize:11,color:theme.LBL||"rgba(255,255,255,0.74)",marginTop:6}}>
-          {rebookOf(form)>0 ? `Через ${rebookOf(form)} дн. після візиту клієнт отримає пуш «Час записатись знову» (лише якщо в нього немає майбутнього запису; раз за візит).` : "Клієнтам не нагадується."}
-        </div>
-      </div>
-
-      {/* group capacity */}
-      <div style={{marginBottom:14}}>
-        <div style={{fontSize:11,color:theme.LBL||"rgba(255,255,255,0.74)",letterSpacing:1,marginBottom:8}}>МІСЦЬ У ГРУПІ</div>
-        <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
-          {[1,2,3,4,6,8,10,12,20].filter(v=>canGroups||v===1||v===capacityOf(svc||{})).map(v=>(
-            <button key={v} onClick={()=>upd("capacity",v)} style={{
-              flex:"1 1 auto",padding:"8px 11px",borderRadius:theme.CHIP_R??9,border:"none",cursor:"pointer",fontSize:12,fontWeight:700,fontFamily:"inherit",
-              background:capacityOf(form)===v?`linear-gradient(145deg,${ACC_HI},${ACCENT})`:`linear-gradient(135deg,${SURF_HI},${SURFACE})`,
-              color:capacityOf(form)===v?(BTN_TX||"#fff"):TEXT,boxShadow:SO,
-            }}>{v===1?"Індивідуально":v}</button>
-          ))}
-        </div>
-        <div style={{fontSize:11,color:theme.LBL||"rgba(255,255,255,0.74)",marginTop:6}}>
-          {capacityOf(form)>1
-            ? `Група до ${Math.min(capacityOf(form),MAX_CAPACITY)} клієнтів на один час: поки є місця, клієнти приєднуються до наявної групи. Ціна — за кожного учасника. Допуслуги для групових послуг не діють.`
-            : canGroups ? "Один клієнт на час. Оберіть більше місць, щоб послуга стала груповою." : "Один клієнт на час."}
-        </div>
-        {!canGroups && <div style={{marginTop:8}}><PlanLock feature="groups" compact/></div>}
-      </div>
-
-      {/* add-ons */}
-      {capacityOf(form)<=1 && <div style={{marginBottom:14}}>
-        <div style={{fontSize:11,color:theme.LBL||"rgba(255,255,255,0.74)",letterSpacing:1,marginBottom:6}}>ДОПУСЛУГИ</div>
-        <div style={{display:"flex",flexDirection:"column",gap:8}}>
-          {addons.map((a,i)=>(
-            <Inset key={a.id||i} style={{padding:"8px 12px"}}>
-              <div style={{display:"flex",alignItems:"center",gap:8}}>
-                <input value={a.name||""} maxLength={40} onChange={e=>setAddon(i,{name:e.target.value})} placeholder="Назва допуслуги..."
-                  style={{flex:1,minWidth:0,background:"transparent",border:"none",outline:"none",color:TEXT,fontSize:14,fontWeight:800,padding:"6px 0",fontFamily:"inherit"}}/>
-                <button onClick={()=>delAddon(i)} aria-label="Видалити допуслугу" style={{
-                  width:28,height:28,borderRadius:theme.BTN_R!=null?Math.min(theme.BTN_R,14):8,border:"none",cursor:"pointer",flexShrink:0,
-                  background:`${ACCENT}1f`,color:ACCENT,fontSize:13,fontWeight:800,
-                }}>✕</button>
-              </div>
-              <div style={{display:"grid",gridTemplateColumns:"minmax(0,1fr) minmax(0,1fr)",gap:10,marginTop:4}}>
-                <div>
-                  <div style={{fontSize:11,color:theme.LBL||"rgba(255,255,255,0.74)",letterSpacing:1,marginBottom:3}}>+ ДО ЦІНИ</div>
-                  <div style={{display:"flex",alignItems:"center",gap:5}}>
-                    <input type="number" value={a.price ?? ""} min={0} onChange={e=>setAddon(i,{price:e.target.value===""?"":+e.target.value})}
-                      style={{flex:1,minWidth:0,width:"100%",background:"transparent",border:"none",outline:"none",color:GOLD,fontSize:15,fontWeight:800,fontFamily:"inherit"}}/>
-                    <span style={{color:GOLD,fontSize:12,fontWeight:700}}>{cur()}</span>
-                  </div>
-                </div>
-                <div>
-                  <div style={{fontSize:11,color:theme.LBL||"rgba(255,255,255,0.74)",letterSpacing:1,marginBottom:3}}>+ ХВИЛИН</div>
-                  <div style={{display:"flex",alignItems:"center",gap:5}}>
-                    <input type="number" value={a.minutes ?? ""} min={0} max={240} step={5} onChange={e=>setAddon(i,{minutes:e.target.value===""?"":+e.target.value})}
-                      style={{flex:1,minWidth:0,width:"100%",background:"transparent",border:"none",outline:"none",color:TEXT,fontSize:15,fontWeight:800,fontFamily:"inherit"}}/>
-                    <span style={{color:DIM,fontSize:11}}>хвилин</span>
-                  </div>
-                </div>
-              </div>
-              <div style={{display:"flex",gap:4,marginTop:6,flexWrap:"wrap"}}>
-                {[0,...ADDON_MINUTES.filter(v=>v>0&&v<=60)].map(v=>(
-                  <button key={v} onClick={()=>setAddon(i,{minutes:v})} style={{
-                    flex:"1 1 auto",padding:"6px 8px",borderRadius:theme.CHIP_R??7,border:"none",cursor:"pointer",fontSize:11,fontWeight:700,fontFamily:"inherit",
-                    background:Number(a.minutes||0)===v?`linear-gradient(145deg,${ACC_HI},${ACCENT})`:`linear-gradient(135deg,${SURF_HI},${SURFACE})`,
-                    color:Number(a.minutes||0)===v?(BTN_TX||"#fff"):TEXT,boxShadow:SO,
-                  }}>{v===0?"без часу":`+${v}`}</button>
-                ))}
-              </div>
-            </Inset>
-          ))}
-          {addons.length < MAX_ADDONS && (
-            <Btn variant="ghost" onClick={addAddon} style={{width:"100%"}}>＋ Додати допуслугу</Btn>
-          )}
-        </div>
-        <Hint style={{marginTop:6}}>
-          Клієнт відмічає допуслуги при записі: сума додається до ціни, хвилини — до тривалості запису.
-        </Hint>
-      </div>}
-
-      {/* buffer after booking */}
-      <div style={{marginBottom:14}}>
-        <div style={{fontSize:11,color:theme.LBL||"rgba(255,255,255,0.74)",letterSpacing:1,marginBottom:8}}>ПЕРЕРВА ПІСЛЯ ЗАПИСУ</div>
-        <div style={{display:"flex",gap:6,flexWrap:"wrap"}}>
-          {BUFFER_OPTIONS.map(v=>(
-            <button key={v} onClick={()=>upd("bufferMin",v)} style={{
-              flex:"1 1 auto",padding:"8px 11px",borderRadius:theme.CHIP_R??9,border:"none",cursor:"pointer",fontSize:12,fontWeight:700,fontFamily:"inherit",
-              background:bufferOf(form)===v?`linear-gradient(145deg,${ACC_HI},${ACCENT})`:`linear-gradient(135deg,${SURF_HI},${SURFACE})`,
-              color:bufferOf(form)===v?(BTN_TX||"#fff"):TEXT,boxShadow:SO,
-            }}>{v===0?"Без перерви":minutesText(v)}</button>
-          ))}
-        </div>
-        <Hint style={{marginTop:6}}>
-          Час на прибирання чи відпочинок: слот одразу після запису буде зайнятий, і клієнти не запишуться впритул. У тривалість і ціну перерва не входить.
-        </Hint>
-      </div>
-
-      {/* color */}
-      <div style={{marginBottom:14}}>
-        <div style={{fontSize:11,color:theme.LBL||"rgba(255,255,255,0.74)",letterSpacing:1,marginBottom:8}}>КОЛІР СЛОТУ</div>
+      <Sec icon="paint" title="Колір слоту" area="color" order={8}>
         <div style={{display:"grid",gridTemplateColumns:"repeat(5,1fr)",gap:8}}>
           {PALETTE.map(p=>(
             <button key={p.id} title={p.name} onClick={()=>upd("colorId",p.id)} style={{
-              width:"100%",aspectRatio:"1",borderRadius:10,cursor:"pointer",
+              width:"100%",height:34,borderRadius:10,cursor:"pointer",
               background:`linear-gradient(155deg,${p.color}bb,${p.color}44)`,
               border:form.colorId===p.id?`2.5px solid #fff`:"2px solid transparent",
               boxShadow:form.colorId===p.id?`0 0 12px ${p.color}88,inset 1px 1px 0 ${glow(0.4)}`:`inset 1px 1px 0 ${glow(0.2)},0 2px 6px ${shade(0.3)}`,
-              transform:form.colorId===p.id?"scale(1.06)":"scale(1)",transition:"transform .12s,box-shadow .12s",
+              transition:"box-shadow .12s",
             }}/>
           ))}
         </div>
+      </Sec>
+
+      <Sec icon="tag" title="Назва" area="name" order={1}>
+        <input value={form.name} onChange={e=>upd("name",e.target.value)} placeholder="Назва послуги..." style={{...INP,fontSize:16,padding:"4px 0 10px",borderBottom:`1px solid ${BORDER}`}}/>
+      </Sec>
+
+      <Sec icon="timer" title="Тривалість і ціна" area="dur" order={2}>
+        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10,paddingBottom:10,borderBottom:`1px solid ${BORDER}`}}>
+          <label style={{display:"flex",alignItems:"baseline",gap:6,cursor:"text"}}>
+            <input type="number" value={form.duration} min={5} max={480} onChange={e=>upd("duration",+e.target.value)} style={{...INP,fontSize:20,width:"4.5ch",flex:"none"}}/>
+            <span style={{color:DIM,fontSize:12}}>хвилин</span>
+          </label>
+          <label style={{display:"flex",alignItems:"baseline",gap:6,cursor:"text",borderLeft:`1px solid ${BORDER}`,paddingLeft:10}}>
+            <input type="number" value={form.price} min={0} onChange={e=>upd("price",e.target.value===""?"":+e.target.value)} style={{...INP,fontSize:20,color:GOLD,width:"6ch",flex:"none"}}/>
+            <span style={{color:GOLD,fontSize:14,fontWeight:700}}>{cur()}</span>
+          </label>
+        </div>
+        <Opts list={[30,60,90,120,180]} val={form.duration} set={v=>upd("duration",v)} label={v=>`${v}`} style={{marginTop:10}}/>
+      </Sec>
+
+      <Sec icon="refresh" title="Нагадати про повторний запис" area="rebook" order={4}>
+        <Opts list={REBOOK_OPTIONS} val={rebookOf(form)} set={v=>upd("rebookDays",v)} label={v=>v===0?"Вимк.":`${v} дн.`}/>
+        <Note>{rebookOf(form)>0 ? `Через ${rebookOf(form)} дн. після візиту клієнт отримає пуш «Час записатись знову» (лише якщо в нього немає майбутнього запису; раз за візит).` : "Клієнтам не нагадується."}</Note>
+      </Sec>
+
+      <Sec icon="hourglass" title="Перерва після запису" area="buffer" order={7}>
+        <Opts list={BUFFER_OPTIONS} val={bufferOf(form)} set={v=>upd("bufferMin",v)} label={v=>v===0?"Ні":`${v} хв`}/>
+        <Note>Перерва займає слот після запису, не входить у ціну й час</Note>
+      </Sec>
+
+      <Sec icon="users" title="Місць у групі" area="group" order={5}>
+        <Opts list={[1,2,3,4,6,8,10,12,20].filter(v=>canGroups||v===1||v===capacityOf(svc||{}))} val={capacityOf(form)} set={v=>upd("capacity",v)} label={v=>`${v}`} basis={36}/>
+        <Note>{capacityOf(form)>1
+          ? `Група до ${Math.min(capacityOf(form),MAX_CAPACITY)} клієнтів на один час: поки є місця, клієнти приєднуються до наявної групи. Ціна — за кожного учасника. Допуслуги для групових послуг не діють.`
+          : canGroups ? "Один клієнт на час. Оберіть більше місць, щоб послуга стала груповою." : "Один клієнт на час."}</Note>
+        {!canGroups && <div style={{marginTop:8}}><PlanLock feature="groups" compact/></div>}
+      </Sec>
+
+      <Sec icon="calendar" title="Нова ціна з дати" area="next" order={3}>
+        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr auto",gap:10,alignItems:"center"}}>
+          <label style={{position:"relative",display:"block",cursor:"pointer"}}><span style={{...INP,display:"block",fontSize:14,fontWeight:600,color:form.nextPriceFrom?TEXT:DIM}}>{form.nextPriceFrom ? form.nextPriceFrom.split("-").reverse().join(".") : "дд.мм.рррр"}</span><input type="date" aria-label="Дата нової ціни" value={form.nextPriceFrom||""} onClick={e=>{try{e.currentTarget.showPicker?.()}catch{/* старі браузери */}}} onChange={e=>upd("nextPriceFrom", e.target.value||null)} style={{position:"absolute",inset:0,width:"100%",height:"100%",opacity:0,cursor:"pointer",fontSize:16}}/></label>
+          <label style={{display:"flex",alignItems:"baseline",gap:6,cursor:"text",borderLeft:`1px solid ${BORDER}`,paddingLeft:10}}>
+            <input type="number" value={form.nextPrice ?? ""} min={0} placeholder="ціна" onChange={e=>upd("nextPrice", e.target.value===""?null:+e.target.value)} style={{...INP,fontSize:16,color:GOLD,width:"100%",flex:1}}/>
+            <span style={{color:GOLD,fontSize:12,fontWeight:700}}>{cur()}</span>
+          </label>
+          {(form.nextPrice != null || form.nextPriceFrom) && (
+            <button aria-label="Скасувати нову ціну" onClick={()=>{upd("nextPrice",null);upd("nextPriceFrom",null);}} style={{
+              width:32,height:32,borderRadius:9,border:"none",cursor:"pointer",background:`${ACCENT}1f`,color:ACCENT,fontSize:14,fontWeight:800,
+            }}>✕</button>
+          )}
+        </div>
+        <Note>{form.nextPrice != null && form.nextPriceFrom ? `З ${form.nextPriceFrom} ціна автоматично стане ${money(form.nextPrice)} для записів з цією датою й пізніше.` : "Заплануйте зміну ціни наперед — вона спрацює сама."}</Note>
+      </Sec>
+
+      {capacityOf(form)<=1 && <Sec icon="plusCircle" title="Допуслуги" area="addons" order={6}>
+        <div style={{display:"flex",flexDirection:"column",gap:8}}>
+          {addons.map((a,i)=>(
+            <div key={a.id||i} style={{borderRadius:10,border:`1px solid ${BORDER}`,padding:"8px 12px",background:shade(0.12)}}>
+              <div style={{display:"flex",alignItems:"center",gap:8}}>
+                <input value={a.name||""} maxLength={40} onChange={e=>setAddon(i,{name:e.target.value})} placeholder="Назва допуслуги..." style={{...INP,flex:1,minWidth:0,fontSize:14,padding:"6px 0"}}/>
+                <button onClick={()=>delAddon(i)} aria-label="Видалити допуслугу" style={{width:28,height:28,borderRadius:8,border:"none",cursor:"pointer",flexShrink:0,background:`${ACCENT}1f`,color:ACCENT,fontSize:13,fontWeight:800}}>✕</button>
+              </div>
+              <div style={{display:"grid",gridTemplateColumns:"minmax(0,1fr) minmax(0,1fr)",gap:10,marginTop:4}}>
+                <label style={{cursor:"text"}}>
+                  <span style={CAP}>+ до ціни</span>
+                  <span style={{display:"flex",alignItems:"baseline",gap:5}}>
+                    <input type="number" value={a.price ?? ""} min={0} onChange={e=>setAddon(i,{price:e.target.value===""?"":+e.target.value})} style={{...INP,flex:1,minWidth:0,width:"100%",color:GOLD,fontSize:15}}/>
+                    <span style={{color:GOLD,fontSize:12,fontWeight:700}}>{cur()}</span>
+                  </span>
+                </label>
+                <label style={{cursor:"text"}}>
+                  <span style={CAP}>+ хвилин</span>
+                  <span style={{display:"flex",alignItems:"baseline",gap:5}}>
+                    <input type="number" value={a.minutes ?? ""} min={0} max={240} step={5} onChange={e=>setAddon(i,{minutes:e.target.value===""?"":+e.target.value})} style={{...INP,flex:1,minWidth:0,width:"100%",fontSize:15}}/>
+                    <span style={{color:DIM,fontSize:11}}>хвилин</span>
+                  </span>
+                </label>
+              </div>
+              <Opts list={[0,...ADDON_MINUTES.filter(v=>v>0&&v<=60)]} val={Number(a.minutes||0)} set={v=>setAddon(i,{minutes:v})} label={v=>v===0?"без часу":`+${v}`} style={{marginTop:6}}/>
+            </div>
+          ))}
+          {addons.length < MAX_ADDONS && (
+            <button onClick={addAddon} style={{minHeight:40,borderRadius:10,border:`1px dashed ${BORDER}`,background:"transparent",color:TEXT,fontSize:13,fontWeight:700,cursor:"pointer",fontFamily:"inherit"}}>＋ Додати допуслугу</button>
+          )}
+        </div>
+        <Note>Ціна й хвилини допуслуг самі додаються до запису</Note>
+      </Sec>}
       </div>
       </div>
     </Modal>
@@ -495,7 +427,7 @@ function ServicesBody() {
       <style>{css}</style>
       <ServicesFog services={services} colorOf={fogColor} fmt={fmtDur} capOf={capacityOf} isProtected={isProtectedService} onEdit={setEditSvc} onToggle={onToggle} onDelete={setDeleteSvc} onAdd={()=>setEditSvc(false)} getHandlers={getHandlers}/>
 
-      {editSvc!==null && <ServiceFormModal svc={editSvc||null} onSave={onSave} onClose={()=>setEditSvc(null)}/>}
+      {editSvc!==null && <ServiceFormModal svc={editSvc||null} onSave={onSave} onClose={()=>setEditSvc(null)} onDelete={isProtectedService(editSvc||{}) ? null : (x)=>{ setEditSvc(null); setDeleteSvc(x); }}/>}
       {deleteSvc && <DeleteConfirm svc={deleteSvc} onConfirm={onDelete} onArchive={onArchive} onClose={()=>setDeleteSvc(null)}/>}
     </>
   );

@@ -55,7 +55,7 @@ export default function LangSwitch({ style }) {
           display: 'inline-flex', alignItems: 'center', gap: 4, flexShrink: 0,
           font: 'inherit', fontSize: 11, fontWeight: 800, letterSpacing: 0.3, color: text,
           background: `rgba(${th.GLOW || '255,255,255'},.08)`, border: `1px solid ${line}`,
-          borderRadius: 10, padding: '0 8px', minHeight: 28, cursor: 'pointer', ...style,
+          borderRadius: 10, padding: '0 10px', minHeight: 36, cursor: 'pointer', ...style,
         }}
       >
         <span aria-hidden="true">🌐</span>

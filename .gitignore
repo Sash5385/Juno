@@ -29,3 +29,13 @@ dist-e2e
 
 # локфайли тестових залежностей (генеруються npm install)
 tests/**/package-lock.json
+
+# Файли відкату скрипта відновлення (дані клієнтів) і ключі сервісного акаунта
+restore-undo-*.json
+*-firebase-adminsdk-*.json
+
+# Локальні секрети
+.env
+.env.*
+!.env.example
+*-firebase-adminsdk-*.json

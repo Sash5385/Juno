@@ -8,7 +8,7 @@ import { iRef, auth, getCurrentIid, getUserBookings, loadBookingsArchive } from 
 import { deleteAccountRequest } from "../deleteAccountApi";
 
 import { ThemeContext } from "../theme.js";
-import { UICss, Field, Btn as UIBtn, useFX, useBackClose, Hint } from "../ui";
+import { UICss, useFX, useBackClose, Hint } from "../ui";
 import { makePalette } from "./id4drive-services";
 import { STUDENT_COLOR_CHOICES } from "../studentColors";
 import { useConfirm } from "../ConfirmModal";
@@ -49,6 +49,18 @@ function statsByClient(bookings, svcs) {
   });
   return map;
 }
+// Колір картки клієнта — колір послуги його останнього візиту (вкладка «Послуги»);
+// якщо візитів ще не було — колір послуги за старим типом клієнта (Стандарт/Індивідуальний).
+function clientColor(s, st, settings, theme) {
+  const PALETTE = makePalette(theme);
+  const colorOf = id => PALETTE.find(p=>p.id===id)?.color || theme.GREEN;
+  const svcs = settings?.services || [];
+  const last = st?.lastSvc && svcs.find(sv => sv.id === st.lastSvc);
+  if (last) return colorOf(last.colorId);
+  const t = s.type || "private";
+  const matched = svcs.find(sv => sv.type === t && sv.active) || svcs.find(sv => sv.type === t);
+  return matched ? colorOf(matched.colorId) : (t === "school" ? theme.GREEN : theme.GOLD);
+}
 const daysSince = (ds) => ds ? Math.round((new Date(ymd0(new Date()) + "T00:00:00") - new Date(ds + "T00:00:00")) / 86400000) : null;
 
 const Svg = (d, s=18, c="white", w=2) => (
@@ -87,63 +99,66 @@ function ActBtn({ icon, label, onClick, color, danger }) {
 
 // ─── STUDENT FORM (shared: new + edit) ───────────────────────────
 function StudentForm({ initial, onSave, onCancel, saveLabel="Зберегти" }) {
-  const { BG_DEEP, TEXT, DIM, FAINT, BORDER, SO } = useContext(ThemeContext);
+  const { TEXT, DIM, FAINT, BORDER, ACCENT, ACC_HI, SURF_HI, SO } = useContext(ThemeContext);
+  const { glow, ink } = useFX();
   const [d, setD] = useState(initial);
   const upd = (k,v) => setD(x=>({...x,[k]:v}));
   const valid = (d.name||"").trim();
+  // Стиль — як у картці клієнта: картки-списки з іконками, підпис зверху, значення під ним
+  const CARD = {background:glow(0.04),border:`1px solid ${BORDER}`,borderRadius:12,overflow:"hidden",display:"flex",flexDirection:"column"};
+  const ROW  = {flex:1,display:"flex",alignItems:"center",gap:10,padding:"8px 12px",minHeight:56,boxSizing:"border-box",cursor:"text"};
+  const CAP  = {display:"block",fontSize:11,fontWeight:700,letterSpacing:1,textTransform:"uppercase",color:FAINT};
+  const INP  = {display:"block",width:"100%",background:"transparent",border:"none",outline:"none",padding:"2px 0 0",color:TEXT,fontSize:15,fontWeight:700,fontFamily:"inherit",boxSizing:"border-box"};
+  const line = (icon, cap, input, first) => (
+    <label style={{...ROW, borderTop:first?"none":`1px solid ${BORDER}`}}>
+      <MetalIcon name={icon} size={20}/>
+      <span style={{flex:1,minWidth:0}}><span style={CAP}>{cap}</span>{input}</span>
+    </label>
+  );
+  const sw = (on, grad) => (
+    <div style={{width:36,height:20,borderRadius:10,position:"relative",background:on?grad:ink(0.08),transition:"background .2s",flexShrink:0}}>
+      <div style={{position:"absolute",top:2,left:on?18:2,width:16,height:16,borderRadius:8,background:"#fff",transition:"left .2s"}}/>
+    </div>
+  );
+  const BTN = {minHeight:42,borderRadius:11,fontFamily:"inherit",fontSize:13,fontWeight:700,cursor:"pointer"};
   return (
-    <div style={{display:"flex",flexDirection:"column",gap:12}}>
-     <div className="win-cols win-gap" style={{gap:9}}>
-      <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:7}}>
-        <Field label="Ім'я"      value={d.name||""}     onChange={v=>upd("name",v)}     placeholder="Ім'я Прізвище" style={{marginBottom:0}}/>
-        <Field label="Телефон"   value={d.phone||""}    onChange={v=>upd("phone",v)}    placeholder="+380..." style={{marginBottom:0}}/>
-        <Field label={`Знижка ${curSym()} за годину`}  value={d.discount||""} onChange={v=>upd("discount",v.replace(/[^\d]/g,""))} placeholder="0" type="text" inputMode="numeric" style={{marginBottom:0}}/>
-        <div>
-          <div style={{fontSize:11,color:FAINT,letterSpacing:1,marginBottom:5}}>ТИП</div>
-          <div style={{display:"flex",gap:6}}>
-            {[["private","Індивід."],["school","Стандарт"]].map(([k,l])=>(
-              <UIBtn key={k} variant={d.type===k?"primary":"ghost"} flex={1}
-                style={{padding:"7px 4px",borderRadius:8,fontSize:11}}
-                onClick={()=>upd("type",k)}>{l}</UIBtn>
-            ))}
+    <div className="stu-det stu-det-g">
+     {/* ПК: сітка 2×2 — картки в одному рядку однакової висоти; мобільний — порядок через order */}
+      <div style={{...CARD,order:0}}>
+        {line("user", "Ім'я", <input value={d.name||""} onChange={e=>upd("name",e.target.value)} placeholder="Ім'я Прізвище" style={INP}/>, true)}
+        {line("phone", "Телефон", <input type="tel" value={d.phone||""} onChange={e=>upd("phone",e.target.value)} placeholder="+380..." style={INP}/>)}
+      </div>
+      <label style={{...CARD,order:2,display:"flex",flexDirection:"row",alignItems:"flex-start",gap:10,padding:"10px 12px",cursor:"text"}}>
+        <MetalIcon name="note" size={20}/>
+        <span style={{flex:1,minWidth:0}}>
+          <span style={CAP}>Нотатки</span>
+          <textarea value={d.notes||""} onChange={e=>upd("notes",e.target.value)} placeholder="Побажання, алергії, деталі…" rows={2} style={{...INP,fontWeight:500,fontSize:14,lineHeight:1.45,resize:"none"}}/>
+        </span>
+      </label>
+      <div style={{...CARD,order:1}}>
+        {line("tag", `Знижка ${curSym()} за годину`, <input inputMode="numeric" value={d.discount||""} onChange={e=>upd("discount",e.target.value.replace(/[^\d]/g,""))} placeholder="0" style={INP}/>, true)}
+        {line("coin", `Фіксована ціна ${curSym()} за годину`, <input inputMode="numeric" value={d.customPrice||""} onChange={e=>upd("customPrice",e.target.value.replace(/[^\d]/g,""))} placeholder="Стандартна ціна послуги" style={INP}/>)}
+      </div>
+      <div style={{...CARD,order:3}}>
+        {[
+          ["isVip","crown","VIP клієнт",d.isVip?"Має доступ до VIP слотів":"Без доступу до VIP слотів","#c084fc","linear-gradient(145deg,#a855f7,#7c3aed)"],
+          ["noIntervalLimit","timer","Без ліміту частоти записів",d.noIntervalLimit?"Ігнорує обмеження мінімального інтервалу":"Застосовується загальне обмеження","#eab308","linear-gradient(145deg,#eab308,#ca8a04)"],
+        ].map(([k,icon,title,sub,tc,grad],i)=>(
+          <div key={k} onClick={()=>upd(k,!d[k])} role="switch" aria-checked={!!d[k]} style={{...ROW,cursor:"pointer",borderTop:i?`1px solid ${BORDER}`:"none"}}>
+            <MetalIcon name={icon} size={22}/>
+            <div style={{flex:1,minWidth:0}}>
+              <div style={{fontSize:12.5,fontWeight:700,color:d[k]?tc:TEXT}}>{title}</div>
+              <div style={{fontSize:11,color:FAINT}}>{sub}</div>
+            </div>
+            {sw(d[k], grad)}
           </div>
-        </div>
+        ))}
       </div>
-      <Field label={`Індивідуальна фіксована ціна ${curSym()} за годину`} value={d.customPrice||""} onChange={v=>upd("customPrice",v.replace(/[^\d]/g,""))} placeholder="Стандартна ціна послуги" type="text" inputMode="numeric" style={{marginBottom:0}}/>
-      <div onClick={()=>upd("isVip",!d.isVip)} style={{
-        display:"flex",alignItems:"center",justifyContent:"space-between",
-        padding:"10px 12px",borderRadius:10,cursor:"pointer",
-        background:d.isVip?"rgba(168,85,247,0.12)":BG_DEEP,
-        border:d.isVip?"1px solid rgba(168,85,247,0.35)":`1px solid ${BORDER}`,
-      }}>
-        <div>
-          <div style={{fontSize:12,fontWeight:700,color:d.isVip?"#c084fc":TEXT}}>VIP клієнт</div>
-          <div style={{fontSize:11,color:FAINT,marginTop:2}}>{d.isVip?"Має доступ до VIP слотів":"Без доступу до VIP слотів"}</div>
-        </div>
-        <div style={{width:36,height:20,borderRadius:10,position:"relative",background:d.isVip?"linear-gradient(145deg,#a855f7,#7c3aed)":"rgba(255,255,255,0.08)",transition:"background .2s",flexShrink:0}}>
-          <div style={{position:"absolute",top:2,left:d.isVip?18:2,width:16,height:16,borderRadius:8,background:"#fff",transition:"left .2s"}}/>
-        </div>
-      </div>
-      <div onClick={()=>upd("noIntervalLimit",!d.noIntervalLimit)} style={{
-        display:"flex",alignItems:"center",justifyContent:"space-between",
-        padding:"10px 12px",borderRadius:10,cursor:"pointer",
-        background:d.noIntervalLimit?"rgba(234,179,8,0.10)":BG_DEEP,
-        border:d.noIntervalLimit?"1px solid rgba(234,179,8,0.35)":`1px solid ${BORDER}`,
-      }}>
-        <div>
-          <div style={{fontSize:12,fontWeight:700,color:d.noIntervalLimit?"#eab308":TEXT}}>Без ліміту частоти записів</div>
-          <div style={{fontSize:11,color:FAINT,marginTop:2}}>{d.noIntervalLimit?"Ігнорує обмеження мінімального інтервалу":"Застосовується загальне обмеження"}</div>
-        </div>
-        <div style={{width:36,height:20,borderRadius:10,position:"relative",background:d.noIntervalLimit?"linear-gradient(145deg,#eab308,#ca8a04)":"rgba(255,255,255,0.08)",transition:"background .2s",flexShrink:0}}>
-          <div style={{position:"absolute",top:2,left:d.noIntervalLimit?18:2,width:16,height:16,borderRadius:8,background:"#fff",transition:"left .2s"}}/>
-        </div>
-      </div>
-      <Field label="Нотатки" value={d.notes||""} onChange={v=>upd("notes",v)} placeholder="Нотатки…" textarea rows={2} style={{marginBottom:0}}/>
+     <div className="stu-det-foot2" style={{order:4}}>
+      <button onClick={onCancel} style={{...BTN,border:`1px solid ${BORDER}`,background:glow(0.04),color:DIM}}>Скасувати</button>
+      <button disabled={!valid} onClick={()=>valid&&onSave(d)} style={{...BTN,border:"none",color:valid?"#fff":DIM,cursor:valid?"pointer":"default",
+        background:valid?`linear-gradient(145deg,${ACC_HI},${ACCENT})`:SURF_HI,boxShadow:valid?SO:"none"}}>{saveLabel}</button>
      </div>
-      <div className="modal-footer" style={{gap:8}}>
-        <UIBtn variant="ghost" onClick={onCancel}>Скасувати</UIBtn>
-        <UIBtn variant="primary" disabled={!valid} onClick={()=>valid&&onSave(d)}>{saveLabel}</UIBtn>
-      </div>
     </div>
   );
 }
@@ -152,13 +167,7 @@ function StudentForm({ initial, onSave, onCancel, saveLabel="Зберегти" }
 function StudentCard({ s, onSelect, settings, st }) {
   const theme = useContext(ThemeContext);
   const { GREEN, GOLD, RED } = theme;
-  // Колір картки клієнта — той самий, що обраний для послуги цього типу
-  // (Стандарт/Індивідуальний) на вкладці «Послуги», а не фіксований GREEN/GOLD.
-  const PALETTE = makePalette(theme);
-  const colorOf = id => PALETTE.find(p=>p.id===id)?.color || GREEN;
-  const matchedSvc = (settings?.services || []).find(sv => sv.type === s.type && sv.active)
-                   || (settings?.services || []).find(sv => sv.type === s.type);
-  const typeColor = matchedSvc ? colorOf(matchedSvc.colorId) : (s.type === "school" ? GREEN : GOLD);
+  const typeColor = clientColor(s, st, settings, theme);
   const ini       = s.name.split(" ").map(w=>w[0]).slice(0,2).join("");
   const barColor  = s.blocked ? RED : typeColor;
 
@@ -212,7 +221,8 @@ function StudentCard({ s, onSelect, settings, st }) {
 
 // ─── STUDENT DETAIL SHEET ────────────────────────────────────────
 function StudentDetailSheet({ settings, s, st, onClose, onUpdate, onDelete, onBlock, autoOpenHistory, slotColor, autoColors, onColorChange }) {
-  const { BG_DEEP, SURF_HI, SURFACE, BORDER, TEXT, DIM, FAINT, ACCENT, ACC_HI, GREEN, BLUE, GOLD, RED, SO, SI } = useContext(ThemeContext);
+  const theme = useContext(ThemeContext);
+  const { BG_DEEP, SURF_HI, SURFACE, BORDER, TEXT, DIM, FAINT, ACCENT, ACC_HI, GREEN, BLUE, GOLD, RED, SO, SI } = theme;
   const { shade, glow, ink } = useFX();
   const [closing,      setClosing]     = useState(false);
   const [confirm, confirmNode] = useConfirm();
@@ -308,7 +318,7 @@ function StudentDetailSheet({ settings, s, st, onClose, onUpdate, onDelete, onBl
     }
   };
 
-  const typeColor = s.type === "school" ? GREEN : GOLD;
+  const typeColor = clientColor(s, st, settings, theme);
   const phone     = (s.phone||"").replace(/\D/g,"");
   const svcName   = (b) => ((settings?.services || []).find(x => x.id === b.serviceId) || {}).name || b.serviceName || b.svc || "—";
   const ini       = s.name.split(" ").map(w=>w[0]).slice(0,2).join("");
@@ -325,7 +335,7 @@ function StudentDetailSheet({ settings, s, st, onClose, onUpdate, onDelete, onBl
         @keyframes _sd-bg-in{from{opacity:0}to{opacity:1}}
         @keyframes _sd-bg-out{from{opacity:1}to{opacity:0}}
       `}</style>
-      <div
+      <div className="pc-center-scrim"
         onClick={closing ? undefined : _close}
         style={{
           position:"fixed",inset:0,zIndex:200,
@@ -334,7 +344,7 @@ function StudentDetailSheet({ settings, s, st, onClose, onUpdate, onDelete, onBl
           animation:closing ? `_sd-bg-out 0.26s ease-in forwards` : `_sd-bg-in 0.2s ease-out`,
         }}
       >
-        <div
+        <div className="pc-center-box"
           onClick={e=>e.stopPropagation()}
           onAnimationEnd={closing ? ()=>{
             setClosing(false);
@@ -353,7 +363,7 @@ function StudentDetailSheet({ settings, s, st, onClose, onUpdate, onDelete, onBl
           }}
         >
           {/* Handle */}
-          <div style={{width:36,height:4,borderRadius:2,background:glow(0.15),margin:"10px auto 0",flexShrink:0}} />
+          <div className="modal-grabber" style={{width:36,height:4,borderRadius:2,background:glow(0.15),margin:"10px auto 0",flexShrink:0}} />
 
           {/* Header */}
           <div style={{
@@ -434,7 +444,7 @@ function StudentDetailSheet({ settings, s, st, onClose, onUpdate, onDelete, onBl
             ) : inviteOpen ? (
               <div style={{display:"flex",flexDirection:"column",gap:10}}>
                 <div style={{textAlign:"center"}}><div style={{fontSize:15,fontWeight:800,color:GOLD}}><span style={{display:"inline-flex",alignItems:"center",gap:7}}><MetalIcon name="link" size={20}/>Запросити клієнта</span></div><div style={{fontSize:12,color:DIM,marginTop:2,overflowWrap:"anywhere"}}>{s.name}</div></div>
-                <Hint>Клієнт реєструється за посиланням, а знижка, ціна й нотатки з картки переносяться на його акаунт.</Hint>
+                <Hint>Знижка, ціна й нотатки перейдуть до клієнта після реєстрації</Hint>
                 <div style={{background:glow(0.04),border:`1px solid ${BORDER}`,borderRadius:10,padding:"9px 12px",fontSize:12,color:TEXT,wordBreak:"break-all"}}>{inviteLink}</div>
                 {inviteError && <div style={{fontSize:12,color:"#fca5a5"}}>{inviteError}</div>}
                 <div style={{display:"grid",gridTemplateColumns:"repeat(3, minmax(0,1fr))",gap:7}}>
@@ -449,7 +459,9 @@ function StudentDetailSheet({ settings, s, st, onClose, onUpdate, onDelete, onBl
                   style={{padding:"10px",borderRadius:10,border:"none",cursor:"pointer",background:`linear-gradient(145deg,${SURF_HI},${SURFACE})`,color:DIM,fontSize:13,fontWeight:700,boxShadow:SO,fontFamily:"inherit"}}>Закрити</button>
               </div>
             ) : (
-              <div className="win-cols win-gap">
+              <div className="stu-det">
+               {/* ПК: дві рівні колонки (зв'язок | деталі) + рядок кнопок керування; мобільний — один стовпчик */}
+               <div className="stu-det-col">
                 {/* Підсумок: 4 однакові плитки — значення зверху, підпис знизу */}
                 {(() => {
                   const ds = st?.last ? daysSince(st.last) : null;
@@ -507,7 +519,9 @@ function StudentDetailSheet({ settings, s, st, onClose, onUpdate, onDelete, onBl
                   <ActBtn icon={ICONS.history}  label="Історія"   onClick={toggleHistory}/>
                   <ActBtn icon={ICONS.link}     label="Запросити" onClick={generateInvite}/>
                 </div>
+               </div>
 
+               <div className="stu-det-col">
                 {/* Нотатки — завжди видно */}
                 <button onClick={()=>setEditMode(true)} style={{background:glow(0.04),border:`1px solid ${BORDER}`,borderRadius:12,display:"flex",alignItems:"flex-start",gap:9,padding:"10px 12px",textAlign:"left",cursor:"pointer",fontFamily:"inherit",width:"100%"}}>
                   <MetalIcon name="note" size={20}/>
@@ -598,7 +612,7 @@ function StudentDetailSheet({ settings, s, st, onClose, onUpdate, onDelete, onBl
                           ))}
                         </div>
                       ) : (
-                        <Hint>Заготовки пакетів створюються в Налаштування → Пакети.</Hint>
+                        <Hint>Заготовки пакетів — у Налаштування → Пакети</Hint>
                       )}
                     </div>
                   );
@@ -613,17 +627,20 @@ function StudentDetailSheet({ settings, s, st, onClose, onUpdate, onDelete, onBl
                     ))}
                   </div>
                 )}
+               </div>
 
-                {/* Керування: редагувати / заблокувати — порівну; видалити — окремо */}
-                <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:6,marginTop:2}}>
+                {/* Керування: редагувати / заблокувати — порівну; видалити — окремо (ПК — три в ряд) */}
+               <div className="stu-det-foot">
+                <div className="stu-det-btns" style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:6,marginTop:2}}>
                   <button onClick={()=>setEditMode(true)} style={{minHeight:42,borderRadius:11,border:`1px solid ${BORDER}`,background:glow(0.04),color:TEXT,fontFamily:"inherit",fontSize:13,fontWeight:700,cursor:"pointer"}}>Редагувати</button>
                   <button onClick={async()=>{ if (s.blocked || await confirm({ title:"Заблокувати клієнта?", text:`${s.name} не зможе записуватись, а майбутні записи буде скасовано.`, okLabel:"Заблокувати", danger:true, icon:"ban" })) onBlock(s.id); }} style={{minHeight:42,borderRadius:11,border:`1px solid ${s.blocked?"rgba(74,222,128,0.35)":"rgba(239,68,68,0.3)"}`,background:"transparent",color:s.blocked?GREEN:"#f87171",fontFamily:"inherit",fontSize:13,fontWeight:700,cursor:"pointer"}}>{s.blocked ? "Розблокувати" : "Заблокувати"}</button>
                 </div>
                 <button onClick={()=>setConfirmDel(true)} style={{
-                  width:"100%",minHeight:40,borderRadius:11,border:"none",
+                  width:"100%",minHeight:42,borderRadius:11,border:"none",
                   cursor:"pointer",background:"transparent",color:"#fca5a5",
                   fontSize:12.5,fontWeight:700,fontFamily:"inherit",
                 }}>Видалити клієнта</button>
+               </div>
               </div>
             )}
           </div>
@@ -632,12 +649,12 @@ function StudentDetailSheet({ settings, s, st, onClose, onUpdate, onDelete, onBl
 
       {/* Історія записів — окрема модалка (таймлайн з тривалістю і сумою годин) */}
       {historyOpen && createPortal(
-        <div onClick={()=>setHistoryOpen(false)} style={{
+        <div className="pc-center-scrim" onClick={()=>setHistoryOpen(false)} style={{
           position:"fixed",inset:0,zIndex:260,
           background:shade(0.55),backdropFilter:"blur(8px)",
           display:"flex",alignItems:"flex-end",justifyContent:"center",
         }}>
-          <div className="sheet" onClick={e=>e.stopPropagation()} style={{
+          <div className="sheet pc-center-box" onClick={e=>e.stopPropagation()} style={{"--pcw":"620px",
             position:"relative",width:"100%",
             background:BG_DEEP,
             borderRadius:"24px 24px 0 0",
@@ -646,7 +663,7 @@ function StudentDetailSheet({ settings, s, st, onClose, onUpdate, onDelete, onBl
             padding:"12px 16px calc(20px + env(safe-area-inset-bottom))",
             boxSizing:"border-box",
           }}>
-            <div style={{width:36,height:4,borderRadius:2,background:glow(0.15),margin:"0 auto 14px"}}/>
+            <div className="modal-grabber" style={{width:36,height:4,borderRadius:2,background:glow(0.15),margin:"0 auto 14px"}}/>
             <div style={{position:"relative",textAlign:"center",padding:"0 40px",marginBottom:14}}>
               <div style={{fontSize:16,fontWeight:800,color:TEXT}}>Історія записів</div>
               <div style={{fontSize:12,color:DIM,marginTop:2,overflowWrap:"anywhere"}}>{s.name}</div>
@@ -706,7 +723,7 @@ function StudentDetailSheet({ settings, s, st, onClose, onUpdate, onDelete, onBl
 // overlayOnly — лише картка клієнта поверх поточного екрана (з огляду «Усі майстри»), без списку й без переходу на вкладку
 export default function StudentsView({ studentJump, onStudentJumpHandled, bookings=[], settings, overlayOnly = false } = {}) {
   const { BG_DEEP, SURFACE, SURF_HI, BORDER, TEXT, DIM, FAINT, ACCENT, ACC_HI, GREEN, BLUE, SHEET, BTN_TX } = useContext(ThemeContext);
-  const { ink } = useFX();
+  const { ink, shade } = useFX();
 
   const css = `
 @keyframes ex{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:translateY(0)}}
@@ -992,12 +1009,12 @@ export default function StudentsView({ studentJump, onStudentJumpHandled, bookin
 
       {/* New student sheet */}
       {showNew && createPortal(
-        <div onClick={()=>setShowNew(false)} style={{
-          position:"fixed",inset:0,zIndex:200,background:ink(0.6),
+        <div className="pc-center-scrim" onClick={()=>setShowNew(false)} style={{
+          position:"fixed",inset:0,zIndex:200,background:shade(0.55),
           display:"flex",alignItems:"flex-end",justifyContent:"center",
           backdropFilter:"blur(8px)",
         }}>
-          <div className="sheet" onClick={e=>e.stopPropagation()} style={{
+          <div className="sheet pc-center-box" onClick={e=>e.stopPropagation()} style={{
             position:"relative",
             width:"100%",background:SHEET||BG_DEEP,
             borderRadius:"28px 28px 0 0",
@@ -1006,7 +1023,7 @@ export default function StudentsView({ studentJump, onStudentJumpHandled, bookin
             maxHeight:"88vh",overflowY:"auto",
           }}>
             <button aria-label="Закрити" onClick={()=>setShowNew(false)} style={{position:"absolute",top:12,right:14,width:32,height:32,borderRadius:"50%",border:"none",cursor:"pointer",background:"none",color:"#ef4444",display:"flex",alignItems:"center",justifyContent:"center",fontSize:14,fontWeight:800,lineHeight:1,padding:0}}><MetalIcon name="cross" size={32}/></button>
-            <div style={{width:38,height:4,borderRadius:2,background:ink(0.12),margin:"0 auto 14px"}}/>
+            <div className="modal-grabber" style={{width:38,height:4,borderRadius:2,background:ink(0.12),margin:"0 auto 14px"}}/>
             <div style={{fontSize:16,fontWeight:800,color:TEXT,margin:"0 40px 14px",textAlign:"center"}}>Новий клієнт</div>
             <StudentForm
               initial={{name:"",phone:"+380",discount:0,customPrice:"",notes:"",type:"private",isVip:false,noIntervalLimit:false}}

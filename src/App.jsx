@@ -449,7 +449,9 @@ function TopBar({ tab, onChange, settings, setSettings, allCount = 0 }) {
   const allPick = useAllCols();
   const lang = useContext(LangContext);
   const tl = createT(lang);
-  const tabLabel = tl(TAB_IDS.find(x=>x.id===tab)?.lk || tab);
+  const tabLabel0 = tl(TAB_IDS.find(x=>x.id===tab)?.lk || tab);
+  // У шапці — повна назва замість скорочення з навбару («Налашт.» → «Налаштування»)
+  const tabLabel = tabLabel0.endsWith(".") && TAB_TITLES[tab] ? TAB_TITLES[tab] : tabLabel0;
   const [showInfo, setShowInfo] = useState(false);
   const [pick, setPick] = useState(null); // розклад: відкритий вибір «Масштаб» (h) / «Днів» (d)
   const instruction = INSTRUCTIONS[tab];
@@ -598,10 +600,8 @@ const CLEAN_START_SETTINGS = {
   weekSchedule: Array.from({ length: 7 }, () => ({ ...EMPTY_WEEK_DAY })),
   dateOverrides: [],
   weekends: [],
-  services: [
-    { id:"sv1", name:"Стандарт", type:"school",  duration:60, price:0, colorId:"green",  active:true, description:"" },
-    { id:"sv2", name:"Індивідуальний", type:"private", duration:60, price:0, colorId:"yellow", active:true, description:"" },
-  ],
+  services: [], // без готових послуг — майстер створює свої
+
 };
 
 const DEFAULT_SETTINGS = {
@@ -620,10 +620,8 @@ const DEFAULT_SETTINGS = {
   autoWelcome:{enabled:true}, autoConfirm:{enabled:true},
   autoCancel:{enabled:true}, autoQueueOffer:{enabled:true},
   surcharges:[],
-  services: [
-    { id:"sv1", name:"Стандарт", type:"school",  duration:60, price:0, colorId:"green",  active:true, description:"" },
-    { id:"sv2", name:"Індивідуальний", type:"private", duration:60, price:0, colorId:"yellow", active:true, description:"" },
-  ],
+  services: [], // без готових послуг — майстер створює свої
+
   categories: [
     { id:"cat-vip", name:"VIP",      colorId:"purple" },
     { id:"cat-std", name:"Стандарт", colorId:"blue" },
@@ -975,9 +973,8 @@ function AdminApp({ adminUser, ws, onWs }) {
     if (!adminUser || vendor) return;
     return onValue(iRef( "admin_data/services"), snap => {
       const arr = snap.val();
-      if (Array.isArray(arr) && arr.length > 0) {
-        setSettings(s => ({ ...s, services: arr }));
-      }
+      // Порожній список теж застосовуємо: готових послуг більше немає, майстер може видалити всі
+      setSettings(s => ({ ...s, services: Array.isArray(arr) ? arr : [] }));
     });
   }, [adminUser]);
 
@@ -1084,6 +1081,9 @@ function AdminApp({ adminUser, ws, onWs }) {
         calBg: settings.calBg ?? "fog",
         calClip: settings.calClip ?? true,
         autoSlots: settings.autoSlots ?? false,
+        // Передоплата: клієнт бачить кнопку оплати за посиланням майстра; сервер ставить payStatus/payDueAt новим записам
+        prepayEnabled: !!(settings.prepayEnabled && /^https:\/\/\S{4,}$/.test(settings.prepayLink || "")),
+        prepayLink: /^https:\/\/\S{4,}$/.test(settings.prepayLink || "") ? settings.prepayLink : null,
       }).catch(() => {});
     }, 800);
   // eslint-disable-next-line react-hooks/exhaustive-deps

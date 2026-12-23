@@ -121,19 +121,24 @@ test("telegram: вхід через бота", async () => {
   const code = r.body.code;
   assert.match(code, /^[a-f0-9]{32}$/);
   assert.equal(r.body.bot, "juno_test_bot");
+  const pin = r.body.pin;
+  assert.match(pin, /^[1-9][0-9]$/);
   r = await post({ action: "poll", code });
   assert.deepEqual(r.body, { pending: true });
 
-  // /start login_{code} → кнопка підтвердження; без натискання токена нема
+  // /start login_{code} → три числа на вибір (одне з екрана входу); без вибору токена нема
   calls.length = 0;
   const from = { id: 4242, first_name: "Олена", language_code: "uk" };
   const lmsg = (text) => ({ chat: { id: 4242, type: "private" }, from, text });
   await tg.handleWebhook(req(secret, lmsg(`/start login_${code}`)), resMock());
   const ask = calls.find((c) => c.method === "sendMessage");
-  assert.equal(ask.body.reply_markup.keyboard[0][0].text, "✅ Увійти в Juno");
+  const choices = ask.body.reply_markup.keyboard[0].map((b) => b.text);
+  assert.equal(choices.length, 3);
+  assert.equal(new Set(choices).size, 3);
+  assert.ok(choices.includes(pin));
   assert.equal((await post({ action: "poll", code })).body.pending, true);
 
-  await tg.handleWebhook(req(secret, lmsg("✅ Увійти в Juno")), resMock());
+  await tg.handleWebhook(req(secret, lmsg(pin)), resMock());
   r = await post({ action: "poll", code });
   assert.equal(r.body.token, "TOKEN:tg_4242");
   assert.equal(r.body.name, "Олена");
@@ -146,6 +151,57 @@ test("telegram: вхід через бота", async () => {
   assert.equal((await post({ action: "poll", code: "../x" })).code, 400);
   // Натискання кнопки без очікування входу — звичайна відповідь, токена нема
   calls.length = 0;
-  await tg.handleWebhook(req(secret, lmsg("✅ Увійти в Juno")), resMock());
+  await tg.handleWebhook(req(secret, lmsg(pin)), resMock());
   assert.equal(getAt("tg_login_wait/4242"), undefined);
+
+  // Чуже посилання на вхід: хибне число — код згорає, токена нема
+  r = await post({ action: "start" });
+  const code2 = r.body.code, pin2 = r.body.pin;
+  calls.length = 0;
+  await tg.handleWebhook(req(secret, lmsg(`/start login_${code2}`)), resMock());
+  const wrong = calls.find((c) => c.method === "sendMessage").body.reply_markup.keyboard[0].map((b) => b.text).find((x) => x !== pin2);
+  await tg.handleWebhook(req(secret, lmsg(wrong)), resMock());
+  assert.equal(getAt(`tg_logins/${code2}`), undefined);
+  assert.equal((await post({ action: "poll", code: code2 })).code, 410);
+});
+
+test("telegram: гостьовий запис — поділитися номером", async () => {
+  const secret = getAt("_config/telegram/secret");
+  const jres = () => { const r = { code: 200, body: null, status(c) { r.code = c; return r; }, json(b) { r.body = b; return r; } }; return r; };
+  const post = async (body) => { const r = jres(); await tg.loginHandler({ method: "POST", body }, r, async (uid) => `TOKEN:${uid}`); return r; };
+  const from = { id: 5151, first_name: "Ірина", language_code: "uk" };
+  const msg = (extra) => ({ chat: { id: 5151, type: "private" }, from, ...extra });
+
+  // Число з екрана → потім свій контакт → токен + номер
+  const pickPin = async (pin) => {
+    const kb = calls.find((c) => c.method === "sendMessage").body.reply_markup.keyboard[0].map((x) => x.text);
+    assert.ok(kb.includes(pin));
+    calls.length = 0;
+    await tg.handleWebhook(req(secret, msg({ text: pin })), resMock());
+  };
+  let st = (await post({ action: "start", contact: true })).body;
+  let code = st.code;
+  calls.length = 0;
+  await tg.handleWebhook(req(secret, msg({ text: `/start login_${code}` })), resMock());
+  // Контакт до числа — не приймаємо (підсунуте посилання)
+  await tg.handleWebhook(req(secret, msg({ contact: { user_id: 5151, phone_number: "380671112233" } })), resMock());
+  assert.equal((await post({ action: "poll", code })).body.pending, true);
+  await pickPin(st.pin);
+  const btn = calls.find((c) => c.method === "sendMessage").body.reply_markup.keyboard[0][0];
+  assert.equal(btn.request_contact, true);
+  await tg.handleWebhook(req(secret, msg({ contact: { user_id: 5151, phone_number: "380671112233" } })), resMock());
+  let r = await post({ action: "poll", code });
+  assert.equal(r.body.token, "TOKEN:tg_5151");
+  assert.equal(r.body.phone, "+380671112233");
+
+  // Чужий контакт (переслали) → вхід є, номера нема
+  st = (await post({ action: "start", contact: true })).body;
+  code = st.code;
+  calls.length = 0;
+  await tg.handleWebhook(req(secret, msg({ text: `/start login_${code}` })), resMock());
+  await pickPin(st.pin);
+  await tg.handleWebhook(req(secret, msg({ contact: { user_id: 777, phone_number: "+380000000000" } })), resMock());
+  r = await post({ action: "poll", code });
+  assert.equal(r.body.token, "TOKEN:tg_5151");
+  assert.equal(r.body.phone, "");
 });

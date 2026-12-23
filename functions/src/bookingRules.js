@@ -1,12 +1,25 @@
 // Перевірка нового запису клієнта: ціна, підробки, ліміти.
 // Частина Cloud Functions (точка входу — functions/index.js).
-const { BOOKINGS_PER_DAY, bookingRange, hitRate, iRef, slotIdAt, t } = require("./base");
+const { BOOKINGS_PER_DAY, admin, bookingRange, hitRate, iRef, slotIdAt, t } = require("./base");
+
+// Антиспам гостьових записів (без реєстрації): на номер — 3 на добу, анонімний гість — 2 на добу,
+// усіх гостьових записів у майстра — не більше 20 за годину (захист від масового флуду ботами)
+const GUEST_PER_PHONE_DAY = 3, ANON_PER_DAY = 2, GUESTS_PER_HOUR = 20;
+// "tg" — вхід через Telegram (номер з контакту), "anon" — лише введений номер, null — звичайний клієнт
+async function guestKindOf(uid) {
+  if (uid.startsWith("tg_")) return "tg";
+  if (uid.startsWith("guest_")) return null;
+  const u = await admin.auth().getUser(uid).catch(() => null);
+  return u && !u.providerData?.length && !u.email && !u.phoneNumber ? "anon" : null;
+}
+
 const { readSlotDay } = require("./slotOps");
 
 // Звірка ціни запису клієнта з цінами послуги (та сама формула, що в клієнті BookTab.jsx).
 // ТИХИЙ РЕЖИМ: лише лог + system/priceAudit, запис не змінюється. Повертає { expected, got } або null.
 const PRICE_AUDIT_ONLY = true;
-async function auditBookingPrice(iid, uid, b) {
+// Розрахункова ціна запису за даними майстра (послуга, знижка, надбавки слота, допуслуги); null — послугу не знайдено
+async function expectedBookingPrice(iid, uid, b) {
   if (b.groupKey) return null;
   const list = (await iRef(iid, "admin_data/services").get()).val();
   const arr = Array.isArray(list) ? list : Object.values(list || {});
@@ -43,7 +56,12 @@ async function auditBookingPrice(iid, uid, b) {
     const base = Math.round(svcPrice * (baseHours / baseDur)) + sur;
     lesson = discount > 0 ? Math.max(0, Math.round(base - discount * baseHours)) : base;
   }
-  const expected = lesson + addonPrice;
+  return lesson + addonPrice;
+}
+
+async function auditBookingPrice(iid, uid, b) {
+  const expected = await expectedBookingPrice(iid, uid, b);
+  if (expected == null) return null;
   const got = Number(b.price) || 0;
   return Math.abs(expected - got) > 1 ? { expected, got } : null;
 }
@@ -69,6 +87,14 @@ async function rejectStudentBookingReason(iid, uid, b, { group = false } = {}) {
   const blocked = (await iRef(iid, `users/${uid}/blocked`).get().catch(() => null))?.val();
   if (blocked === true) return "blocked";
   if ((await hitRate(iid, uid, "bk", 24 * 3600000)) > BOOKINGS_PER_DAY) return "rate-limit";
+  const guest = await guestKindOf(uid);
+  if (guest) {
+    const digits = String(b.phone || "").replace(/\D/g, "");
+    if (digits.length < 9) return "no-phone"; // номер обов'язковий
+    if ((await hitRate(iid, `ph_${digits.slice(-12)}`, "bk", 24 * 3600000)) > GUEST_PER_PHONE_DAY) return "rate-limit";
+    if (guest === "anon" && (await hitRate(iid, uid, "anon", 24 * 3600000)) > ANON_PER_DAY) return "rate-limit";
+    if ((await hitRate(iid, "_guests", "bk", 3600000)) > GUESTS_PER_HOUR) return "rate-limit";
+  }
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Kiev" }).format(new Date());
   if (b.date < today) return "past-date";
   const r = bookingRange(b);
@@ -81,4 +107,4 @@ async function rejectStudentBookingReason(iid, uid, b, { group = false } = {}) {
 }
 
 // Для інших модулів functions/src
-Object.assign(exports, { PRICE_AUDIT_ONLY, auditBookingPrice, isRealReschedule, rejectStudentBookingReason });
+Object.assign(exports, { PRICE_AUDIT_ONLY, auditBookingPrice, expectedBookingPrice, guestKindOf, isRealReschedule, rejectStudentBookingReason });

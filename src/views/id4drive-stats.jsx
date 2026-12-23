@@ -816,16 +816,23 @@ export default function StatsView({ onViewStudent, direction } = {}) {
               );
             })}
           </div>
-          <div style={{display:"flex",gap:10,justifyContent:"center",flexWrap:"wrap",rowGap:4,marginTop:8}}>
-            {[[CAL_SCALE[0],`до ${hoursGen(calTiers.r)}`],[CAL_SCALE[1],`до ${hoursGen(calTiers.y)}`],[CAL_SCALE[2],`понад ${hoursText(calTiers.y)}`]].map(([c,l])=>(
-              <button key={c} type="button" onClick={()=>setTiersEdit(v=>!v)} style={{fontSize:11,color:FAINT,fontWeight:700,display:"flex",alignItems:"center",gap:4,background:"none",border:"none",padding:0,cursor:"pointer",fontFamily:"inherit"}}>
-                <i style={{width:8,height:8,borderRadius:3,background:c,display:"inline-block"}}/>{l}
-              </button>
-            ))}
-            <button type="button" onClick={()=>setTiersEdit(v=>!v)} aria-label="Налаштувати кольори" style={{background:"none",border:"none",padding:0,cursor:"pointer",display:"flex",alignItems:"center"}}><MetalIcon name="gear" size={18}/></button>
-            <span style={{fontSize:11,color:FAINT,fontWeight:700,display:"flex",alignItems:"center",gap:4}}>
-              <i style={{width:8,height:8,borderRadius:3,border:`1px dashed ${FAINT}`,display:"inline-block"}}/>заплановано
-            </span>
+          {/* Легенда: рівні плитки (сітка заповнює ширину) + помітна кнопка налаштування кольорів праворуч */}
+          <div style={{display:"flex",alignItems:"stretch",gap:6,marginTop:10}}>
+            <div className="cal-leg" style={{flex:1,minWidth:0,display:"grid",gap:6}}>
+              {[[CAL_SCALE[0],`до ${hoursGen(calTiers.r)}`,false],[CAL_SCALE[1],`до ${hoursGen(calTiers.y)}`,false],[CAL_SCALE[2],`понад ${hoursText(calTiers.y)}`,false],[null,"заплановано",true]].map(([c,l,dash])=>(
+                <button key={l} type="button" onClick={dash?undefined:()=>setTiersEdit(v=>!v)} style={{
+                  display:"flex",alignItems:"center",justifyContent:"center",gap:5,minHeight:32,minWidth:0,padding:"4px 4px",borderRadius:10,
+                  border:`1px solid ${BORDER}`,background:"rgba(127,127,127,0.08)",color:DIM,fontSize:"min(12px, 3.3vw)",fontWeight:700,
+                  cursor:dash?"default":"pointer",fontFamily:"inherit",whiteSpace:"nowrap",overflow:"hidden",
+                }}>
+                  <i style={{width:9,height:9,borderRadius:3,flexShrink:0,display:"inline-block",...(dash?{border:`1px dashed ${DIM}`}:{background:c})}}/>{l}
+                </button>
+              ))}
+            </div>
+            <button type="button" onClick={()=>setTiersEdit(v=>!v)} aria-label="Налаштувати кольори" style={{
+              flexShrink:0,width:42,borderRadius:10,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",
+              border:`1px solid ${tiersEdit?ACCENT:BORDER}`,background:tiersEdit?`${ACCENT}22`:"rgba(127,127,127,0.08)",
+            }}><MetalIcon name="gear" size={24}/></button>
           </div>
           {tiersEdit && (() => {
             const stepper = (label, color, val, set, min, max) => (
@@ -881,7 +888,7 @@ export default function StatsView({ onViewStudent, direction } = {}) {
             </div>
           </Card>
         ))}
-        {secEff === "masters" && <Hint>Зайнятість — заброньовані години від робочих за графіком майстра (або салону).</Hint>}
+        {secEff === "masters" && <Hint>Зайнятість — заброньовані години від робочих за графіком</Hint>}
 
         {/* ── INCOME GOAL ── */}
         {secEff === "overview" && <Card className="fu" style={{padding:"12px 13px"}}>
@@ -1072,7 +1079,7 @@ export default function StatsView({ onViewStudent, direction } = {}) {
               </div>
             )}
             {!hmHasData && <div style={{fontSize:12,color:DIM,marginTop:9,textAlign:"center"}}>За цей період записів немає</div>}
-            {loadOne != null && <Hint style={{marginTop:10}}>Зайнятість — заброньовані години від робочих за графіком майстра (або салону).</Hint>}
+            {loadOne != null && <Hint style={{marginTop:10}}>Зайнятість — заброньовані години від робочих за графіком</Hint>}
             {quiet && (
               <div style={{marginTop:10,padding:"8px 10px",borderRadius:10,background:`${GOLD}1a`,fontSize:12,color:`color-mix(in srgb,${GOLD} 60%,#fff)`,lineHeight:1.4}}>
                 {`Найбільше вільного часу в ${DOW_LONG[quiet.d]} з ${quiet.h}:00 до ${quiet.h + 2}:00 — можна дати знижку на ці години.`}
@@ -1191,7 +1198,7 @@ export default function StatsView({ onViewStudent, direction } = {}) {
         {secEff === "clients" && coh && coh.some(c => c.total > 0) && (
           <Card className="fu" style={{padding:"12px 13px"}}>
             <div style={secTitle}>Утримання</div>
-            <Hint style={{margin:"2px 0 8px"}}>Скільки клієнтів, що прийшли вперше в цьому місяці, ходять досі</Hint>
+            <Hint style={{margin:"2px 0 8px"}}>Нові клієнти місяця, які ходять досі</Hint>
             {coh.map(c => (
               <div key={c.month} style={{display:"flex",alignItems:"center",gap:8,padding:"4px 0"}}>
                 <span style={{width:72,flexShrink:0,fontSize:12,color:DIM,fontWeight:700}}>{UK_MONTHS[c.month]}</span>

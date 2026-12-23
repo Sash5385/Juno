@@ -246,9 +246,9 @@ export function Modal({ open, onClose, children, size = "md", sheet = true, titl
     : { maxWidth: W, width: "100%", margin: "0 16px", background: SHEET || panel(SURF_HI, SURFACE), borderRadius: MODAL_R ?? RADIUS.modal, overflow: "hidden", boxShadow: `0 20px 60px ${shade(0.6)}`, display: "flex", flexDirection: "column", maxHeight: maxH || "88vh" };
   // Портал у body: вікно не обрізається батьківськими контейнерами (колонки .win-cols, transform, overflow)
   return createPortal(
-    <div onClick={onClose} style={{ position: "fixed", inset: 0, zIndex: z, background: shade(SCRIM), backdropFilter: "blur(8px)", display: "flex", alignItems: sheet ? "flex-end" : "center", justifyContent: "center" }}>
-      <div onClick={e => e.stopPropagation()} className={sheet ? "modal-sheet-in" : "modal-pop-in"} style={containerStyle}>
-        {sheet && grabber && <div style={{ width: 36, height: 4, borderRadius: 2, background: ink(0.18), margin: "10px auto 0", flexShrink: 0 }} />}
+    <div onClick={onClose} className={sheet ? "pc-center-scrim" : undefined} style={{ position: "fixed", inset: 0, zIndex: z, background: shade(SCRIM), backdropFilter: "blur(8px)", display: "flex", alignItems: sheet ? "flex-end" : "center", justifyContent: "center" }}>
+      <div onClick={e => e.stopPropagation()} className={sheet ? "modal-sheet-in pc-center-box" : "modal-pop-in"} style={sheet ? { ...containerStyle, "--pcw": (cols || size === "lg" || W > 560) ? "1040px" : "620px" } : containerStyle}>
+        {sheet && grabber && <div className="modal-grabber" style={{ width: 36, height: 4, borderRadius: 2, background: ink(0.18), margin: "10px auto 0", flexShrink: 0 }} />}
         {title && (
           <div style={{ position: "relative", display: "flex", flexDirection: "column", alignItems: "center", gap: 6, padding: "14px 56px 12px", borderBottom: `1px solid ${BORDER}`, flexShrink: 0, textAlign: "center" }}>
             {icon && <div style={{ width: 38, height: 38, borderRadius: 10, background: ink(0.07), display: "flex", alignItems: "center", justifyContent: "center", fontSize: 18 }}>{icon}</div>}
@@ -329,13 +329,16 @@ export function ScrollChips({ children, activeKey, fade, style }) {
 // ── Hint: пояснювальний надпис на всю ширину в «бульбашці» з іконкою «i» (метал + глянець) ──
 // tone="warn" — жовта «бульбашка» зі знаком «!» для попереджень
 export function Hint({ children, style = {}, tone }) {
-  const { DIM, INK } = useContext(ThemeContext);
+  const { DIM } = useContext(ThemeContext);
   const warn = tone === "warn";
   return (
-    <div style={{ width: "100%", boxSizing: "border-box", display: "flex", alignItems: "flex-start", gap: 9, padding: "11px 12px", borderRadius: 14,
-      background: warn ? "rgba(245,158,11,0.12)" : `rgba(${INK},0.06)`, border: warn ? "1px solid rgba(245,158,11,0.38)" : `1px solid rgba(${INK},0.1)`, fontSize: 12.5, lineHeight: 1.45, color: DIM, textAlign: "left", ...style }}>
-      <MetalIcon name={warn ? "warn" : "info"} size={22} square/>
-      <div style={{ flex: 1, minWidth: 0, paddingTop: 2 }}>{children}</div>
+    // Звичайна підказка — градієнтна рамка (блакитний → фіолетовий → рожевий), текст 13px по центру, компактні відступи; warn — жовта, як була
+    <div style={{ width: "100%", boxSizing: "border-box", display: "flex", alignItems: "center", gap: 8, padding: "7px 12px", borderRadius: 12,
+      background: warn ? "rgba(245,158,11,0.12)" : "linear-gradient(rgba(22,28,40,.92),rgba(22,28,40,.92)) padding-box, linear-gradient(135deg,#7fb2ff,#b38cff,#ff9ec7) border-box",
+      border: warn ? "1px solid rgba(245,158,11,0.38)" : "1px solid transparent", fontSize: 13, lineHeight: 1.35, color: warn ? DIM : "#c3cad6", textAlign: "center", ...style }}>
+      <MetalIcon name={warn ? "warn" : "info"} size={18} square/>
+      <div style={{ flex: 1, minWidth: 0, textWrap: "balance" }}>{children}</div>
+      {!warn && <span aria-hidden="true" style={{ width: 18, flex: "none" }}/>/* противага іконці — текст точно по центру */}
     </div>
   );
 }

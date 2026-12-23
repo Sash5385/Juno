@@ -30,12 +30,12 @@ export const LOGIN_CSS = `
 .lg-v1 .lg-bg i:nth-child(3){width:34vmin;height:34vmin;left:30vw;bottom:-10vmin;background:#14b8a6;opacity:.8}
 /* Екран вибору ролі: розклад салону (демо) у тумані за склом */
 .lg-pickscreen{align-items:flex-end;box-sizing:border-box}
-.lg-sch{position:absolute;left:50%;top:0;width:min(520px,130vw);height:min(480px,58vh);height:min(480px,58dvh);transform:translateX(-50%);pointer-events:none;overflow:hidden}
+.lg-sch{position:absolute;left:50%;top:0;width:min(520px,130vw);height:min(480px,58vh);height:min(480px,58dvh);transform:translateX(-50%);pointer-events:none;overflow:hidden;-webkit-mask-image:radial-gradient(ellipse 50% 50% at 50% 42%,#000 45%,transparent 100%);mask-image:radial-gradient(ellipse 50% 50% at 50% 42%,#000 45%,transparent 100%)}
 .lg-sch img{position:absolute;left:50%;top:0;width:min(440px,112vw);height:min(420px,52dvh);margin-left:calc(min(440px,112vw) / -2);object-fit:cover;object-position:center top;transform:perspective(900px) rotateX(12deg) rotateZ(-3deg) scale(1.05)}
 .lg-sch .s1{filter:blur(1.2px) saturate(1.1);-webkit-mask-image:radial-gradient(ellipse 62% 60% at 50% 45%,#000 25%,rgba(0,0,0,.4) 42%,transparent 62%);mask-image:radial-gradient(ellipse 62% 60% at 50% 45%,#000 25%,rgba(0,0,0,.4) 42%,transparent 62%)}
 .lg-sch .s2{filter:blur(15px) saturate(1.3);opacity:.9;-webkit-mask-image:radial-gradient(ellipse 50% 50% at 50% 50%,#000 30%,transparent 100%);mask-image:radial-gradient(ellipse 50% 50% at 50% 50%,#000 30%,transparent 100%)}
 .lg-sch .s3{filter:blur(34px) saturate(1.4);opacity:.85;-webkit-mask-image:radial-gradient(ellipse 50% 50% at 50% 50%,#000 25%,transparent 100%);mask-image:radial-gradient(ellipse 50% 50% at 50% 50%,#000 25%,transparent 100%)}
-.lg-fog{position:absolute;inset:0;-webkit-mask-image:linear-gradient(#000 55%,transparent);mask-image:linear-gradient(#000 55%,transparent);background:linear-gradient(90deg,#161719 0,rgba(22,23,25,.75) 14%,rgba(22,23,25,0) 34%,rgba(22,23,25,0) 66%,rgba(22,23,25,.75) 86%,#161719 100%),linear-gradient(180deg,#161719 0,rgba(22,23,25,.6) 12%,rgba(22,23,25,0) 30%),radial-gradient(ellipse 78% 58% at 50% 35%,transparent 30%,rgba(22,23,25,.85) 100%)}
+.lg-fog{position:absolute;inset:0;-webkit-mask-image:linear-gradient(#000 55%,transparent);mask-image:linear-gradient(#000 55%,transparent);background:radial-gradient(ellipse 78% 58% at 50% 35%,transparent 30%,rgba(22,23,25,.6) 100%)}
 .lg-pick{position:relative;z-index:1;width:100%;max-width:380px;display:flex;flex-direction:column;align-items:center;text-align:center;gap:10px}
 .lg-ring{padding:4px;border-radius:50%;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.22);box-shadow:inset 0 1px 0 rgba(255,255,255,.25);display:inline-flex}
 .lg-pick .lg-logo{width:52px;height:52px;margin:0}
@@ -48,5 +48,5 @@ export const LOGIN_CSS = `
 .lg-tile-tx{display:flex;flex-direction:column;gap:2px;min-width:0}.lg-tile-tx b{font-size:14px}.lg-tile-tx small{font-size:11px;color:#b6b8be}
 .lg-tile-ar{margin-left:auto;color:#b6b8be;display:flex}
 .lg-tile svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.lg-tile-ar svg{width:16px;height:16px}
-.lg-back{position:absolute;left:16px;top:14px;background:none;border:none;color:#8b8d93;font:inherit;font-size:12px;cursor:pointer;padding:0}
+.lg-back{position:relative;display:flex;width:fit-content;margin:14px auto -6px 14px;align-items:center;gap:4px;min-height:32px;padding:5px 12px 5px 9px;border-radius:999px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.22);color:#f1f2f4;font:inherit;font-size:13px;font-weight:600;cursor:pointer;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}.lg-back::before{content:"‹";font-size:17px;line-height:1;margin-top:-2px}.lg-back:hover{background:rgba(255,255,255,.2)}.lg-top{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:14px 14px -6px}.lg-top .lg-back{margin:0}.lg-lang-fix{position:fixed;top:calc(12px + env(safe-area-inset-top,0px));right:12px;z-index:5}
 `;

@@ -64,7 +64,9 @@ export default function SalonSection({ settings, upd }) {
     const token = parseInviteToken(code);
     if (!token) { setMsg("Вставте посилання-запрошення або код."); return; }
     const inv = (await get(ref(db, `salon_invites/${token}`))).val();
-    if (!inv || inv.expiresAt < Date.now()) { setMsg("Запрошення недійсне або прострочене."); return; }
+    if (!inv || inv.expiresAt < Date.now() || inv.usedBy) { setMsg("Запрошення недійсне, прострочене або вже використане."); return; }
+    // Код видно на публічній сторінці салону, тож він одноразовий: спершу забираємо запрошення, потім займаємо місце
+    await set(ref(db, `salon_invites/${token}/usedBy`), uid);
     await set(ref(db, `salons/${inv.salon}/masters/${uid}`), token);
     try { localStorage.removeItem(INVITE_KEY); } catch { /* ok */ }
     setCode("");

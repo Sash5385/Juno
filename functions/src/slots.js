@@ -120,6 +120,21 @@ const slotMinOf = (slot, slotId) => {
   const m = String(slot?.time || "").match(/^(\d{1,2}):(\d{2})$/) || String(slotId).match(/^slot(\d{1,2})(\d{2})$/);
   return m ? Number(m[1]) * 60 + Number(m[2]) : null;
 };
+// Хто раз у раз займає слоти без запису (скрипт, що знову й знову «забиває» календар), — на добу без права займати слоти.
+// Лічильник за 24 год: system/orphanStrikes/{iid}/{uid} = { n, since }; від ORPHAN_STRIKES звільнених слотів — users/{uid}/slotBanUntil
+// (правила timeslots/timeslots_m не дають клієнту займати слоти, поки slotBanUntil > now; клієнт цю мітку змінити не може).
+const ORPHAN_STRIKES = 6, DAY_MS = 24 * 3600 * 1000;
+async function strikeOrphan(iid, uid, now) {
+  if (!uid || /[.#$[\]/]/.test(uid)) return;
+  const ref = db.ref(`system/orphanStrikes/${iid}/${uid}`);
+  const r = await ref.transaction((cur) => (cur && now - (cur.since || 0) < DAY_MS ? { n: (cur.n || 0) + 1, since: cur.since } : { n: 1, since: now })).catch(() => null);
+  const n = r?.snapshot?.val()?.n || 0;
+  if (n === ORPHAN_STRIKES) {
+    await iRef(iid, `users/${uid}/slotBanUntil`).set(now + DAY_MS).catch(() => {});
+    console.warn(`releaseOrphanSlots: iid=${iid} uid=${uid} — ${n} слотів без запису за добу, заборона займати слоти на 24 год`);
+    await pushAdmin(iid, "⛔ Клієнт забивав календар", `Обліковий запис займав слоти без запису (${n} за добу). Займати слоти йому заборонено на 24 год.`).catch(() => {});
+  }
+}
 async function releaseOrphanSlotsRun(now = Date.now()) {
   const all = (await db.ref("system/slotClaims").get()).val() || {};
   const today = new Date(now).toLocaleDateString("sv-SE", { timeZone: "Europe/Kyiv" });
@@ -150,6 +165,7 @@ async function releaseOrphanSlotsRun(now = Date.now()) {
       await iRef(iid, slotPath).set(upd).catch((e) => console.error("releaseOrphanSlots set", e?.message));
       console.warn(`releaseOrphanSlots: iid=${iid} ${slotPath} uid=${c.uid} — зайнято без запису, звільнено`);
       freed++; freedTotal++;
+      await strikeOrphan(iid, c.uid, now);
       await done();
     }
     if (freed) await pushAdmin(iid, "🧹 Звільнено слоти без запису", `Клієнт зайняв ${freed} слот(и) і не створив запис — їх знову відкрито.`).catch(() => {});

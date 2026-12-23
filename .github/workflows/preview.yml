@@ -1,0 +1,39 @@
+name: Preview channel
+
+# Прев'ю гілки сесії: збірка й викладка на тимчасовий канал Firebase Hosting (діє 7 днів).
+# Основний сайт, правила БД і функції НЕ чіпає. Посилання — у підсумку запуску (Summary).
+on:
+  push:
+    branches:
+      - ccr-bea0dc35-en35pp
+  workflow_dispatch:
+
+concurrency:
+  group: preview-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build
+        run: npm run build
+        env:
+          VITE_APPCHECK_KEY: ${{ vars.VITE_APPCHECK_KEY }}
+
+      - name: Deploy to preview channel
+        run: |
+          npx firebase-tools hosting:channel:deploy guest-prepay --only admin --expires 7d --project juno-booking --token "${{ secrets.FIREBASE_TOKEN }}" --json > out.json
+          URL=$(node -e "const j=require('./out.json');const r=j.result||{};console.log(Object.values(r).map(x=>x.url).filter(Boolean).join(' '))")
+          echo "PREVIEW_URL=$URL"
+          echo "### Прев'ю (admin): $URL" >> "$GITHUB_STEP_SUMMARY"

@@ -513,7 +513,7 @@ function DayNotesModalBase({ dateStr, dayLabel, dayNum, dayMonth, note, settings
             <div style={{fontSize:16,fontWeight:800,color:TEXT}}><span style={{display:"inline-flex",alignItems:"center",gap:7}}><MetalIcon name="note" size={28}/>Нотатки — {dayLabel}, {dayNum} {dayMonth}</span></div>
           </div>
           <Hint style={{marginBottom:14}}>
-            Натисніть на час, щоб уточнити його. Дзвіночок вмикає нагадування.
+            Натисніть на час, щоб уточнити, дзвіночок — нагадування
           </Hint>
 
           <div className="win-cols win-gap" style={{marginBottom:18}}>

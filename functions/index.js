@@ -21,6 +21,7 @@
 
 const bookings = require("./src/bookings");
 exports.onBookingChanged = bookings.onBookingChanged;
+exports.cancelUnpaidBookings = require("./src/prepay").cancelUnpaidBookings;
 
 const students = require("./src/students");
 exports.ensureTrialLicense = students.ensureTrialLicense;

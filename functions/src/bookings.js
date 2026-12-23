@@ -5,7 +5,8 @@ const { buildAdminLink, buildNewBookingBody, buildRescheduleBody, pushAdmin, pus
 const { inviteNextInQueue, queueKeyOf } = require("./queueCore");
 const { buildRescheduleSlotUpdates, buildSlotUpdates, ensureGroupSeat, freeBookingSlots } = require("./slotOps");
 const { consumePackage, releasePackage } = require("./packages");
-const { PRICE_AUDIT_ONLY, auditBookingPrice, isRealReschedule, rejectStudentBookingReason } = require("./bookingRules");
+const { PRICE_AUDIT_ONLY, auditBookingPrice, guestKindOf, isRealReschedule, rejectStudentBookingReason } = require("./bookingRules");
+const { dueKey, prepayFieldsFor } = require("./prepay");
 
 exports.onBookingChanged = onValueWritten(
   { ref: "instructors/{iid}/bookings/{uid}/{bookingId}", region: "europe-west1" },
@@ -25,6 +26,10 @@ exports.onBookingChanged = onValueWritten(
       await iRef(iid, `masterClients/${mcMaster}/${uid}`).set(true).catch(() => {});
     }
     await syncRemindIdx(iid, uid, bookingId, before, after);
+    // Передоплата: запис оплачено/скасовано/видалено — прибираємо його зі строків оплати
+    if (before?.payStatus === "awaiting" && (!after || after.payStatus !== "awaiting" || after.status === "cancelled")) {
+      await db.ref(`system/payDue/${dueKey(iid, uid, bookingId)}`).remove().catch(() => {});
+    }
 
     // Новий запис (before = null) — блокуємо слоти
     if (before === null && after) {
@@ -78,6 +83,25 @@ exports.onBookingChanged = onValueWritten(
       if (Object.keys(slotUpd).length) await iRef(iid).update(slotUpd).catch(() => {});
       if (after.groupKey && after.status !== "personal" && !(await ensureGroupSeat(iid, uid, bookingId, after).catch((e) => { console.error("ensureGroupSeat failed", e); return true; }))) return;
       if (after.packageId && after.status !== "personal") await consumePackage(iid, uid, bookingId, after).catch((e) => console.error("consumePackage failed", e));
+      // Передоплата (майстер увімкнув у налаштуваннях): ставить лише сервер — клієнт ці поля писати не може.
+      // Перенесення вже оплаченого запису оплату зберігає.
+      if (after.createdBy !== "admin" && after.status !== "personal" && uid !== "admin" && uid !== "personal") {
+        let pay = null;
+        if (after.rescheduledFrom) {
+          const old = (await iRef(iid, `bookings/${uid}/${after.rescheduledFrom}`).get().catch(() => null))?.val();
+          if (old?.payStatus === "paid") pay = { payStatus: "paid", prepayAmount: old.prepayAmount || null, paidAt: old.paidAt || null };
+        }
+        // Пакет, який сервер не зміг списати (packageError), передоплати не скасовує
+        let pb = after;
+        if (after.packageId && (await iRef(iid, `bookings/${uid}/${bookingId}/packageError`).get().catch(() => null))?.val()) pb = { ...after, packageId: null, packageUseId: null };
+        if (!pay) pay = await prepayFieldsFor(iid, uid, pb).catch((e) => { console.error("prepayFieldsFor failed", e?.message || e); return null; });
+        // Гість без Telegram (анонімний вхід, лише введений номер) — запис підтверджує майстер
+        if ((await guestKindOf(uid)) === "anon") await iRef(iid, `bookings/${uid}/${bookingId}`).update({ guest: true }).catch(() => {});
+        if (pay) {
+          await iRef(iid, `bookings/${uid}/${bookingId}`).update(pay).catch(() => {});
+          if (pay.payDueAt) await db.ref(`system/payDue/${dueKey(iid, uid, bookingId)}`).set(pay.payDueAt).catch(() => {});
+        }
+      }
       await iRef(iid, `activeStudents/${uid}`).set(true).catch(() => {});
       await iRef(iid, `recentStudents/${uid}`).set(Date.now()).catch(() => {});
       if (after.createdBy === "admin" && uid !== "admin") {
@@ -113,6 +137,29 @@ exports.onBookingChanged = onValueWritten(
       await pushStudent(iid, uid, (L) => t(L, "⭐ Оцініть візит"), (L) => t(L, "Як пройшов візит {date} о {time}? Залиште відгук", { date: fmtDateLong(L, date), time }), {
         url: `https://aldemi.com.ua/junoclient/cabinet/bookings?review=${encodeURIComponent(bookingId)}`, date, time,
       }).catch(() => {});
+    }
+
+    // Майстер позначив передоплату — кажемо клієнту
+    if (after.payStatus === "paid" && before.payStatus === "awaiting" && after.status !== "cancelled") {
+      const tTitle = (L) => t(L, "💳 Передоплату отримано"), tBody = (L) => t(L, "{date} о {time}", { date: fmtDateLong(L, date), time });
+      await pushStudent(iid, uid, tTitle, tBody, { url: "https://aldemi.com.ua/junoclient/cabinet/bookings" }).catch(() => {});
+      await saveNotification(iid, uid, tTitle, tBody, "booking_confirmed").catch(() => {});
+    }
+
+    // Строк передоплати минув (cancelUnpaidBookings) — звільняємо слоти, кажемо клієнту й майстру
+    if (after.cancelledBy === "unpaid" && before.cancelledBy !== "unpaid") {
+      console.log(`onBookingChanged: unpaid cancel iid=${iid} uid=${uid}`);
+      const freed = await freeBookingSlots(iid, uid, bookingId, before);
+      await releasePackage(iid, uid, bookingId, before);
+      const tTitle = (L) => t(L, "❌ Запис знято"), tBody = (L) => t(L, "Передоплату за {date} о {time} не отримано вчасно", { date: fmtDateLong(L, date), time });
+      await pushStudent(iid, uid, tTitle, tBody, { url: "https://aldemi.com.ua/junoclient/cabinet/bookings" }).catch(() => {});
+      await saveNotification(iid, uid, tTitle, tBody, "booking_cancelled").catch(() => {});
+      await pushBookingStaff(iid, before, (L) => t(L, "⌛ Запис знято: без передоплати"), (L) => t(L, "{name} · {date} о {time}", { name: nameFor(L), date: fmtDateLong(L, date), time }), { url: adminLink() }).catch(() => {});
+      if (freed && date !== "—" && time !== "—") {
+        const freedDurationHours = before.durationHours || (before.durMin ? before.durMin / 60 : 1);
+        await inviteNextInQueue(iid, queueKeyOf(iid, before.masterId, date, time), [], freedDurationHours).catch(() => {});
+      }
+      return;
     }
 
     // Клієнт скасував — звільняємо слоти

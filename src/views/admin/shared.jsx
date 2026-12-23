@@ -329,6 +329,8 @@ const DEFAULT_SETTINGS = {
   dateOverrides: [], // [{ date:"2024-06-20", type:"closed"|"custom", start?:9, end?:18, lunchEnabled?:false, reason?:"" }]
   // pending
   pendingEnabled: false, // toggle: requires confirmation
+  prepayEnabled: false, // передоплата 50% за посиланням майстра
+  prepayLink: "",
   // visual
   theme: "dark",     // dark | light
   language: "uk",    // uk | en
@@ -361,10 +363,8 @@ const DEFAULT_SETTINGS = {
   // surcharges
   surcharges: [],
   // services
-  services: [
-    { id:"sv1", name:"Стандарт", type:"school",  duration:60, price:0, colorId:"green",  active:true, description:"" },
-    { id:"sv2", name:"Індивідуальний", type:"private", duration:60, price:0, colorId:"yellow", active:true, description:"" },
-  ],
+  services: [], // без готових послуг — майстер створює свої
+
   // categories
   categories: [
     { id:"cat-vip", name:"VIP",       colorId:"purple" },

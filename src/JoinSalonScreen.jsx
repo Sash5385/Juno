@@ -28,7 +28,7 @@ export function JoinSalonScreen({ token, onDone, onCancel }) {
     (async () => {
       try {
         const inv = (await get(ref(db, `workspace_invites/${token}`))).val();
-        if (!inv || !inv.iid || !(inv.expiresAt > Date.now())) return null;
+        if (!inv || !inv.iid || inv.usedBy || !(inv.expiresAt > Date.now())) return null;
         const salonName = (await get(ref(db, `instructors/${inv.iid}/admin_settings/profile/name`)).catch(() => null))?.val() || "салон";
         return { iid: inv.iid, salonName };
       } catch { return null; }
@@ -41,6 +41,8 @@ export function JoinSalonScreen({ token, onDone, onCancel }) {
     if (!uid || !info || !name.trim()) return;
     setBusy(true); setErr("");
     try {
+      // Посилання одноразове: спершу забираємо запрошення (вдається лише першому), потім правила пускають у склад
+      await set(ref(db, `workspace_invites/${token}/usedBy`), uid);
       await set(ref(db, `instructors/${info.iid}/staff/${uid}`), { ...masterRow(name, colorForUid(uid)), inviteToken: token });
       await set(ref(db, `staff_index/${uid}`), { iid: info.iid, at: Date.now() });
       forgetWorkspaceInvite();
@@ -56,7 +58,7 @@ export function JoinSalonScreen({ token, onDone, onCancel }) {
       {info === null && (
         <div style={{ textAlign: "center" }}>
           <div style={{ fontSize: 18, fontWeight: 800, marginBottom: 8 }}>Запрошення недійсне</div>
-          <Hint tone="warn" style={{marginBottom: 18}}>Воно закінчилось або було скасоване. Попросіть власника салону створити нове.</Hint>
+          <Hint tone="warn" style={{marginBottom: 18}}>Запрошення недійсне — попросіть власника салону про нове</Hint>
           <button onClick={() => { forgetWorkspaceInvite(); onCancel(); }} style={primary(false)}>Налаштувати власний акаунт</button>
         </div>
       )}
@@ -97,7 +99,7 @@ export function MasterProfileView({ ws, onLeft }) {
       <div style={{ fontSize: 13, color: DIM }}>Ви майстер салону</div>
       <div style={{ fontSize: 22, fontWeight: 800, margin: "4px 0 2px" }}>{ws.salonName || "салон"}</div>
       <div style={{ fontSize: 14, color: DIM, marginBottom: 20 }}>{ws.name}</div>
-      <Hint style={{marginBottom: 20}}>Тут ваш календар і клієнти салону. Налаштування салону, послуги й статистику веде власник.</Hint>
+      <Hint style={{marginBottom: 20}}>Тут ваш календар і клієнти, решту налаштовує власник салону</Hint>
       <button onClick={() => signOut(auth).catch(() => {})} style={primary(false)}>Вийти з акаунта</button>
       <button onClick={leave} disabled={busy} style={{ ...ghost, display: "block", margin: "14px auto 0", paddingBottom: 0 }}>{busy ? "…" : "Вийти із салону"}</button>
       {confirmNode}

@@ -1,6 +1,6 @@
 // Винесено з id4drive-admin-v5.jsx (без змін логіки).
 import { useState, useEffect, useMemo, useContext, useRef } from "react";
-import { durText, durClock, minutesText } from "../../units.js";
+import { durText, durClock, durShort, minutesText } from "../../units.js";
 import PhoneField from "../../PhoneField.jsx";
 import { MetalIcon } from "../../MetalIcon";
 import { update, onValue, off } from "firebase/database";
@@ -311,7 +311,7 @@ function BookingModal({ booking, onClose, onAction, settings, bookings, onViewSt
               {[
                 { label:"Дата",  val:`${day.num} ${day.month}`, sub:day.fullLabel },
                 { label:"Час",   val:`${fmtTime(booking.startMin)}`, sub:`–${fmtTime(booking.startMin+durMinDisplay)}` },
-                { label:"Ціна",  val:`${money(price)}`, sub: mergeInfo ? `${mergeInfo.count} записи, ${durText(durMinDisplay)}` : booking.surcharge && discountAmtDisplay ? `+${money(booking.surcharge)} / −${money(discountAmtDisplay)}` : booking.surcharge ? `+${money(booking.surcharge)}` : discountAmtDisplay ? `−${money(discountAmtDisplay)} знижка` : (svc ? durText(svc.duration) : "—"), gold: !!booking.surcharge && !mergeInfo },
+                { label:"Ціна",  val:`${money(price)}`, sub: mergeInfo ? `${mergeInfo.count} записи, ${durText(durMinDisplay)}` : booking.surcharge && discountAmtDisplay ? `+${money(booking.surcharge)} / −${money(discountAmtDisplay)}` : booking.surcharge ? `+${money(booking.surcharge)}` : discountAmtDisplay ? `−${money(discountAmtDisplay)} знижка` : "", gold: !!booking.surcharge && !mergeInfo },
               ].map(({ label, val, sub, gold }, i) => { const tc = [BLUE, PURPLE, GREEN][i]; return (
                 <div key={i} style={{
                   padding:"12px 4px",borderRadius:14,minWidth:0,
@@ -325,6 +325,37 @@ function BookingModal({ booking, onClose, onAction, settings, bookings, onViewSt
                 </div>
               ); })}
             </div>
+            {/* Гість без Telegram: номер введено вручну — майстер підтверджує запис сам */}
+            {booking.guest && booking.status === "pending" && (
+              <div style={{display:"flex",alignItems:"center",gap:10,padding:"10px 12px",borderRadius:14,
+                background:`color-mix(in srgb,${BLUE} 14%,rgba(255,255,255,0.04))`,border:`1px solid color-mix(in srgb,${BLUE} 38%,transparent)`}}>
+                <div style={{flex:1,minWidth:0}}>
+                  <div style={{fontSize:11,fontWeight:800,letterSpacing:1,color:BLUE,textTransform:"uppercase"}}>Гостьовий запис</div>
+                  <div style={{fontSize:12,color:DIM,fontWeight:600,marginTop:2,lineHeight:1.35}}>Номер не підтверджено — зателефонуйте й підтвердіть</div>
+                </div>
+                <button onClick={() => onAction("confirm", booking)} style={{flexShrink:0,minHeight:40,padding:"0 14px",borderRadius:12,cursor:"pointer",fontFamily:"inherit",fontSize:13,fontWeight:800,
+                  background:`color-mix(in srgb,${GREEN} 22%,transparent)`,border:`1px solid color-mix(in srgb,${GREEN} 50%,transparent)`,color:TEXT}}>Підтвердити</button>
+              </div>
+            )}
+            {/* Передоплата: строк і «Оплату отримано» (сервер ставить payStatus новим записам клієнта) */}
+            {(booking.payStatus === "awaiting" || booking.payStatus === "paid") && (() => {
+              const paid = booking.payStatus === "paid", tc = paid ? GREEN : GOLD;
+              const due = booking.payDueAt ? new Date(booking.payDueAt) : null;
+              const dueTxt = due ? `до ${String(due.getHours()).padStart(2,"0")}:${String(due.getMinutes()).padStart(2,"0")}${due.toDateString() !== new Date().toDateString() ? `, ${due.getDate()} ${_MLABELS[due.getMonth()]}` : ""}` : "";
+              return (
+                <div style={{display:"flex",alignItems:"center",gap:10,padding:"10px 12px",borderRadius:14,
+                  background:`color-mix(in srgb,${tc} 14%,rgba(255,255,255,0.04))`,border:`1px solid color-mix(in srgb,${tc} 38%,transparent)`}}>
+                  <div style={{flex:1,minWidth:0}}>
+                    <div style={{fontSize:11,fontWeight:800,letterSpacing:1,color:tc,textTransform:"uppercase"}}>Передоплата</div>
+                    <div style={{fontSize:13,color:TEXT,fontWeight:700,marginTop:2}}>{paid ? `${money(booking.prepayAmount || 0)} · отримано` : `${money(booking.prepayAmount || 0)} · ${dueTxt}`}</div>
+                  </div>
+                  {!paid && (
+                    <button onClick={() => onAction("markPaid", booking)} style={{flexShrink:0,minHeight:40,padding:"0 14px",borderRadius:12,cursor:"pointer",fontFamily:"inherit",fontSize:13,fontWeight:800,
+                      background:`color-mix(in srgb,${GREEN} 22%,transparent)`,border:`1px solid color-mix(in srgb,${GREEN} 50%,transparent)`,color:TEXT}}>Оплату отримано</button>
+                  )}
+                </div>
+              );
+            })()}
             {!editOpen && !isPastLocked && (
               <button onClick={openEdit} style={{
                 width:"100%",padding:"10px",borderRadius:14,cursor:"pointer",fontFamily:"inherit",
@@ -523,9 +554,10 @@ function BookingModal({ booking, onClose, onAction, settings, bookings, onViewSt
           {(hasStarted || isNoshow) && (
             <button onClick={() => { onAction(isNoshow ? "attended" : "noshow", booking); _close(); }} style={{
               width:"100%",margin:0,padding:"12px 10px",borderRadius:14,cursor:"pointer",fontFamily:"inherit",
-              border:`1px solid ${isNoshow ? `${GREEN}55` : "rgba(239,68,68,0.35)"}`,
-              background:isNoshow ? `${GREEN}14` : "rgba(239,68,68,0.10)",
-              color:isNoshow ? GREEN : "#fca5a5",fontSize:13,fontWeight:800,
+              // «Не прийшов» — нейтральна (не плутати з червоним «Скасувати запис»)
+              border:`1px solid ${isNoshow ? `${GREEN}55` : ink(0.14)}`,
+              background:isNoshow ? `${GREEN}14` : ink(0.06),
+              color:isNoshow ? GREEN : TEXT,fontSize:13,fontWeight:800,
             }}>{isNoshow ? "↺ Клієнт прийшов" : <span style={{display:"inline-flex",alignItems:"center",gap:7}}><MetalIcon name="ban" size={20}/>Не прийшов</span>}</button>
           )}
 
@@ -632,7 +664,7 @@ function NewBookingModal({ data, onClose, onConfirm, settings, bookings = [] }) 
   useEffect(() => {
     if (!data?.studentId || selStudent) return;
     const s = students.find(x => x.id === data.studentId);
-    if (s) { setSelStudent(s); setPhone(s.phone); setSearch(""); setStep(x => x === 0 ? (data.fromSlot ? 3 : 1) : x); }
+    if (s) { setSelStudent(s); setPhone(s.phone); setSearch(""); setStep(x => x === 0 ? 1 : x); }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data?.studentId, students]);
 
@@ -716,16 +748,16 @@ function NewBookingModal({ data, onClose, onConfirm, settings, bookings = [] }) 
   // ── Майстер у 5 кроків: окремі модалки з пружинною анімацією ──
   const STEPS = [
     { k:"cl",  t:"Клієнт",          ic:"user" },
+    { k:"svc", t:"Послуга",         ic:"list" },     // послуга до часу: на кроці «Час» видно лише години, куди вона вміщається
     { k:"d",   t:"Дата",            ic:"calendar" },
     { k:"t",   t:"Час початку",     ic:"clock" },
-    { k:"svc", t:"Послуга",         ic:"list" },
     { k:"fin", t:"Мітки та деталі", ic:"tag" },
   ];
   const curStep = STEPS[Math.min(step, STEPS.length-1)];
   const go = (n) => { if (leaving || n === step) return; setLeaving(true); setTimeout(() => { setStep(n); setLeaving(false); }, 200); };
-  // Відкрито з слота: після клієнта одразу «Послуга», «Назад» з послуги — до клієнта
-  const next = () => go(skipDT && step === 0 ? 3 : step + 1);
-  const prev = () => go(skipDT && step === 3 ? 0 : step - 1);
+  // Відкрито з слота (дата й час відомі): клієнт → послуга → деталі
+  const next = () => go(skipDT && step === 1 ? 4 : step + 1);
+  const prev = () => go(skipDT && step === 4 ? 1 : step - 1);
 
   const today0 = (() => { const t = new Date(); t.setHours(0,0,0,0); return t; })();
   const ymd = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
@@ -748,8 +780,9 @@ function NewBookingModal({ data, onClose, onConfirm, settings, bookings = [] }) 
   const lunchOn = settings.lunchEnabled ?? true;
   const lS = (settings.lunchStart ?? 12) * 60, lE = (settings.lunchEnd ?? 13) * 60;
   const weMin = Math.round(settings.workEnd * 60);
-  const fits = (d) => timeVal != null && timeVal + d <= weMin &&
-    !(byDate[nbDateStr] || []).some(x => timeVal < x.startMin + x.durMin && timeVal + d > x.startMin);
+  const fitsAt = (tv, d) => tv != null && tv + d <= weMin &&
+    !(byDate[nbDateStr] || []).some(x => tv < x.startMin + x.durMin && tv + d > x.startMin);
+  const fits = (d) => fitsAt(timeVal, d);
   const selDate = new Date(today0); selDate.setDate(selDate.getDate() + dateOffset);
   const dayLbl = `${_DLABELS_FULL[(selDate.getDay()+6)%7]}, ${selDate.getDate()} ${_MLABELS[selDate.getMonth()]}`;
   const MONTHS = ["Січень","Лютий","Березень","Квітень","Травень","Червень","Липень","Серпень","Вересень","Жовтень","Листопад","Грудень"];
@@ -787,13 +820,13 @@ function NewBookingModal({ data, onClose, onConfirm, settings, bookings = [] }) 
         if (wd != null && dt.getDay() !== wd) continue;
         if (!isClosed(ymd(dt)) && slotState(ymd(dt), lastB.startMin, i === 0) === "free") found = i;
       }
-      if (found == null) { go(1); return; }
+      if (found == null) { go(2); return; }
       const d = new Date(today0); d.setDate(d.getDate() + found);
       setDateOffset(found); setTimeVal(lastB.startMin); setCalMonth(new Date(d.getFullYear(), d.getMonth(), 1));
     }
     go(4);
   };
-  const repeatCard = lastSvc && step === (skipDT ? 3 : 1) && (
+  const repeatCard = lastSvc && step === 1 && (
     <button onClick={repeatLast} style={BTN({justifyContent:"flex-start",textAlign:"left",marginBottom:12,border:`1.5px solid ${GOLD}66`,background:`${GOLD}14`})}>
       <span style={{display:"inline-flex"}}><MetalIcon name="refresh" size={22}/></span>
       <span style={{display:"flex",flexDirection:"column",minWidth:0}}>
@@ -898,7 +931,8 @@ function NewBookingModal({ data, onClose, onConfirm, settings, bookings = [] }) 
     }
     if (curStep.k === "t") {
       const isToday = dateOffset === 0;
-      const st = timeItems.map(t => ({ ...t, s: slotState(nbDateStr, t.value, isToday) }));
+      // «busy» — зайнято або обрана послуга (з допуслугами) сюди не вміщається
+      const st = timeItems.map(t => { const s0 = slotState(nbDateStr, t.value, isToday); return { ...t, s: s0 === "free" && selSvc && !fitsAt(t.value, dur) ? "busy" : s0 }; });
       const freeCnt = st.filter(t => t.s === "free").length;
       return (
         <>
@@ -926,7 +960,7 @@ function NewBookingModal({ data, onClose, onConfirm, settings, bookings = [] }) 
     if (curStep.k === "svc") return (
       <div style={GRID(1,6)}>
         {activeServices.map(s => {
-          const on = s.id === svcId, c = colorOf(s.colorId || (s.type==="school"?"green":"yellow")), ok = fits(s.duration);
+          const on = s.id === svcId, c = colorOf(s.colorId || (s.type==="school"?"green":"yellow")), ok = !skipDT || fits(s.duration); // час відомий лише при відкритті зі слота
           return (
             <button key={s.id} onClick={()=>{ if (s.id!==svcId) { setSvcId(s.id); setAddonIds([]); } setDurSel(null); next(); }}
               style={BTN({justifyContent:"space-between",textAlign:"left",
@@ -936,7 +970,7 @@ function NewBookingModal({ data, onClose, onConfirm, settings, bookings = [] }) 
                 <span style={{overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{s.name}</span>
                 {!ok && <span style={{fontSize:11,color:RED,fontWeight:600}}>Не вміщається в цей час</span>}
               </span>
-              <span style={{fontSize:12,fontWeight:700,color:on?c:TEXT_FAINT,whiteSpace:"nowrap"}}>{`${money(s.price)} · ${durClock(s.duration)}`}</span>
+              <span style={{fontSize:12,fontWeight:700,color:on?c:TEXT_FAINT,whiteSpace:"nowrap"}}>{`${money(s.price)} · ${durShort(s.duration)}`}</span>
             </button>
           );
         })}
@@ -1059,9 +1093,9 @@ function NewBookingModal({ data, onClose, onConfirm, settings, bookings = [] }) 
   // Чіпси з уже обраним — тап повертає на крок
   const chips = [
     [0, finalName.length > 1 ? finalName.split(" ").slice(0,2).join(" ") : null],
-    [1, dayLbl],
-    [2, timeVal != null ? fmtTime(timeVal) : null],
-    [3, selSvc?.name],
+    [1, selSvc?.name],
+    [2, dayLbl],
+    [3, timeVal != null ? fmtTime(timeVal) : null],
   ].filter(([i, v]) => i < step && v);
 
   const cardAnim = closing || leaving ? `_nb-out 0.2s ease-in forwards` : `_nb-pop 0.55s cubic-bezier(0.34,1.56,0.64,1) both`;

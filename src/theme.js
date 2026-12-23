@@ -14,7 +14,7 @@ export const DARK = {
   BG: "#1c1d21", BG_DEEP: "#161719",
   SURFACE: "#26282c", SURF_HI: "#2e3034", SURF_LO: "#1f2125",
   BORDER: "rgba(255,255,255,0.06)",
-  TEXT: "#e8e8ea", DIM: "#8b8d93", FAINT: "#5a5c62",
+  TEXT: "#e8e8ea", DIM: "#8b8d93", FAINT: "#7a7c82",
   ACCENT: "#ff5a3c", ACC_HI: "#ff7a5c",
   GREEN: "#7ed957", BLUE: "#5b9bff", PURPLE: "#c084fc",
   GOLD: "#f7c948", RED: "#ef4444", TEAL: "#2dd4bf",

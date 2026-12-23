@@ -323,7 +323,7 @@ function NavBarEditor({ settings: accSettings, setSettings: setAccSettings }) {
         <Toggle color={BLUE} on={!!navLocal} onChange={toggleLocal}/>
       </Row>
       <div style={{height:8}}/>
-      <Hint style={{marginBottom:8}}>Кнопка з телефоном — вкладка на нижній панелі телефона (до трьох). Решта видимих вкладок — у «Ще». На ПК видно всі видимі вкладки в цьому порядку.</Hint>
+      <Hint style={{marginBottom:8}}>До трьох кнопок — на панелі телефона, решта — в меню «Ще»</Hint>
       <RowBlock color={navAccentOf(settings)[0]} label="Колір панелі" hint="Активна вкладка, кнопка «+» і «Ще»">
         <div style={{display:"flex",gap:10,flexWrap:"wrap"}}>
           {Object.entries(NAV_ACCENTS).map(([id,[c,hi]]) => {
@@ -677,7 +677,7 @@ function PhotoCropModal({ file, round, outSize, title, onCancel, onDone }) {
     <div style={{ position:"fixed", inset:0, zIndex:9700, background:"rgba(0,0,0,0.88)", display:"flex", alignItems:"center", justifyContent:"center", padding:16, boxSizing:"border-box" }}>
       <div style={{ width:"100%", maxWidth:400, background:BG_DEEP, borderRadius:20, border:`1px solid ${BORDER}`, padding:"16px 16px 18px", boxSizing:"border-box", maxHeight:"96dvh", overflowY:"auto" }}>
         <div style={{ fontSize:16, fontWeight:800, color:TEXT, textAlign:"center", marginBottom:4 }}>{title}</div>
-        <Hint style={{ marginBottom:14 }}>Перетягніть фото і збільште двома пальцями — що в рамці, те й побачать клієнти</Hint>
+        <Hint style={{ marginBottom:14 }}>Перетягніть і збільште фото — клієнти бачать те, що в рамці</Hint>
         {err ? (
           <div style={{ color:"#fca5a5", fontSize:13, textAlign:"center", padding:"30px 0" }}>Не вдалося відкрити фото. Спробуйте інший файл.</div>
         ) : (
@@ -1149,7 +1149,7 @@ select{color-scheme:dark}
     { id:"catalog", icon:"💰", color:GOLD,   title:"Послуги й ціни",    label:"Ціни",       sub:"Послуги, пакети, мітки" },
     { id:"clients", icon:"📋", color:PURPLE, title:"Клієнти",           label:"Клієнти",    sub:"Анкета, відгуки" },
     { id:"push",    icon:"🔔", color:GREEN,  title:"Сповіщення",        label:"Сповіщення", sub:"Нагадування, push" },
-    { id:"team",    icon:"👥", color:BLUE,   title:"Команда й салон",   label:"Команда",    sub:"Майстри, салон" },
+    { id:"team",    icon:"👥", color:BLUE,   title:"Майстри й салон",   label:"Майстри",    sub:"Склад, запрошення, салон" },
     { id:"profile", icon:"👤", color:BLUE,   title:"Профіль",           label:"Профіль",    sub:"Сторінка запису, посилання, QR" },
     { id:"look",    icon:"🎨", color:PURPLE, title:"Вигляд і мова",     label:"Вигляд",     sub:"Тема, мова, панель, масштаб" },
   ];
@@ -1207,7 +1207,7 @@ select{color-scheme:dark}
               <span style={{fontSize:15,fontWeight:800,color:ACC_HI}}>{minutesText(settings.snapMin)}</span>
             </div>
             <div style={{display:"grid",gridTemplateColumns:"repeat(6,minmax(0,1fr))",gap:5}}>
-              {[1,5,10,15,30,60].map(v=>(<button key={v} onClick={()=>upd("snapMin",v)} style={{padding:"9px 0",borderRadius:10,border:`1px solid ${settings.snapMin===v?"transparent":BORDER}`,cursor:"pointer",fontSize:11.5,fontWeight:700,fontFamily:"inherit",whiteSpace:"nowrap",minWidth:0,background:settings.snapMin===v?`linear-gradient(145deg,${ACC_HI},${ACCENT})`:SURFACE,color:settings.snapMin===v?(BTN_TX||"#fff"):DIM}}>{v} {t('min')}</button>))}
+              {[1,5,10,15,30,60].map(v=>(<button key={v} onClick={()=>upd("snapMin",v)} style={{padding:"9px 0",borderRadius:10,border:`1px solid ${settings.snapMin===v?"transparent":BORDER}`,cursor:"pointer",fontSize:14,fontWeight:700,fontFamily:"inherit",whiteSpace:"nowrap",minWidth:0,background:settings.snapMin===v?`linear-gradient(145deg,${ACC_HI},${ACCENT})`:SURFACE,color:settings.snapMin===v?(BTN_TX||"#fff"):DIM}}>{v}</button>))}
             </div>
           </div>
           <div style={{borderRadius:14,padding:"12px 14px",background:`linear-gradient(145deg,${SURF_HI},${SURFACE})`,boxShadow:SO}}>
@@ -1216,7 +1216,7 @@ select{color-scheme:dark}
               <span style={{fontSize:15,fontWeight:800,color:TEAL}}>{minutesText(settings.slotCreateStep ?? 30)}</span>
             </div>
             <div style={{display:"grid",gridTemplateColumns:"repeat(5,minmax(0,1fr))",gap:5}}>
-              {[5,10,15,30,60].map(v=>(<button key={v} onClick={()=>upd("slotCreateStep",v)} style={{padding:"9px 0",borderRadius:10,border:`1px solid ${(settings.slotCreateStep??30)===v?"transparent":BORDER}`,cursor:"pointer",fontSize:11.5,fontWeight:700,fontFamily:"inherit",whiteSpace:"nowrap",minWidth:0,background:(settings.slotCreateStep??30)===v?`linear-gradient(145deg,${ACC_HI},${ACCENT})`:SURFACE,color:(settings.slotCreateStep??30)===v?(BTN_TX||"#fff"):DIM}}>{v} {t('min')}</button>))}
+              {[5,10,15,30,60].map(v=>(<button key={v} onClick={()=>upd("slotCreateStep",v)} style={{padding:"9px 0",borderRadius:10,border:`1px solid ${(settings.slotCreateStep??30)===v?"transparent":BORDER}`,cursor:"pointer",fontSize:14,fontWeight:700,fontFamily:"inherit",whiteSpace:"nowrap",minWidth:0,background:(settings.slotCreateStep??30)===v?`linear-gradient(145deg,${ACC_HI},${ACCENT})`:SURFACE,color:(settings.slotCreateStep??30)===v?(BTN_TX||"#fff"):DIM}}>{v}</button>))}
             </div>
           </div>
         </div>
@@ -1248,9 +1248,23 @@ select{color-scheme:dark}
           <Row compact label={t('set.restr.schoolCalendar')} hint={t('set.restr.schoolCalendar_h')}>
             <NumInput compact value={settings.schoolCalendarOpenDays ?? 14} onChange={v=>upd("schoolCalendarOpenDays",v)} min={1} max={365} suffix={` ${t('days')}`}/>
           </Row>
-          <Row compact label={lang==="en"?"Min interval between bookings":"Пауза між записами клієнта"} hint={lang==="en"?"Minimum days between any two bookings for one client. 0 — disabled.":"Не частіше ніж раз на N днів. 0 — без обмеження"} last>
+          <Row compact label={lang==="en"?"Min interval between bookings":"Пауза між записами клієнта"} hint={lang==="en"?"Minimum days between any two bookings for one client. 0 — disabled.":"Не частіше ніж раз на N днів. 0 — без обмеження"}>
             <NumInput compact value={settings.minBookingIntervalDays ?? 0} onChange={v=>upd("minBookingIntervalDays",v)} min={0} max={30} suffix={` ${t('days')}`}/>
           </Row>
+          <Row compact color={svColor(settings.prepayEnabled)} label="Передоплата 50%" hint="Клієнт оплачує половину ціни за вашим посиланням. Неоплачений запис знімається сам" last={!settings.prepayEnabled}>
+            <Toggle color={svColor(settings.prepayEnabled)} on={!!settings.prepayEnabled} onChange={v=>upd("prepayEnabled",v)}/>
+          </Row>
+          {settings.prepayEnabled && (() => {
+            const link = settings.prepayLink || "";
+            const bad = link && !/^https:\/\/[^\s]{4,}$/.test(link);
+            return (
+              <div style={{padding:"4px 2px 2px"}}>
+                <input value={link} maxLength={300} inputMode="url" placeholder="https://send.monobank.ua/…" onChange={e=>upd("prepayLink",e.target.value.trim())}
+                  style={{padding:"10px 12px",borderRadius:10,border:`1px solid ${bad?RED:BORDER}`,background:"rgba(0,0,0,0.18)",color:TEXT,fontSize:16,fontFamily:"inherit",width:"100%",boxSizing:"border-box"}}/>
+                <div style={{fontSize:11,color:bad?RED:FAINT,margin:"5px 2px 0",lineHeight:1.35}}>{bad ? "Посилання має починатися з https://" : "Посилання на оплату (Monobank, LiqPay). Оплату позначаєте в записі; повернення — самі"}</div>
+              </div>
+            );
+          })()}
         </div>
       );
 
@@ -1334,7 +1348,7 @@ select{color-scheme:dark}
               : "Надбавка — це додаткова платна опція до запису. Наприклад, «виїзд до клієнта» або «складніше завдання».\n\n• Кожна надбавка — це фіксована сума в обраній валюті. Додайте стільки варіантів, скільки потрібно; зайвий можна видалити кнопкою «×».\n• Як користуватись: у розкладі відкрийте меню слота й додайте потрібну надбавку до запису.\n• Клієнт одразу бачить підсумкову ціну вже з надбавкою."}
           />}
           {showHint && <Hint style={{marginBottom:12}}>
-            Суми відображаються в меню слота при виборі надбавки.
+            Суми видно в меню слота, коли обираєте надбавку до ціни
           </Hint>}
           {(settings.surcharges || []).map((amt, i) => (
             <div key={i} style={{
@@ -1424,7 +1438,7 @@ select{color-scheme:dark}
         return (
           <div>
             {showHint && <Hint style={{marginBottom:12}}>
-              Заготовки пакетів (абонементів): скільки записів, на скільки днів і на які послуги. Додати пакет клієнту можна в його картці («Клієнти»). Записи за пакетом списуються автоматично, а при скасуванні повертаються.
+              Пакет — записи, термін і послуги; видати — в картці клієнта
             </Hint>}
             {pkgs.map((pk, i) => (
               <div key={pk.id || i} style={{marginBottom:8,padding:"10px 12px",borderRadius:14,background:`linear-gradient(145deg,${SURF_HI},${SURFACE})`,boxShadow:SO}}>
@@ -1609,7 +1623,7 @@ select{color-scheme:dark}
           <div style={{height:10}}/>
           <div data-notrans="1" style={{marginBottom:14,padding:"12px 12px 10px",borderRadius:14,background:`linear-gradient(145deg,${SURF_HI},${SURFACE})`,boxShadow:SO}}>
             <div style={{fontSize:12,fontWeight:800,letterSpacing:1,color:`color-mix(in srgb,${TEAL} 60%,#fff)`,textTransform:"uppercase",marginBottom:4,display:"flex",alignItems:"center",gap:7}}><MetalIcon name="globe" size={20}/>Напрямок послуг</div>
-            <Hint style={{marginBottom:10}}>Змінює слова в усьому застосунку (і в клієнта): майстер, клієнт, запис. Сторінка перезавантажиться.</Hint>
+            <Hint style={{marginBottom:10}}>Змінює слова «майстер», «клієнт», «запис» в усьому застосунку</Hint>
             <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8}}>
               {DIRECTION_IDS.map(id => {
                 const dir = DIRECTIONS[id]; const on = normDirection(settings.direction) === id;
@@ -1715,7 +1729,7 @@ select{color-scheme:dark}
                   background:`linear-gradient(145deg,${ACC_HI},${ACCENT})`,color:BTN_TX||"#fff",boxShadow:SO,opacity:photoUploading?0.6:1,
                 }}>{photoUploading?"Завантаження…":"Завантажити фото"}</button>
                 <input ref={photoInputRef} type="file" accept="image/*" onChange={handlePhotoChange} style={{display:"none"}}/>
-                {showHint && <Hint style={{marginTop:6}}>JPG/PNG, до 5 МБ — покажеться клієнтам на сторінці запису</Hint>}
+                {showHint && <Hint style={{marginTop:6}}>JPG чи PNG до 5 МБ — це фото побачать на сторінці запису</Hint>}
                 {photoError && <div style={{fontSize:11,color:RED,marginTop:4}}>{photoError}</div>}
               </div>
             </div>
@@ -1743,7 +1757,7 @@ select{color-scheme:dark}
               )}
               <input ref={galleryInputRef} type="file" accept="image/*" onChange={handleGalleryAdd} style={{display:"none"}}/>
             </div>
-            {showHint && <Hint>Фото ваших робіт і робочого місця — на сторінці запису вони показуються анімованим колажем.</Hint>}
+            {showHint && <Hint>Фото ваших робіт покажуться колажем на сторінці запису</Hint>}
             {galleryError && <div style={{fontSize:11,color:RED,marginTop:6}}>{galleryError}</div>}
           </ProfileCard>
 
@@ -1769,7 +1783,7 @@ select{color-scheme:dark}
             <PhoneField value={profile?.phone ?? ""} onChange={v=>updProfile("phone", v)}
               inputStyle={{width:"100%",boxSizing:"border-box",background:BG_DEEP,border:"none",outline:"none",color:TEXT,fontSize:13,padding:"10px 12px",borderRadius:10,boxShadow:SI,fontFamily:"inherit",marginBottom:0}} style={{marginBottom:6}}
             />
-            {showHint && <Hint>Дзвінок, Viber, WhatsApp і Telegram на сторінці запису працюють через цей номер.</Hint>}
+            {showHint && <Hint>Дзвінок, Viber, WhatsApp і Telegram ідуть на цей номер</Hint>}
           </ProfileCard>
 
           {/* УМОВИ */}
@@ -1781,7 +1795,7 @@ select{color-scheme:dark}
               placeholder="Наприклад: скасування пізніше ніж за 24 години оплачується повністю; запізнення не продовжує запис; при собі мати документ, що посвідчує особу…"
               style={{width:"100%",boxSizing:"border-box",background:BG_DEEP,border:"none",outline:"none",color:TEXT,fontSize:12,padding:"10px 12px",borderRadius:10,boxShadow:SI,resize:"vertical",fontFamily:"inherit",lineHeight:1.5,marginBottom:6}}
             />
-            {showHint && <Hint>Порожнє поле — блок «Умови відвідування» просто не покажеться на сайті.</Hint>}
+            {showHint && <Hint>Порожнє поле — блок «Умови відвідування» не покажеться</Hint>}
           </ProfileCard>
 
           {/* ЛОКАЦІЯ */}
@@ -1836,7 +1850,7 @@ select{color-scheme:dark}
               )}
             </div>
             {addressError && <div style={{fontSize:11,color:RED,marginTop:8}}>{addressError}</div>}
-            {showHint && <Hint style={{marginTop:8}}>Знайдіть адресу нижче, клікніть на карту або перетягніть мітку — клієнти побачать саме цю точку і адресу на сторінці запису.</Hint>}
+            {showHint && <Hint style={{marginTop:8}}>Знайдіть адресу чи перетягніть мітку — цю точку бачать клієнти</Hint>}
           </ProfileCard>
 
           <div style={{textAlign:"center",fontSize:12,fontWeight:700,color:profileSaved?GREEN:DIM,minHeight:18}}>{profileSaving?"Зберігаємо…":profileSaved?"✓ Збережено":"Зміни зберігаються автоматично"}</div>
@@ -1918,7 +1932,11 @@ select{color-scheme:dark}
         {!sideNav && <div style={wide
           ? {display:"flex",flexDirection:"column",gap:6,width:200,flexShrink:0,position:"sticky",top:0,alignSelf:"flex-start",
              minHeight:"calc(100dvh - 190px)",boxSizing:"border-box",padding:8,borderRadius:16,background:SURFACE,border:`1px solid ${BORDER}`}
-          : {display:"grid",gridTemplateColumns:"repeat(4,minmax(0,1fr))",gap:5}}>
+          // Телефон: сітка розділів стоїть на місці, гортається лише вміст розділу. top/margin −14 — верхній відступ
+          // контейнера прокрутки (.tab-anim, App.jsx): фон закриває й його, тож вміст не просвічує ні над плитками, ні між ними
+          : {display:"grid",gridTemplateColumns:"repeat(4,minmax(0,1fr))",gap:5,position:"sticky",top:-14,zIndex:5,
+             margin:"-14px -6px 0",padding:"14px 6px 6px",borderRadius:"0 0 16px 16px",
+             background:"rgba(20,23,36,0.85)",borderBottom:"1px solid rgba(255,255,255,0.12)",backdropFilter:"blur(16px)",WebkitBackdropFilter:"blur(16px)"}}>
           {SECTIONS.map(sec => {
             const isActive = active === sec.id;
             if (wide) return (
@@ -1931,11 +1949,11 @@ select{color-scheme:dark}
             );
             return (
               <button key={sec.id} data-active={isActive?"1":"0"} onClick={()=>switchSection(sec.id)} style={{
-                minWidth:0,fontSize:"min(10.5px, 3vw)",fontWeight:700,fontFamily:"inherit",cursor:"pointer",padding:"3px 1px 4px",borderRadius:12,lineHeight:1.15,
+                minWidth:0,fontSize:"min(12px, 3.3vw)",fontWeight:700,fontFamily:"inherit",cursor:"pointer",padding:"5px 1px 6px",minHeight:48,borderRadius:12,lineHeight:1.15,
                 display:"flex",flexDirection:"column",alignItems:"center",gap:0,
-                border:`1px solid ${isActive?"transparent":BORDER}`,backdropFilter:"blur(16px)",WebkitBackdropFilter:"blur(16px)",
-                background:isActive?`linear-gradient(145deg,${ACC_HI},${ACCENT})`:SURFACE,color:isActive?"#06182e":DIM,
-                boxShadow:isActive?`0 6px 16px ${ACCENT}59`:"none",
+                // як плитки панелі «Ще» (App.jsx): легкий відтінок акценту, без суцільної заливки
+                border:`1px solid ${isActive?`color-mix(in srgb,${ACCENT} 60%,transparent)`:"rgba(255,255,255,0.08)"}`,
+                background:isActive?`color-mix(in srgb,${ACCENT} 20%,transparent)`:"rgba(255,255,255,0.05)",color:isActive?"#eef0f7":DIM,
               }}><MetalIc id={sec.id} size={22}/><span style={{maxWidth:"100%",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{sec.label}</span></button>
             );
           })}
@@ -1970,7 +1988,7 @@ select{color-scheme:dark}
           </div>
         )}
           <div style={{
-            position:"relative", flex:active==="team"?"0 0 auto":1, // «Команда» — коротка картка: без розтягування на весь екран
+            position:"relative", flex:active==="team"?"0 0 auto":1, // «Майстри» — коротка картка: без розтягування на весь екран
             borderRadius:18,
             border:`1px solid ${BORDER}`,
             boxShadow:SO,
@@ -2086,7 +2104,7 @@ select{color-scheme:dark}
             </div>
             <div style={{fontSize:14, fontWeight:700, color:statusColor}}>{statusLabel}</div>
             {blocked && (
-              <Hint tone="warn" style={{marginTop:2}}>Акаунт у режимі читання. Оплатіть підписку нижче, щоб відновити роботу.</Hint>
+              <Hint tone="warn" style={{marginTop:2}}>Акаунт лише для читання — оплатіть підписку нижче, щоб працювати</Hint>
             )}
             <div style={{marginTop:10, paddingTop:10, borderTop:"1px solid rgba(255,255,255,0.1)", display:"flex", flexDirection:"column", gap:5}}>
               {rows.map(([label, value]) => (
