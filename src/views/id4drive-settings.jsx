@@ -1207,7 +1207,7 @@ select{color-scheme:dark}
               <span style={{fontSize:15,fontWeight:800,color:ACC_HI}}>{minutesText(settings.snapMin)}</span>
             </div>
             <div style={{display:"grid",gridTemplateColumns:"repeat(6,minmax(0,1fr))",gap:5}}>
-              {[1,5,10,15,30,60].map(v=>(<button key={v} onClick={()=>upd("snapMin",v)} style={{padding:"9px 0",borderRadius:10,border:`1px solid ${settings.snapMin===v?"transparent":BORDER}`,cursor:"pointer",fontSize:11.5,fontWeight:700,fontFamily:"inherit",whiteSpace:"nowrap",minWidth:0,background:settings.snapMin===v?`linear-gradient(145deg,${ACC_HI},${ACCENT})`:SURFACE,color:settings.snapMin===v?(BTN_TX||"#fff"):DIM}}>{v} {t('min')}</button>))}
+              {[1,5,10,15,30,60].map(v=>(<button key={v} onClick={()=>upd("snapMin",v)} style={{padding:"9px 0",borderRadius:10,border:`1px solid ${settings.snapMin===v?"transparent":BORDER}`,cursor:"pointer",fontSize:14,fontWeight:700,fontFamily:"inherit",whiteSpace:"nowrap",minWidth:0,background:settings.snapMin===v?`linear-gradient(145deg,${ACC_HI},${ACCENT})`:SURFACE,color:settings.snapMin===v?(BTN_TX||"#fff"):DIM}}>{v}</button>))}
             </div>
           </div>
           <div style={{borderRadius:14,padding:"12px 14px",background:`linear-gradient(145deg,${SURF_HI},${SURFACE})`,boxShadow:SO}}>
@@ -1216,7 +1216,7 @@ select{color-scheme:dark}
               <span style={{fontSize:15,fontWeight:800,color:TEAL}}>{minutesText(settings.slotCreateStep ?? 30)}</span>
             </div>
             <div style={{display:"grid",gridTemplateColumns:"repeat(5,minmax(0,1fr))",gap:5}}>
-              {[5,10,15,30,60].map(v=>(<button key={v} onClick={()=>upd("slotCreateStep",v)} style={{padding:"9px 0",borderRadius:10,border:`1px solid ${(settings.slotCreateStep??30)===v?"transparent":BORDER}`,cursor:"pointer",fontSize:11.5,fontWeight:700,fontFamily:"inherit",whiteSpace:"nowrap",minWidth:0,background:(settings.slotCreateStep??30)===v?`linear-gradient(145deg,${ACC_HI},${ACCENT})`:SURFACE,color:(settings.slotCreateStep??30)===v?(BTN_TX||"#fff"):DIM}}>{v} {t('min')}</button>))}
+              {[5,10,15,30,60].map(v=>(<button key={v} onClick={()=>upd("slotCreateStep",v)} style={{padding:"9px 0",borderRadius:10,border:`1px solid ${(settings.slotCreateStep??30)===v?"transparent":BORDER}`,cursor:"pointer",fontSize:14,fontWeight:700,fontFamily:"inherit",whiteSpace:"nowrap",minWidth:0,background:(settings.slotCreateStep??30)===v?`linear-gradient(145deg,${ACC_HI},${ACCENT})`:SURFACE,color:(settings.slotCreateStep??30)===v?(BTN_TX||"#fff"):DIM}}>{v}</button>))}
             </div>
           </div>
         </div>
@@ -1936,7 +1936,7 @@ select{color-scheme:dark}
           // контейнера прокрутки (.tab-anim, App.jsx): фон закриває й його, тож вміст не просвічує ні над плитками, ні між ними
           : {display:"grid",gridTemplateColumns:"repeat(4,minmax(0,1fr))",gap:5,position:"sticky",top:-14,zIndex:5,
              margin:"-14px -6px 0",padding:"14px 6px 6px",borderRadius:"0 0 16px 16px",
-             background:`color-mix(in srgb,${BG_DEEP} 86%,transparent)`,backdropFilter:"blur(14px)",WebkitBackdropFilter:"blur(14px)"}}>
+             background:"rgba(20,23,36,0.85)",borderBottom:"1px solid rgba(255,255,255,0.12)",backdropFilter:"blur(16px)",WebkitBackdropFilter:"blur(16px)"}}>
           {SECTIONS.map(sec => {
             const isActive = active === sec.id;
             if (wide) return (
@@ -1951,9 +1951,9 @@ select{color-scheme:dark}
               <button key={sec.id} data-active={isActive?"1":"0"} onClick={()=>switchSection(sec.id)} style={{
                 minWidth:0,fontSize:"min(12px, 3.3vw)",fontWeight:700,fontFamily:"inherit",cursor:"pointer",padding:"5px 1px 6px",minHeight:48,borderRadius:12,lineHeight:1.15,
                 display:"flex",flexDirection:"column",alignItems:"center",gap:0,
-                border:`1px solid ${isActive?"transparent":BORDER}`,backdropFilter:"blur(16px)",WebkitBackdropFilter:"blur(16px)",
-                background:isActive?`linear-gradient(145deg,${ACC_HI},${ACCENT})`:SURFACE,color:isActive?"#06182e":DIM,
-                boxShadow:isActive?`0 6px 16px ${ACCENT}59`:"none",
+                // як плитки панелі «Ще» (App.jsx): легкий відтінок акценту, без суцільної заливки
+                border:`1px solid ${isActive?`color-mix(in srgb,${ACCENT} 60%,transparent)`:"rgba(255,255,255,0.08)"}`,
+                background:isActive?`color-mix(in srgb,${ACCENT} 20%,transparent)`:"rgba(255,255,255,0.05)",color:isActive?"#eef0f7":DIM,
               }}><MetalIc id={sec.id} size={22}/><span style={{maxWidth:"100%",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{sec.label}</span></button>
             );
           })}
