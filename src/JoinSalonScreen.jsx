@@ -1,3 +1,4 @@
+import FeedbackButton from "./FeedbackButton";
 import { useState, useEffect, lazy, Suspense } from "react";
 import { Hint } from "./ui";
 import { useConfirm } from "./ConfirmModal";
@@ -105,6 +106,7 @@ export function MasterProfileView({ ws, onLeft }) {
       {confirmNode}
     </div>
     <Suspense fallback={null}><MasterOverrides mid={auth.currentUser?.uid} /></Suspense>
+    <FeedbackButton iid={ws.iid} />
     </div>
   );
 }

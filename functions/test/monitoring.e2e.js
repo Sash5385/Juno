@@ -11,11 +11,11 @@ const fns = require("../index.js");
 const db = admin.database();
 let failed = 0;
 const check = (name, cond, extra = "") => { if (!cond) failed++; console.log(`${cond ? "ok  " : "FAIL"} ${name}${cond ? "" : "  " + extra}`); };
-const call = async (fn, { method = "POST", body = {}, ip = "1.1.1.1" } = {}) => {
+const call = async (fn, { method = "POST", body = {}, ip = "1.1.1.1", token = "" } = {}) => {
   const res = { code: 200, out: null, headersSent: false, status(c) { this.code = c; return this; }, json(b) { this.out = b; this.headersSent = true; return this; }, send(b) { this.out = b; this.headersSent = true; return this; }, set() { return this; },
     // мінімум для cors-обгортки onRequest
     on() {}, setHeader() {}, getHeader() {}, removeHeader() {}, end() {} };
-  const req = { method, body, headers: { "x-forwarded-for": ip }, ip, get: () => "test-agent" };
+  const req = { method, body, headers: { "x-forwarded-for": ip }, ip, get: (h) => (h === "Authorization" ? `Bearer ${token}` : "test-agent") };
   await (fn.run || fn)(req, res);
   return res;
 };
@@ -70,6 +70,45 @@ const err = (over = {}) => ({ app: "admin", message: "TypeError: x is undefined"
   r = await call(fns.submitContact, { body: contact(), ip: "5.5.5.3" });
   check("daily cap (any IP) → 429", r.code === 429 && Object.keys((await db.ref("system/contactMessages").get()).val() || {}).length === 1);
 
+  console.log("── submitFeedback");
+  const toks = { cli: { uid: "u1", phone_number: "+380501112233" }, own: { uid: "i1", email: "m@x.cd" }, anon: { uid: "a1", firebase: { sign_in_provider: "anonymous" } }, str: { uid: "zz" } };
+  admin.auth().verifyIdToken = async (t) => { if (!toks[t]) throw new Error("bad token"); return toks[t]; };
+  await db.ref("instructors/i1").update({ "users/u1": { name: "Олена", phone: "1" }, "settings/profile": { name: "Майстер" } });
+  await db.ref("system/contactMessages").remove();
+  const fb = (over = {}) => ({ kind: "complaint", app: "client", iid: "i1", message: "Не відкривається чат", ...over });
+  const fbAll = async () => Object.values((await db.ref("system/contactMessages").get()).val() || {});
+  r = await call(fns.submitFeedback, { body: fb() });
+  check("no sign-in → 401", r.code === 401);
+  r = await call(fns.submitFeedback, { body: fb(), token: "anon" });
+  check("anonymous guest → 401", r.code === 401 && (await fbAll()).length === 0);
+  r = await call(fns.submitFeedback, { body: fb({ kind: "constructor" }), token: "cli" });
+  check("unknown kind → 400", r.code === 400);
+  r = await call(fns.submitFeedback, { body: fb({ message: "  a " }), token: "cli" });
+  check("too short → 400", r.code === 400);
+  r = await call(fns.submitFeedback, { body: fb({ name: "Підробка", phone: "000" }), token: "cli" });
+  let f0 = (await fbAll())[0];
+  check("client: stored, name/phone from server not body", r.code === 200 && f0.name === "Олена" && f0.phone === "+380501112233" && f0.iid === "i1" && f0.status === "new", JSON.stringify(f0));
+  r = await call(fns.submitFeedback, { body: fb(), token: "cli" });
+  check("same user within 30 s → 429", r.code === 429 && (await fbAll()).length === 1);
+  r = await call(fns.submitFeedback, { body: fb({ app: "admin", kind: "idea" }), token: "own" });
+  f0 = (await fbAll()).find((m) => m.uid === "i1");
+  check("owner: name from profile", r.code === 200 && f0?.name === "Майстер" && f0.email === "m@x.cd" && f0.app === "admin");
+  r = await call(fns.submitFeedback, { body: fb(), token: "str" });
+  f0 = (await fbAll()).find((m) => m.uid === "zz");
+  check("stranger cannot claim someone's salon", r.code === 200 && f0 && !f0.iid);
+  await db.ref("system/feedbackRate/u1").set({ w: Date.now(), n: 5, t: 0 });
+  r = await call(fns.submitFeedback, { body: fb(), token: "cli" });
+  check("5 per day per account → 429", r.code === 429);
+  await db.ref("system/feedbackRate").set({ all: { w: Date.now(), n: 200, t: 0 } });
+  r = await call(fns.submitFeedback, { body: fb(), token: "cli" });
+  check("daily cap for all → 429", r.code === 429 && (await fbAll()).length === 3);
+  r = await call(fns.deleteAccount, { body: { type: "student", iid: "i1", uid: "u1" }, token: "own" });
+  check("master removes client: complaint stays", r.code === 200 && (await fbAll()).some((m) => m.uid === "u1"), `code=${r.code}`);
+  r = await call(fns.deleteAccount, { body: { type: "student", iid: "i1", uid: "u1" }, token: "cli" });
+  check("client deletes own account: own complaints removed, others kept", r.code === 200 && !(await fbAll()).some((m) => m.uid === "u1") && (await fbAll()).length === 2, JSON.stringify(await fbAll()));
+  await db.ref("system/feedbackRate/u1").set({ w: Date.now(), n: 1, t: 0 });
+  await db.ref("system/feedbackRate/stale").set({ w: Date.now() - 2 * 86400000, n: 1, t: 0 });
+
   console.log("── cleanupErrorLog");
   await db.ref("system/errorLog/old1").set({ app: "admin", message: "old", count: 1, last: Date.now() - 20 * 86400000 });
   await db.ref("system/errorLog/new1").set({ app: "admin", message: "new", count: 1, last: Date.now() - 1000 });
@@ -78,7 +117,7 @@ const err = (over = {}) => ({ app: "admin", message: "TypeError: x is undefined"
   await (fns.cleanupErrorLog.run || fns.cleanupErrorLog)({});
   l = await log();
   check("entries older than 14 days removed, fresh kept", !l.old1 && !!l.new1);
-  check("stale rate counters removed", !(await db.ref("system/errorRate/stale").get()).exists() && !(await db.ref("system/contactRate/stale").get()).exists());
+  check("stale rate counters removed", !(await db.ref("system/errorRate/stale").get()).exists() && !(await db.ref("system/contactRate/stale").get()).exists() && !(await db.ref("system/feedbackRate/stale").get()).exists() && (await db.ref("system/feedbackRate/u1").get()).exists());
 
   console.log("── LiqPay temporarily disabled");
   r = await call(fns.createLiqPayOrder, { body: { plan: "month" } });

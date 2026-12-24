@@ -43,6 +43,15 @@ async function deleteStudentData(iid, uid) {
   if (Object.keys(qUpd).length) await iRef(iid).update(qUpd);
 }
 
+// Скарги й пропозиції людини (system/contactMessages) — разом з її акаунтом
+async function deleteFeedback(uid) {
+  const all = db.ref("system/contactMessages");
+  const own = (await all.orderByChild("uid").equalTo(uid).get().catch(() => all.get())).val() || {}; // без індексу (старі правила) — читаємо все й відбираємо
+  const upd = { [`system/feedbackRate/${uid}`]: null };
+  for (const [k, m] of Object.entries(own)) if (m?.uid === uid) upd[`system/contactMessages/${k}`] = null;
+  await db.ref().update(upd);
+}
+
 // Вхід за Face ID / відбитком (WebAuthn passkeys) — див. passkey.js
 exports.passkey = onRequest({ region: "europe-west1", cors: true, invoker: "public" }, (req, res) => require("../passkey").handler(req, res));
 
@@ -75,6 +84,7 @@ exports.deleteAccount = onRequest({ region: "europe-west1", cors: true, timeoutS
       upd[`payment_test/${iid}`] = null;
       upd[`passkeys/${iid}`] = null;
       await db.ref().update(upd);
+      await deleteFeedback(iid).catch((e) => console.warn("deleteAccount: feedback", e.message));
       // файли Storage майстра (фото, галерея)
       try { await admin.storage().bucket(BACKUP_BUCKET).deleteFiles({ prefix: `instructors/${iid}/` }); } catch (e) { console.warn("deleteAccount: storage", e.message); }
       // сам обліковий запис
@@ -98,6 +108,7 @@ exports.deleteAccount = onRequest({ region: "europe-west1", cors: true, timeoutS
           const hits = await Promise.all(part.map((id) => has(id).catch(() => false)));
           for (let j = 0; j < part.length; j++) if (hits[j]) await deleteStudentData(part[j], target);
         }
+        await deleteFeedback(target).catch((e) => console.warn("deleteAccount: feedback", e.message));
         await db.ref(`system/tgPhone/${target}`).remove().catch(() => {});
         await db.ref(`passkeys/${target}`).remove().catch(() => {}); // ключі входу за Face ID / відбитком
         try { await admin.auth().deleteUser(target); } catch (e) { console.warn("deleteAccount: auth", e.code); }

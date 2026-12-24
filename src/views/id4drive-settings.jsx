@@ -17,6 +17,7 @@ import { get, set, update, onValue, off } from "firebase/database";
 import { uploadBytes, getDownloadURL, deleteObject } from "firebase/storage";
 import { signOut } from "firebase/auth";
 import PasskeySettings from "../PasskeySettings";
+import FeedbackButton from "../FeedbackButton";
 import { skipAutoPasskeyOnce } from "../passkeys";
 import { deleteAccountRequest } from "../deleteAccountApi";
 import { UI_SCALES, readUiScale, setUiScale } from "../uiScale.js";
@@ -2120,6 +2121,7 @@ select{color-scheme:dark}
       {active === "profile" && <PasskeySettings/>}
       {active === "profile" && (
         <div style={{margin:"10px 14px 0"}}>
+          <FeedbackButton iid={auth.currentUser?.uid} style={{marginBottom:10}}/>
           <button onClick={async () => { if (await confirm({ title: "Вийти з акаунта?", okLabel: "Вийти", danger: true, icon: "logout" })) { skipAutoPasskeyOnce(); signOut(auth).catch(() => {}); } }} style={{
             width:"100%", padding:"12px", borderRadius:14, cursor:"pointer", fontFamily:"inherit",
             background:"rgba(239,68,68,0.10)", border:"1px solid rgba(239,68,68,0.35)",

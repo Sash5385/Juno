@@ -1113,14 +1113,20 @@ export function SuperAdminScreen() {
 
         {section === "messages" && (
           <>
-            {messages.length === 0 && panel("#2dd4bf", <div style={{ fontSize:13, color:"rgba(255,255,255,0.65)" }}>Поки немає звернень з форми на лендингу.</div>)}
+            {messages.length === 0 && panel("#2dd4bf", <div style={{ fontSize:13, color:"rgba(255,255,255,0.65)" }}>Поки немає звернень (форма на лендингу й кнопка «Скарги та пропозиції»).</div>)}
             {messages.slice(0, 100).map(m => (
               <div key={m.id}>{panel(m.status === "done" ? "#5a5c62" : "#2dd4bf", <>
                 <div style={{ display:"flex", justifyContent:"space-between", gap:8, alignItems:"flex-start" }}>
                   <div style={{ minWidth:0 }}>
                     <div style={{ fontSize:14, fontWeight:800, color:TEXT }}>{m.name}</div>
-                    <div style={{ fontSize:12, color:"rgba(255,255,255,0.6)", marginTop:2 }}>
-                      <a href={`mailto:${m.email}`} style={{ color:"#2dd4bf" }}>{m.email}</a>{m.phone ? ` · ${m.phone}` : ""} · {new Date(m.at).toLocaleString("uk")}
+                    {m.kind && (
+                      <div style={{ fontSize:12, fontWeight:800, marginTop:2, color: m.kind === "complaint" ? "#f87171" : m.kind === "bug" ? "#f7c948" : "#4caf6b" }}>
+                        {`${m.kind === "complaint" ? "Скарга" : m.kind === "bug" ? "Помилка" : "Ідея"} · ${m.app === "client" ? "клієнт" : "майстер"}${m.version ? ` · ${m.version}` : ""}`}
+                      </div>
+                    )}
+                    {m.iid && m.iid !== m.uid && <div style={{ fontSize:12, color:"rgba(255,255,255,0.6)", marginTop:2 }}>{`Акаунт: ${allRows.find(r => r.iid === m.iid)?.name || m.iid}`}</div>}
+                    <div style={{ fontSize:12, color:"rgba(255,255,255,0.6)", marginTop:2, wordBreak:"break-word" }}>
+                      {m.email && <><a href={`mailto:${m.email}`} style={{ color:"#2dd4bf" }}>{m.email}</a> · </>}{m.phone && <><a href={`tel:${m.phone}`} style={{ color:"#2dd4bf" }}>{m.phone}</a> · </>}{new Date(m.at).toLocaleString("uk")}
                     </div>
                   </div>
                   <div style={{ fontSize:11, fontWeight:800, color: m.status === "done" ? DIM : "#2dd4bf", flexShrink:0 }}>{m.status === "done" ? "оброблено" : "нове"}</div>

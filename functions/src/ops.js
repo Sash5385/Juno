@@ -2,7 +2,7 @@
 // Частина Cloud Functions (точка входу — functions/index.js).
 const { VENDOR_EMAIL, admin, crypto, db, iRef, kyivDateKey, listInstructorIds, loadInst, onRequest, onSchedule, onValueWritten, tgOnConfigToken, tgWebhook } = require("./base");
 const { pushAdmin } = require("./notify");
-const { hash, ipAllowed, ipsOf } = require("../ipRate");
+const { hash, hit, ipAllowed, ipsOf } = require("../ipRate");
 
 // ─── Форма зв'язку лендингу (landing/ → /api/contact) ──────────────
 // Публічний POST без авторизації: honeypot-поле "website", валідація довжин,
@@ -39,6 +39,47 @@ exports.submitContact = onRequest({ region: "europe-west1", cors: true, invoker:
   } catch (e) {
     console.error("submitContact error:", e);
     res.status(500).json({ ok: false });
+  }
+});
+
+// ─── Скарги та пропозиції із застосунків (кнопка в профілі) ─────────
+// Лише для входу з акаунтом (гості/анонімні — ні). Лежать поруч зі зверненнями лендингу, у вкладці «Звернення»:
+// майстер скарг своїх клієнтів не бачить. Ім'я й телефон беремо з бази/токена, а не з запиту — підписатись іншим не можна.
+// Ліміт: 5 на добу з акаунта, 30 с між ними, FEEDBACK_PER_DAY на всіх.
+const FEEDBACK_PER_DAY = 200;
+const FEEDBACK_KINDS = { complaint: "Скарга", idea: "Ідея", bug: "Помилка" };
+exports.submitFeedback = onRequest({ region: "europe-west1", cors: true, invoker: "public" }, async (req, res) => {
+  if (req.method !== "POST") { res.status(405).json({ ok: false }); return; }
+  try {
+    const caller = await admin.auth().verifyIdToken((req.get("Authorization") || "").replace(/^Bearer /, "")).catch(() => null);
+    if (!caller || caller.firebase?.sign_in_provider === "anonymous") { res.status(401).json({ ok: false, error: "unauthorized" }); return; }
+    const b = req.body || {};
+    const kind = Object.hasOwn(FEEDBACK_KINDS, b.kind) ? b.kind : null;
+    const message = String(b.message || "").trim().slice(0, 2000);
+    const app = b.app === "client" ? "client" : "admin";
+    if (!kind || message.length < 5) { res.status(400).json({ ok: false, error: "invalid" }); return; }
+    const uid = caller.uid, now = Date.now();
+    if (!(await hit(db, `system/feedbackRate/${uid}`, 5, 86400000, 30000))) { res.status(429).json({ ok: false, error: "rate" }); return; }
+    if (!(await hit(db, "system/feedbackRate/all", FEEDBACK_PER_DAY, 86400000))) { res.status(429).json({ ok: false, error: "rate" }); return; }
+    // iid — лише якщо людина справді клієнт або майстер цього акаунта
+    const iid = typeof b.iid === "string" && /^[\w-]{1,128}$/.test(b.iid) ? b.iid : null;
+    const row = iid && iid !== uid ? (await iRef(iid, `${app === "client" ? "users" : "staff"}/${uid}`).get()).val() : null;
+    const own = iid === uid ? (await iRef(iid, "settings/profile").get()).val() : null;
+    const who = row || own || {};
+    await db.ref("system/contactMessages").push({
+      kind, app, message, uid, at: now, status: "new",
+      iid: row || iid === uid ? iid : null,
+      name: String(who.name || caller.name || "Без імені").slice(0, 80),
+      email: String(caller.email || "").slice(0, 120),
+      phone: String(caller.phone_number || who.phone || "").slice(0, 30),
+      version: String(b.version || "").slice(0, 20),
+    });
+    res.status(200).json({ ok: true });
+    const owner = await admin.auth().getUserByEmail(VENDOR_EMAIL).catch(() => null);
+    if (owner) await pushAdmin(owner.uid, `📨 ${FEEDBACK_KINDS[kind]} (${app === "client" ? "клієнт" : "майстер"})`, message.slice(0, 120), {}).catch(() => {});
+  } catch (e) {
+    console.error("submitFeedback error:", e);
+    if (!res.headersSent) res.status(500).json({ ok: false });
   }
 });
 
@@ -100,6 +141,8 @@ exports.cleanupErrorLog = onSchedule({ schedule: "every 24 hours", region: "euro
   for (const [k, v] of Object.entries(rate)) if (!v || (v.w || 0) < now - 3600000) upd[`system/errorRate/${k}`] = null;
   const ctRate = (await db.ref("system/contactRate").get()).val() || {};
   for (const [k, v] of Object.entries(ctRate)) if (!v || (v.w || 0) < now - 3600000) upd[`system/contactRate/${k}`] = null;
+  const fbRate = (await db.ref("system/feedbackRate").get()).val() || {};
+  for (const [k, v] of Object.entries(fbRate)) if (!v || (v.w || 0) < now - 86400000) upd[`system/feedbackRate/${k}`] = null;
   const pkRate = (await db.ref("system/passkeyRate").get()).val() || {};
   for (const [k, v] of Object.entries(pkRate)) if (!v || (v.w || 0) < now - 3600000) upd[`system/passkeyRate/${k}`] = null;
   const tgRate = (await db.ref("system/tgLoginRate").get()).val() || {};

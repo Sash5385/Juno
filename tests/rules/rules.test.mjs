@@ -571,6 +571,8 @@ await t("outsider writes staff lang", X, () => set(R(as("outsider"), "instructor
 await t("student writes staff lang", X, () => set(R(S1, "instructors/inst1/staff/mAnna/lang"), "en"));
 console.log("── SYSTEM (error log)");
 await t("instructor reads system/errorLog", X, () => get(R(I1, "system/errorLog")));
+await t("instructor reads complaints", X, () => get(R(I1, "system/contactMessages")));
+await t("student writes complaint directly", X, () => set(R(S1, "system/contactMessages/x"), { message: "spam" }));
 await t("anonymous writes system/errorLog", X, () => set(R(anon, "system/errorLog/x"), { message: "spam" }));
 await t("student writes system/errorLog", X, () => set(R(S1, "system/errorLog/x"), { message: "spam" }));
 await t("owner reads and clears system/errorLog", A, async () => { await get(R(OWNER, "system/errorLog")); await remove(R(OWNER, "system/errorLog")); });

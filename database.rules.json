@@ -510,7 +510,9 @@
       ".read": "auth != null && (auth.token.email === 'sash5385@gmail.com' && auth.token.email_verified === true)",
       ".write": "auth != null && (auth.token.email === 'sash5385@gmail.com' && auth.token.email_verified === true)",
       // Строки передоплати: { "iid~uid~bookingId": payDueAt } — пише лише сервер; cancelUnpaidBookings бере прострочені за значенням
-      "payDue": { ".indexOn": ".value" }
+      "payDue": { ".indexOn": ".value" },
+      // Звернення: пишуть лише функції; індекс — щоб прибрати їх разом з акаунтом
+      "contactMessages": { ".indexOn": ["uid"] }
     },
     "instructor_index": {
       ".read": "auth != null && (auth.token.email === 'sash5385@gmail.com' && auth.token.email_verified === true)",

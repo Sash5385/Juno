@@ -28,4 +28,4 @@ async function ipAllowed(db, req, node, max, windowMs, gapMs = 0) {
   if (!(await hit(db, `system/${node}/last_${hash(last)}`, max * LAST_FACTOR, windowMs))) return false;
   return hit(db, `system/${node}/${hash(first)}`, max, windowMs, gapMs);
 }
-module.exports = { hash, ipAllowed, ipsOf };
+module.exports = { hash, hit, ipAllowed, ipsOf };
