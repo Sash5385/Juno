@@ -73,7 +73,7 @@ const err = (over = {}) => ({ app: "admin", message: "TypeError: x is undefined"
   console.log("── submitFeedback");
   const toks = { cli: { uid: "u1", phone_number: "+380501112233" }, own: { uid: "i1", email: "m@x.cd" }, anon: { uid: "a1", firebase: { sign_in_provider: "anonymous" } }, str: { uid: "zz" } };
   admin.auth().verifyIdToken = async (t) => { if (!toks[t]) throw new Error("bad token"); return toks[t]; };
-  await db.ref("instructors/i1").update({ "users/u1": { name: "Олена", phone: "1" }, "settings/profile": { name: "Майстер" } });
+  await db.ref("instructors/i1").update({ "users/u1": { name: "Олена", phone: "1" }, "admin_settings/profile": { name: "Майстер" } });
   await db.ref("system/contactMessages").remove();
   const fb = (over = {}) => ({ kind: "complaint", app: "client", iid: "i1", message: "Не відкривається чат", ...over });
   const fbAll = async () => Object.values((await db.ref("system/contactMessages").get()).val() || {});

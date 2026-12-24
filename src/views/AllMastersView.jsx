@@ -118,7 +118,7 @@ export default function AllMastersView({ bookings, staff, settings, onPick, onVi
     ro.observe(root); ro.observe(sc);
     return () => ro.disconnect();
   }, []);
-  const HOUR_H = Math.max(win.h < 500 && win.w > win.h ? 56 : 26, Math.round((box ? Math.max(240, box.h - 46 - END_PAD - 24) : Math.max(240, win.h - 335)) / wantHours)); // 46 — шапка колонки, 24 — підсумок дня; 56 — телефон горизонтально: не стискаємо, гортаємо
+  const HOUR_H = Math.max(win.h < 500 && win.w > win.h && win.w >= 480 ? 56 : 26, Math.round((box ? Math.max(240, box.h - 46 - END_PAD - 24) : Math.max(240, win.h - 335)) / wantHours)); // 46 — шапка колонки, 24 — підсумок дня; 56 — телефон горизонтально: не стискаємо, гортаємо
   // Скільки майстрів на екрані: вибір 1–5 (запам'ятовується на пристрої); без вибору — телефон 1, інакше «N діб» зверху.
   // Гортання вбік прилипає до колонки.
   const phone = win.w < 480;

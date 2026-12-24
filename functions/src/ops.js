@@ -64,7 +64,7 @@ exports.submitFeedback = onRequest({ region: "europe-west1", cors: true, invoker
     // iid — лише якщо людина справді клієнт або майстер цього акаунта
     const iid = typeof b.iid === "string" && /^[\w-]{1,128}$/.test(b.iid) ? b.iid : null;
     const row = iid && iid !== uid ? (await iRef(iid, `${app === "client" ? "users" : "staff"}/${uid}`).get()).val() : null;
-    const own = iid === uid ? (await iRef(iid, "settings/profile").get()).val() : null;
+    const own = iid === uid ? (await iRef(iid, "admin_settings/profile").get()).val() : null;
     const who = row || own || {};
     await db.ref("system/contactMessages").push({
       kind, app, message, uid, at: now, status: "new",

@@ -1124,7 +1124,7 @@ export function SuperAdminScreen() {
                         {`${m.kind === "complaint" ? "Скарга" : m.kind === "bug" ? "Помилка" : "Ідея"} · ${m.app === "client" ? "клієнт" : "майстер"}${m.version ? ` · ${m.version}` : ""}`}
                       </div>
                     )}
-                    {m.iid && m.iid !== m.uid && <div style={{ fontSize:12, color:"rgba(255,255,255,0.6)", marginTop:2 }}>{`Акаунт: ${allRows.find(r => r.iid === m.iid)?.name || m.iid}`}</div>}
+                    {m.iid && m.iid !== m.uid && <div style={{ fontSize:12, color:"rgba(255,255,255,0.6)", marginTop:2 }}>{`Акаунт: ${index?.[m.iid]?.name || m.iid}`}</div>}
                     <div style={{ fontSize:12, color:"rgba(255,255,255,0.6)", marginTop:2, wordBreak:"break-word" }}>
                       {m.email && <><a href={`mailto:${m.email}`} style={{ color:"#2dd4bf" }}>{m.email}</a> · </>}{m.phone && <><a href={`tel:${m.phone}`} style={{ color:"#2dd4bf" }}>{m.phone}</a> · </>}{new Date(m.at).toLocaleString("uk")}
                     </div>

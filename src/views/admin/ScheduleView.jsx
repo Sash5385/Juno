@@ -712,7 +712,7 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
   // hourHeightPx / 60 використовується як zoom-множник (pinch)
   const availGridH = Math.max(120, windowH - 156 - HEADER_H - 4);
   // Телефон горизонтально: на висоту влазить лише кілька годин, тож день не стискаємо, а гортаємо — година не нижча за 56px
-  const landscape = windowH < 500 && windowW > windowH;
+  const landscape = windowH < 500 && windowW > windowH && windowW >= 480; // 480: вертикальний телефон із відкритою клавіатурою — не горизонтальний
   const autoPxPerMin = landscape ? Math.max(availGridH / totalMin, 56 / 60) : availGridH / totalMin;
   const PX_PER_MIN = autoPxPerMin * ((landscape ? Math.max(60, settings.hourHeightPx) : settings.hourHeightPx) / 60);
   const gridHeight = totalMin * PX_PER_MIN;
