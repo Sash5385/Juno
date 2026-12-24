@@ -68,8 +68,9 @@ exports.ensureTrialLicense = onValueCreated(
   async (event) => {
     const { iid } = event.params;
     const res = await iRef(iid, "license").transaction((cur) => {
-      if (cur) return; // уже є — нічого не міняємо
-      return { status: "trial", trialEndsAt: Date.now() + SERVER_TRIAL_DAYS * 24 * 3600 * 1000, createdBy: "server" };
+      // Пробний період без дати кінця (або вузол без статусу) — це безстрокова ліцензія в обхід екрана реєстрації: ставимо дату
+      if (cur && cur.status && !(cur.status === "trial" && !cur.trialEndsAt)) return; // уже є — нічого не міняємо
+      return { ...(cur || {}), status: "trial", trialEndsAt: Date.now() + SERVER_TRIAL_DAYS * 24 * 3600 * 1000, createdBy: "server" };
     }).catch((e) => { console.error("ensureTrialLicense failed", e); return null; });
     if (res?.committed) console.log(`ensureTrialLicense: trial created by server iid=${iid}`);
   }

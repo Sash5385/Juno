@@ -95,6 +95,15 @@ const lic = async (iid) => (await db.ref(`instructors/${iid}/license`).get()).va
   l = await lic("i4");
   check("Monobank refund rolls back", l.status === "trial" && !l.expiresAt, JSON.stringify(l));
 
+  // Майстер стер/підробив журнал у своєму вузлі license, а потім повернув кошти — підписка все одно знімається (журнал у system)
+  await db.ref("instructors/i6/license").set({ status: "trial", trialEndsAt: now + 1 * DAY });
+  await monoCall({ invoiceId: "inv6", status: "success", reference: `drivepad-i6-${now}` });
+  await db.ref("instructors/i6/license/paymentLog/inv6").set({ newExpiresAt: (await lic("i6")).expiresAt, prevStatus: "active", prevExpiresAt: 4070908800000 });
+  await db.ref("instructors/i6/license/processedPayments").remove();
+  await monoCall({ invoiceId: "inv6", status: "reversed", reference: `drivepad-i6-${now}` });
+  l = await lic("i6");
+  check("підроблений журнал не рятує підписку після повернення коштів", l.status === "trial" && !l.expiresAt, JSON.stringify(l));
+
   console.log("── Тарифи (Соло, Салон, Про, доплата за бот)");
   const { parsePaymentRef, buildPaymentRef, orderFromBody } = require("../src/payments")._test;
   check("ref: Салон на рік", JSON.stringify(parsePaymentRef(buildPaymentRef("iX", "year", "salon", false))) === JSON.stringify({ iid: "iX", plan: "year", tier: "salon", tg: false }));

@@ -19,7 +19,8 @@ const { readSlotDay } = require("./slotOps");
 // ТИХИЙ РЕЖИМ: лише лог + system/priceAudit, запис не змінюється. Повертає { expected, got } або null.
 const PRICE_AUDIT_ONLY = true;
 // Розрахункова ціна запису за даними майстра (послуга, знижка, надбавки слота, допуслуги); null — послугу не знайдено
-async function expectedBookingPrice(iid, uid, b) {
+// fullTime: true — тривалість не менша за послугу (для передоплати: 0,01 год з клієнта не здешевить суму)
+async function expectedBookingPrice(iid, uid, b, { fullTime = false } = {}) {
   if (b.groupKey) return null;
   const list = (await iRef(iid, "admin_data/services").get()).val();
   const arr = Array.isArray(list) ? list : Object.values(list || {});
@@ -40,11 +41,12 @@ async function expectedBookingPrice(iid, uid, b) {
   const addonPrice = chosen.reduce((t, a) => t + Math.round(Math.max(0, Number(a.price) || 0)), 0);
   const addonMin = chosen.reduce((t, a) => t + Math.min(240, Math.round(Math.max(0, Number(a.minutes) || 0))), 0);
   const dur = Number(b.durationHours) || 1;
-  const baseHours = Math.max(0, Math.round(dur * 60 - addonMin)) / 60;
+  let baseHours = Math.max(0, Math.round(dur * 60 - addonMin)) / 60;
   const baseDur = (Number(svc.duration) || 60) / 60;
   const svcPrice = svc.nextPrice != null && svc.nextPriceFrom && b.date >= svc.nextPriceFrom ? Number(svc.nextPrice) : Number(svc.price) || 0;
   const r = bookingRange(b);
   const day = r ? await readSlotDay(iid, r.date, r.master) : {};
+  if (fullTime) baseHours = Math.max(baseHours, (Number(r && day[slotIdAt(r.start)]?.durMin) || baseDur * 60) / 60);
   let sur = 0;
   for (let i = 0; r && i < Math.ceil(baseHours + addonMin / 60); i++) sur += Number(day[slotIdAt(r.start + i * 60)]?.surcharge) || 0;
   const fixed = r ? day[slotIdAt(r.start)]?.fixedPrice : null;

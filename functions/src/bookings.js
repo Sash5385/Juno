@@ -6,7 +6,7 @@ const { inviteNextInQueue, queueKeyOf } = require("./queueCore");
 const { buildRescheduleSlotUpdates, buildSlotUpdates, ensureGroupSeat, freeBookingSlots } = require("./slotOps");
 const { consumePackage, releasePackage } = require("./packages");
 const { PRICE_AUDIT_ONLY, auditBookingPrice, guestKindOf, isRealReschedule, rejectStudentBookingReason } = require("./bookingRules");
-const { dueKey, prepayFieldsFor } = require("./prepay");
+const { dueKey, movePaidPrepay, prepayFieldsFor } = require("./prepay");
 
 exports.onBookingChanged = onValueWritten(
   { ref: "instructors/{iid}/bookings/{uid}/{bookingId}", region: "europe-west1" },
@@ -86,11 +86,7 @@ exports.onBookingChanged = onValueWritten(
       // Передоплата (майстер увімкнув у налаштуваннях): ставить лише сервер — клієнт ці поля писати не може.
       // Перенесення вже оплаченого запису оплату зберігає.
       if (after.createdBy !== "admin" && after.status !== "personal" && uid !== "admin" && uid !== "personal") {
-        let pay = null;
-        if (after.rescheduledFrom) {
-          const old = (await iRef(iid, `bookings/${uid}/${after.rescheduledFrom}`).get().catch(() => null))?.val();
-          if (old?.payStatus === "paid") pay = { payStatus: "paid", prepayAmount: old.prepayAmount || null, paidAt: old.paidAt || null };
-        }
+        let pay = await movePaidPrepay(iid, uid, bookingId, after).catch((e) => { console.error("movePaidPrepay failed", e?.message || e); return null; });
         // Пакет, який сервер не зміг списати (packageError), передоплати не скасовує
         let pb = after;
         if (after.packageId && (await iRef(iid, `bookings/${uid}/${bookingId}/packageError`).get().catch(() => null))?.val()) pb = { ...after, packageId: null, packageUseId: null };

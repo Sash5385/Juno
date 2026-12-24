@@ -2,6 +2,7 @@
 // Частина Cloud Functions (точка входу — functions/index.js).
 const { VENDOR_EMAIL, admin, crypto, db, iRef, kyivDateKey, listInstructorIds, loadInst, onRequest, onSchedule, onValueWritten, tgOnConfigToken, tgWebhook } = require("./base");
 const { pushAdmin } = require("./notify");
+const { hash, ipAllowed, ipsOf } = require("../ipRate");
 
 // ─── Форма зв'язку лендингу (landing/ → /api/contact) ──────────────
 // Публічний POST без авторизації: honeypot-поле "website", валідація довжин,
@@ -21,17 +22,9 @@ exports.submitContact = onRequest({ region: "europe-west1", cors: true, invoker:
     if (!name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || message.length < 5) {
       res.status(400).json({ ok: false, error: "invalid" }); return;
     }
-    const ip = String(req.headers["x-forwarded-for"] || req.ip || "").split(",")[0].trim();
-    const ipHash = crypto.createHash("sha256").update(ip).digest("hex").slice(0, 16);
     const now = Date.now();
-    const rate = await db.ref(`system/contactRate/${ipHash}`).transaction(cur => {
-      const c = cur || { w: now, n: 0, t: 0 };
-      if (now - c.w > 3600000) { c.w = now; c.n = 0; }
-      if (now - c.t < 30000 || c.n >= 5) return; // перевищено ліміт — скасовуємо транзакцію
-      c.n += 1; c.t = now;
-      return c;
-    });
-    if (!rate.committed) { res.status(429).json({ ok: false, error: "rate" }); return; }
+    const ipHash = hash(ipsOf(req).first);
+    if (!(await ipAllowed(db, req, "contactRate", 5, 3600000, 30000))) { res.status(429).json({ ok: false, error: "rate" }); return; }
     // Загальна стеля на добу (на випадок ботів із різних IP): понад CONTACT_PER_DAY — 429
     const day = kyivDateKey(now);
     const daily = await db.ref("system/contactDaily").transaction(cur => {
@@ -67,17 +60,8 @@ exports.reportError = onRequest({ region: "europe-west1", cors: true, invoker: "
     const url = String(b.url || "").replace(/[?#].*$/, "").slice(0, 160);
     const version = String(b.version || "").slice(0, 20);
     const ua = String(b.ua || req.get("user-agent") || "").slice(0, 160);
-    const ip = String(req.headers["x-forwarded-for"] || req.ip || "").split(",")[0].trim();
-    const ipHash = crypto.createHash("sha256").update(ip).digest("hex").slice(0, 16);
     const now = Date.now();
-    const rate = await db.ref(`system/errorRate/${ipHash}`).transaction(cur => {
-      const c = cur || { w: now, n: 0 };
-      if (now - c.w > 60000) { c.w = now; c.n = 0; }
-      if (c.n >= 20) return; // перевищено ліміт — скасовуємо транзакцію
-      c.n += 1;
-      return c;
-    });
-    if (!rate.committed) { res.status(429).json({ ok: false }); return; }
+    if (!(await ipAllowed(db, req, "errorRate", 20, 60000))) { res.status(429).json({ ok: false }); return; }
     const fp = crypto.createHash("sha1").update(`${app}|${message}|${stack.split("\n").slice(0, 2).join("|")}`).digest("hex").slice(0, 16);
     // Стеля НОВИХ відбитків на добу: смітник із різних IP не роздує журнал (повтори відомих помилок рахуються далі)
     const day = kyivDateKey(now);
@@ -118,6 +102,8 @@ exports.cleanupErrorLog = onSchedule({ schedule: "every 24 hours", region: "euro
   for (const [k, v] of Object.entries(ctRate)) if (!v || (v.w || 0) < now - 3600000) upd[`system/contactRate/${k}`] = null;
   const pkRate = (await db.ref("system/passkeyRate").get()).val() || {};
   for (const [k, v] of Object.entries(pkRate)) if (!v || (v.w || 0) < now - 3600000) upd[`system/passkeyRate/${k}`] = null;
+  const tgRate = (await db.ref("system/tgLoginRate").get()).val() || {};
+  for (const [k, v] of Object.entries(tgRate)) if (!v || (v.w || 0) < now - 3600000) upd[`system/tgLoginRate/${k}`] = null;
   // Невикористані челенджі passkey (живуть 5 хв) — щоб запити без входу не роздували базу
   try {
     const oldCh = (await db.ref("passkey_challenges").orderByChild("at").endAt(now - 3600000).limitToFirst(5000).get()).val() || {};

@@ -39,8 +39,9 @@ function liqpaySign(privateKey, data) {
 async function extendLicense(iid, provider, dedupeKey, extra = {}, plan = "month", tier = null, tg = false) {
   const now = Date.now();
   if (dedupeKey) {
-    const dedupeRef = iRef(iid, `license/processedPayments/${dedupeKey}`);
-    const result = await dedupeRef.transaction(current => current === null ? now : undefined);
+    // Мітка оброблених платежів — у system (майстер її не бачить і не змінить); license/processedPayments — старі платежі
+    const old = (await iRef(iid, `license/processedPayments/${dedupeKey}`).get()).val();
+    const result = old ? { committed: false } : await db.ref(`system/payDone/${iid}/${dedupeKey}`).transaction(current => current === null ? now : undefined);
     if (!result.committed) {
       console.log(`extendLicense: duplicate webhook, skipped (iid=${iid}, provider=${provider}, key=${dedupeKey})`);
       return;
@@ -80,7 +81,20 @@ async function extendLicense(iid, provider, dedupeKey, extra = {}, plan = "month
       price: planPrice(validTier(tier) ? tier : "solo", plan, tier === "solo" && !!tg),
     };
   }
+  // Журнал у system — головний (за ним рахуємо повернення); копія в license — для суперадмінки
+  if (dedupeKey) await db.ref(payLogPath(iid, dedupeKey)).set(patch[`paymentLog/${dedupeKey}`]);
   await iRef(iid, "license").update(patch);
+}
+
+const payLogPath = (iid, key) => `system/payLog/${iid}/${key}`;
+// Старі платежі (журнал лише в license) переносимо в system; стерті майстром рядки повертаємо в license. Викликає checkLicenseExpiry.
+async function syncPayLog(iid, license) {
+  const pub = license.paymentLog || {};
+  const own = (await db.ref(`system/payLog/${iid}`).get()).val() || {};
+  const upd = {};
+  for (const [k, v] of Object.entries(pub)) if (!own[k]) upd[`system/payLog/${iid}/${k}`] = v;
+  for (const [k, v] of Object.entries(own)) if (!pub[k]) upd[`instructors/${iid}/license/paymentLog/${k}`] = v;
+  if (Object.keys(upd).length) await db.ref().update(upd);
 }
 
 // Повернення коштів (статус "reversed" у вебхуку): знімаємо період, який дав цей платіж.
@@ -90,12 +104,14 @@ async function extendLicense(iid, provider, dedupeKey, extra = {}, plan = "month
 // ігнорується (прапорець reversedAt).
 async function reverseLicense(iid, provider, dedupeKey) {
   if (!dedupeKey) return false;
-  const logRef = iRef(iid, `license/paymentLog/${dedupeKey}`);
-  const logSnap = await logRef.get();
-  const log = logSnap.val();
+  const sysRef = db.ref(payLogPath(iid, dedupeKey));
+  let log = (await sysRef.get()).val();
+  if (!log) { // платіж до появи system/payLog
+    log = (await iRef(iid, `license/paymentLog/${dedupeKey}`).get()).val();
+    if (log) await sysRef.set(log);
+  }
   if (!log) { console.warn(`reverseLicense: no payment log (iid=${iid}, key=${dedupeKey})`); return false; }
-  const claim = await iRef(iid, `license/paymentLog/${dedupeKey}/reversedAt`)
-    .transaction(cur => cur === null ? Date.now() : undefined);
+  const claim = await sysRef.child("reversedAt").transaction(cur => cur === null ? Date.now() : undefined);
   if (!claim.committed) { console.log(`reverseLicense: already reversed (key=${dedupeKey})`); return false; }
 
   const lic = (await iRef(iid, "license").get()).val() || {};
@@ -115,7 +131,7 @@ async function reverseLicense(iid, provider, dedupeKey) {
     // були й пізніші оплати — віднімаємо лише цей період
     patch = { expiresAt: Math.max(now, (lic.expiresAt || now) - (log.periodMs || 0)) };
   }
-  await iRef(iid, "license").update({ ...patch, lastRefundAt: now });
+  await iRef(iid, "license").update({ ...patch, lastRefundAt: now, [`paymentLog/${dedupeKey}`]: { ...log, reversedAt: now } });
   return true;
 }
 
@@ -152,6 +168,7 @@ function orderDescription({ plan, tier, tg }, testPay) {
 }
 const periodWord = (plan) => (plan === "year" ? "рік" : "місяць");
 
+module.exports.syncPayLog = syncPayLog;
 module.exports._test = { buildPaymentRef, parsePaymentRef, orderFromBody };
 
 // Тестова оплата 1₴: сума береться на СЕРВЕРІ, якщо в БД є payment_test/{iid} = true.

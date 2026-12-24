@@ -140,7 +140,7 @@ await t("student deletes real slot", X, () => remove(R(S1, P + "/slot1000")));
 await t("student deletes OWN phantom slot", A, () => remove(R(S1, P + "/slot1200")));
 await t("student deletes someone else's phantom slot", X, () => remove(R(S1, P + "/slot2000")));
 await t("student creates fake free slot", X, () => set(R(S1, P + "/slot2300"), { time: "23:00", available: true }));
-await t("student creates phantom block", A, () => update(R(S1, P), { "slot0930/phantom": true, "slot0930/available": false, "slot0930/time": "09:30" }));
+await t("student creates phantom block", A, () => update(R(S1, P), { "slot0930/phantom": true, "slot0930/available": false, "slot0930/time": "09:30", "slot0930/bookedBy": "stu1" }));
 await t("student of OTHER instructor claims slot", X, () => update(R(SX, P + "/slot1000"), { available: false }));
 await t("multi-path booking + slot claim (root of instructor)", A, () => update(R(S1, "instructors/inst1"), { "bookings/stu1/b1": { id: "b1", date: D, status: "pending" }, [`timeslots/${D}/slot1000/available`]: false, [`timeslots/${D}/slot1000/bookingStart`]: true, [`timeslots/${D}/slot1000/bookedBy`]: "stu1" }));
 await t("instructor edits vipOnly/durMin", A, () => update(R(I1, P + "/slot1300"), { vipOnly: false, durMin: 60, surcharge: 200 }));
@@ -194,7 +194,7 @@ console.log("── GROUP SEATS (групові записи)");
 const GS = "instructors/inst1/groupSeats/" + D + "/1000";
 await t("student creates group (count 1)", A, () => set(R(S1, GS), { serviceId: "g1", capacity: 3, count: 1, seats: { b1: "stu1" } }));
 await t("student reads group seats", A, () => get(R(S1, GS)));
-await t("student joins group (+1, own uid)", A, () => update(R(SNEW, "instructors/inst1/groupSeats/" + D), { "1000": { serviceId: "g1", capacity: 3, count: 2, seats: { b1: "stu1", b2: "stuNew" } } }));
+await t("student joins group (+1, own uid)", A, () => update(R(SNEW, GS), { count: 2, last: "b2", "seats/b2": "stuNew" }));
 await t("student overfills group (count > capacity)", X, () => set(R(S1, GS), { serviceId: "g1", capacity: 3, count: 4, seats: { b1: "stu1", b2: "stuNew", b3: "x", b4: "y" } }));
 await t("student lowers count (frees seats)", X, () => set(R(S1, GS), { serviceId: "g1", capacity: 3, count: 1, seats: { b1: "stu1" } }));
 await t("student joins with foreign uid in seat", X, () => set(R(S1, GS), { serviceId: "g1", capacity: 3, count: 3, seats: { b1: "stu1", b2: "stuNew", b3: "someoneElse" } }));
@@ -458,7 +458,7 @@ await t("client reads own thread with his master", A, () => get(R(S1, "instructo
 await t("client writes message to thread with his master", A, () => set(R(S1, "instructors/inst1/chats_m/mAnna/stu1/m1"), { from: "student", text: "q", ts: NOW }));
 await t("client updates chatMeta_m of own thread", A, () => update(R(S1, "instructors/inst1/chatMeta_m/mAnna/stu1"), { unreadForAdmin: 2, lastMsg: "q", lastTs: NOW }));
 await t("client clears unreadForStudent in own thread", A, () => set(R(S1, "instructors/inst1/chatMeta_m/mAnna/stu1/unreadForStudent"), 0));
-await t("client clears (deletes) own thread", A, () => remove(R(S1, "instructors/inst1/chats_m/mAnna/stu1")));
+await t("client deletes own thread with master messages", X, () => remove(R(S1, "instructors/inst1/chats_m/mAnna/stu1")));
 await t("client reads thread with master he has NO booking with", X, () => get(R(S1, "instructors/inst1/chats_m/mCarl/stu1")));
 await t("client writes thread with master he has NO booking with", X, () => set(R(S1, "instructors/inst1/chats_m/mCarl/stu1/m9"), { from: "student", text: "x", ts: NOW }));
 await t("client writes chatMeta_m with master w/o booking", X, () => update(R(S1, "instructors/inst1/chatMeta_m/mCarl/stu1"), { unreadForAdmin: 1 }));
@@ -598,6 +598,59 @@ await t("student books suspended instructor", X, () => set(R(S1, "instructors/in
 await t("student takes slot of suspended instructor", X, () => update(R(S1, "instructors/inst1/timeslots/2026-10-11/slot1000"), { available: false, bookedBy: "stu1" }));
 await env.withSecurityRulesDisabled(async (c) => { await set(ref(c.database(), "instructors/inst1/license/status"), "active"); });
 await t("active again: student books", A, () => set(R(S1, "instructors/inst1/bookings/stu1/bSusp2"), { id: "bSusp2", date: "2026-10-11", time: "10:00", status: "pending", price: 600 }));
+console.log("── БЕЗПЕКА 24.12 (обхід передоплати, ліцензії, місць, чату)");
+{
+  const NB = as("nb1"), I2 = as("inst2"), P = "instructors/inst1/", DD = "2027-01-10";
+  await env.withSecurityRulesDisabled(async (c) => { const db = c.database(); await update(ref(db, "/"), {
+    "instructors/sec1/license": { status: "active", tier: "solo", expiresAt: NOW + DAY, paymentLog: { p1: { at: 1, prevStatus: "trial" } } },
+    "instructors/inst1/license/status": "active",
+    "instructors/inst1/users/sx1/profile": { name: "A", old: { a: 1 } }, "instructors/inst1/users/sx2/profile/name": "B",
+    [`instructors/inst1/bookings/sx1/pb`]: { status: "pending", date: DD, time: "10:00", price: 600, durationHours: 1, payStatus: "awaiting", prepayAmount: 300, payDueAt: NOW, guest: true, phone: "1" },
+    [`instructors/inst1/timeslots/${DD}/slot1000`]: { time: "10:00", available: true },
+    [`instructors/inst1/groupSeats/${DD}/1000`]: { serviceId: "g", capacity: 4, count: 2, seats: { x: "sx2", y: "sx2" } },
+    "instructors/inst1/chats/sx1": { a1: { from: "admin", text: "Ціна 600", ts: 1 }, s1: { from: "student", text: "ок", ts: 2 } },
+    "instructors/inst1/users/sx1/queueOffers/k": { a: 1 },
+    "salons/sec-a": { ownerIid: "inst1", name: "A", masters: { inst1: "owner", inst3: "tk" } }, "salons/sec-b": { ownerIid: "inst2", name: "B" },
+    "salon_invites/secTok": { salon: "sec-a", ownerIid: "inst1", expiresAt: NOW + DAY }, "workspace_invites/secWs": { iid: "inst1", expiresAt: NOW + DAY },
+    "instructors/inst2/admin_settings/accountType": "salon",
+  }); });
+  const C = as("sx1"), O1 = as("inst1"), SEC = as("sec1"), B1 = P + "bookings/sx1/", G = P + "groupSeats/" + DD + "/1000";
+  for (const k of ["payStatus", "prepayAmount", "payDueAt", "guest", "phone"]) await t(`client deletes booking/${k}`, X, () => remove(R(C, B1 + "pb/" + k)));
+  await t("client creates booking with 1 MB-style junk in createdAt", X, () => set(R(C, B1 + "j1"), { status: "pending", date: DD, time: "11:00", createdAt: "x".repeat(5000) }));
+  await t("client creates booking with junk in addons", X, () => set(R(C, B1 + "j2"), { status: "pending", date: DD, time: "11:00", addons: [{ id: "x".repeat(5000) }] }));
+  await t("client cancels awaiting booking", A, () => update(R(C, B1 + "pb"), { status: "cancelled", cancelledAt: NOW, cancelledBy: "student" }));
+  await t("new instructor: trial without trialEndsAt", X, () => set(R(NB, "instructors/nb1/license"), { status: "trial" }));
+  await t("new instructor: license without status", X, () => set(R(NB, "instructors/nb1/license"), { foo: 1 }));
+  await t("new instructor: normal registration", A, () => update(R(NB, "instructors/nb1"), { "admin_settings/profile": { name: "N" }, "license/status": "trial", "license/trialEndsAt": NOW + 14 * DAY }));
+  await t("instructor forges paymentLog", X, () => set(R(SEC, "instructors/sec1/license/paymentLog/p2"), { prevExpiresAt: 4070908800000 }));
+  await t("instructor edits paymentLog entry", X, () => set(R(SEC, "instructors/sec1/license/paymentLog/p1/prevStatus"), "active"));
+  await t("client drops others' group seats", X, () => set(R(C, G), { serviceId: "g", capacity: 4, count: 3, seats: { z: "sx1" } }));
+  await t("client bumps count without a seat", X, () => update(R(C, G), { count: 3, last: "x" }));
+  await t("client overwrites a taken seat", X, () => update(R(C, G), { count: 3, last: "x", "seats/x": "sx1" }));
+  await t("client removes a foreign seat while joining", X, () => update(R(C, G), { count: 3, last: "z", "seats/z": "sx1", "seats/x": null }));
+  await t("client joins group point-wise", A, () => update(R(C, G), { count: 3, last: "z", "seats/z": "sx1" }));
+  await t("client closes slot without bookedBy", X, () => update(R(C, P + `timeslots/${DD}/slot1000`), { available: false }));
+  await t("client claims slot for himself", A, () => update(R(C, P + `timeslots/${DD}/slot1000`), { available: false, bookedBy: "sx1" }));
+  await t("client frees own slot", A, () => update(R(C, P + `timeslots/${DD}/slot1000`), { available: true, bookedBy: null }));
+  await t("client deletes master's message", X, () => remove(R(C, P + "chats/sx1/a1")));
+  await t("client deletes whole chat", X, () => remove(R(C, P + "chats/sx1")));
+  await t("client edits master's message", X, () => update(R(C, P + "chats/sx1/a1"), { text: "0" }));
+  await t("client takes over master's message", X, () => set(R(C, P + "chats/sx1/a1"), { from: "student", text: "0" }));
+  await t("client edits own message", A, () => update(R(C, P + "chats/sx1/s1"), { text: "так", editedAt: NOW }));
+  await t("client message with other 'from' (skips flood check)", X, () => set(R(C, P + "chats/sx1/q"), { from: "x", text: "1" }));
+  await t("client message with junk field", X, () => set(R(C, P + "chats/sx1/q"), { from: "student", text: "1", blob: "x".repeat(5000) }));
+  await t("client hides chat for himself", A, () => update(R(C, P + "chatMeta/sx1"), { clearedKey: "s1", unreadForStudent: 0 }));
+  await t("client profile with junk", X, () => set(R(C, P + "users/sx1/profile/junk"), "x".repeat(5000)));
+  await t("client saves profile as in app", A, () => set(R(as("sx9"), P + "users/sx9/profile"), { name: "A", phone: "+380", studentType: "school", termsAccepted: true, guest: true, createdAt: NOW }));
+  await t("client writes himself a queue offer", X, () => set(R(C, P + "users/sx1/queueOffers/z"), { a: 1 }));
+  await t("client clears queue offer", A, () => remove(R(C, P + "users/sx1/queueOffers/k")));
+  await t("foreign salon owner overwrites invite", X, () => set(R(I2, "salon_invites/secTok"), { salon: "sec-b", ownerIid: "inst2", expiresAt: NOW + DAY }));
+  await t("foreign owner overwrites workspace invite", X, () => set(R(I2, "workspace_invites/secWs"), { iid: "inst2", expiresAt: NOW + DAY }));
+  await t("salon owner adds master without consent", X, () => update(R(I2, "salons/sec-b"), { "masters/inst1": "x" }));
+  await t("salon owner renames salon, keeps masters", A, () => update(R(O1, "salons/sec-a"), { name: "A2" }));
+  await t("salon owner removes master", A, () => remove(R(O1, "salons/sec-a/masters/inst3")));
+  await t("tg_code with a path in iid", X, () => set(R(C, "tg_codes/" + "b".repeat(20)), { iid: "inst1/users/x", uid: "sx1", at: NOW }));
+}
 console.log(fails ? `\n${fails} FAILED` : "\nALL PASS");
 await env.cleanup();
 process.exit(fails ? 1 : 0);

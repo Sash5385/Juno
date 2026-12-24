@@ -29,12 +29,19 @@ const dueKey = (iid, uid, bookingId) => `${iid}~${uid}~${bookingId}`;
 // Поля передоплати для нового запису клієнта або null (вимкнено, без ціни, пакет, перенесення оплаченого)
 // Сума — від розрахункової ціни сервера (ціні з клієнта не віримо: 0 обійшов би передоплату); послугу не знайдено — від ціни запису
 async function prepayFieldsFor(iid, uid, after, now = Date.now()) {
-  if (!after || after.packageId || after.packageUseId || after.groupKey) return null;
+  // packageUseId без packageId — підробка (пакета нема), передоплати не скасовує
+  if (!after || after.packageId || after.groupKey) return null;
   const st = (await iRef(iid, "admin_settings").get().catch(() => null))?.val() || {};
   if (!st.prepayEnabled || !LINK_RE.test(st.prepayLink || "")) return null;
   const { expectedBookingPrice } = require("./bookingRules");
-  const expected = await expectedBookingPrice(iid, uid, after).catch(() => null);
-  const amount = prepayAmount(expected != null ? expected : after.price);
+  const expected = await expectedBookingPrice(iid, uid, after, { fullTime: true }).catch(() => null);
+  let price = expected;
+  if (price == null) { // послугу не знайдено (видалена або вигадана) — не менше за найдешевшу послугу майстра
+    const list = Object.values((await iRef(iid, "admin_data/services").get().catch(() => null))?.val() || {});
+    const prices = list.map((s) => Number(s?.price) || 0).filter((p) => p > 0);
+    price = Math.max(Number(after.price) || 0, prices.length ? Math.min(...prices) : 0);
+  }
+  const amount = prepayAmount(price);
   if (!amount) return null;
   const visit = kyivLocalToMs(after.date, after.time);
   if (!Number.isFinite(visit)) return null;
@@ -58,4 +65,22 @@ const cancelUnpaidBookings = onSchedule({ schedule: "every 5 minutes", region: "
   }
 });
 
-module.exports = { cancelUnpaidBookings, dueKey, payDueAt, prepayAmount, prepayFieldsFor };
+// Перенесення оплаченого запису: оплата переходить на новий запис — один раз і лише на ту саму послугу.
+// rescheduledFrom — «дата час» старого запису. Старий, якщо ще активний, скасовуємо як перенесений (так і робить клієнт).
+async function movePaidPrepay(iid, uid, bookingId, b) {
+  if (!b?.rescheduledFrom) return null;
+  const [d, tm] = String(b.rescheduledFrom).split(" ");
+  if (!d || !tm) return null;
+  const all = (await iRef(iid, `bookings/${uid}`).orderByChild("date").equalTo(d).get()).val() || {};
+  const hit = Object.entries(all).find(([id, o]) => id !== bookingId && o && o.time === tm && o.payStatus === "paid" && !o.payMovedTo
+    && (o.serviceId || null) === (b.serviceId || null) && (o.status !== "cancelled" || o.cancelledBy === "reschedule"));
+  if (!hit) return null;
+  const [oldId, old] = hit;
+  const ref = iRef(iid, `bookings/${uid}/${oldId}`);
+  const claim = await ref.child("payMovedTo").transaction((cur) => (cur === null ? bookingId : undefined));
+  if (!claim.committed) return null;
+  if (old.status !== "cancelled") await ref.update({ status: "cancelled", cancelledBy: "reschedule", cancelledAt: Date.now() });
+  return { payStatus: "paid", prepayAmount: old.prepayAmount || null, paidAt: old.paidAt || null };
+}
+
+module.exports = { cancelUnpaidBookings, movePaidPrepay, dueKey, payDueAt, prepayAmount, prepayFieldsFor };

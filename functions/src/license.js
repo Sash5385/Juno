@@ -2,6 +2,7 @@
 // Частина Cloud Functions (точка входу — functions/index.js).
 const { LICENSE_GRACE_MS, LICENSE_WARN_MS, db, fmtKyivDate, iRef, licenseUntilTs, listInstructorIds, onSchedule, onValueCreated, onValueWritten, t } = require("./base");
 const { pushAdmin } = require("./notify");
+const { syncPayLog } = require("./payments");
 const { licenseTier, mastersLimit, PLAN_INFO } = require("./plans");
 
 // Кожні 6 годин: за 3 дні до кінця — попередження (один раз на період),
@@ -17,7 +18,14 @@ exports.checkLicenseExpiry = onSchedule(
     for (const iid of await listInstructorIds()) {
       try {
       const license = (await iRef(iid, "license").get()).val();
+      if (license) await syncPayLog(iid, license).catch((e) => console.error("syncPayLog", iid, e?.message || e));
       if (!license || license.status === "suspended") continue;
+      // Пробний період без дати кінця діяв би вічно (створений в обхід застосунку) — ставимо дату від сьогодні
+      if (license.status === "trial" && !license.trialEndsAt) {
+        await iRef(iid, "license/trialEndsAt").set(now + 14 * 86400000);
+        console.warn(`checkLicenseExpiry: trial without trialEndsAt fixed iid=${iid}`);
+        continue;
+      }
       const untilTs = licenseUntilTs(license);
       if (!untilTs) continue;
 

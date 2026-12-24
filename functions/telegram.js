@@ -12,11 +12,13 @@ const admin = require("firebase-admin");
 const crypto = require("crypto");
 const { t, normLang } = require("./i18n.cjs");
 const { hasFeature } = require("./src/plans");
+const { ipAllowed } = require("./ipRate");
 
 const db = () => admin.database();
 const CODE_TTL_MS = 60 * 60 * 1000; // код прив'язки дійсний 1 год
 const LOGIN_TTL_MS = 10 * 60 * 1000; // код входу дійсний 10 хв
 const LOGIN_CODE_RE = /^[A-Za-z0-9]{32}$/;
+const ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
 const WEBHOOK_URL = "https://europe-west1-juno-booking.cloudfunctions.net/telegramWebhook";
 
 let cfgCache = null;
@@ -46,7 +48,9 @@ async function tgSendToStudent(iid, uid, title, body, link, lang) {
   if (!hasFeature(lic, "tgbot")) return false;
   const ref = db().ref(`instructors/${iid}/users/${uid}/telegram`);
   const chatId = (await ref.child("chatId").get()).val();
-  if (!chatId) return false;
+  if (!chatId || !/^\d+$/.test(String(chatId))) return false;
+  // chatId у картці клієнта може вписати й майстер (це його вузол), тож шлемо лише в чат, який сам підключився через /start (tg_chats пише тільки сервер)
+  if ((await db().ref(`tg_chats/${chatId}/${iid}~${uid}`).get()).val() !== true) return false;
   const text = [title && `<b>${esc(title)}</b>`, body && esc(body)].filter(Boolean).join("\n");
   const payload = { chat_id: chatId, text, parse_mode: "HTML", disable_web_page_preview: true };
   if (link && /^https:\/\//.test(link)) payload.reply_markup = { inline_keyboard: [[{ text: t(normLang(lang), "Відкрити"), url: link }]] };
@@ -103,7 +107,7 @@ async function handleWebhook(req, res) {
       const codeRef = db().ref(`tg_codes/${m[1]}`);
       const c = (await codeRef.get()).val();
       await codeRef.remove().catch(() => {});
-      if (!c || !c.iid || !c.uid || !(Date.now() - (c.at || 0) < CODE_TTL_MS)) {
+      if (!c || !ID_RE.test(c.iid) || !ID_RE.test(c.uid) || !(Date.now() - (c.at || 0) < CODE_TTL_MS)) {
         await reply(token, chatId, t(L, "Посилання застаріло. Відкрийте кабінет і натисніть «Підключити Telegram» ще раз."));
       } else {
         const ul = normLang((await db().ref(`instructors/${c.iid}/users/${c.uid}/lang`).get()).val() || L);
@@ -203,6 +207,7 @@ async function loginHandler(req, res, createToken) {
   if (!username) { res.status(503).json({ error: "bot not configured" }); return; }
   const action = req.body?.action;
   if (action === "start") {
+    if (!(await ipAllowed(db(), req, "tgLoginRate", 20, 60000))) { res.status(429).json({ error: "rate" }); return; }
     const code = crypto.randomBytes(16).toString("hex"); // 32 символи, 128 біт
     const pin = 10 + crypto.randomInt(90); // число для звірки в боті (показує лише екран, що почав вхід)
     await db().ref(`tg_logins/${code}`).set({ at: Date.now(), pin, ...(req.body?.contact === true ? { contact: true } : {}) });

@@ -102,6 +102,9 @@ test("telegram: нагадування лише в тарифі з ботом", 
   setAt("instructors/inst9/license", { status: "active", tier: "solo", addons: { tgbot: false } });
   assert.equal(await tg.tgSendToStudent("inst9", "stu9", "a", "b", null, "uk"), false);
   setAt("instructors/inst9/license/addons/tgbot", true); // Соло + доплата
+  // chatId вписав майстер, а людина бота не підключала (/start) — не шлемо
+  assert.equal(await tg.tgSendToStudent("inst9", "stu9", "a", "b", null, "uk"), false);
+  setAt("tg_chats/999", { "inst9~stu9": true });
   assert.equal(await tg.tgSendToStudent("inst9", "stu9", "a", "b", null, "uk"), true);
   setAt("instructors/inst9/license", { status: "active", tier: "salon" });
   assert.equal(await tg.tgSendToStudent("inst9", "stu9", "a", "b", null, "uk"), false);
