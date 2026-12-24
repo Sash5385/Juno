@@ -67,10 +67,12 @@ function QueueRow({ item, pos, first, now, svcLabel, onInvite, onReinvite, onCan
           background: first ? `color-mix(in srgb,${GOLD} 30%,transparent)` : "rgba(127,127,127,0.15)", color: first ? GOLD : DIM }}>{pos}</span>
         <div style={{ flex:1, minWidth:0 }}>
           <div style={{ fontSize:14, fontWeight:700, color:TEXT, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{item.name || "Клієнт"}</div>
-          <div style={{ fontSize:11.5, color:DIM, marginTop:1, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>
-            {item.phone ? <a href={`tel:${String(item.phone).replace(/[^\d+]/g, "")}`} style={{ color:DIM }}>{item.phone}</a> : null}
-            {svcLabel ? `${item.phone ? " · " : ""}${svcLabel}` : ""}
-          </div>
+          {item.phone ? (
+            <a href={`tel:${String(item.phone).replace(/[^\d+]/g, "")}`} style={{ display:"flex", width:"fit-content", maxWidth:"100%", alignItems:"center", gap:6, minHeight:32, fontSize:14, fontWeight:700, color:TEXT, textDecoration:"none", whiteSpace:"nowrap" }}>
+              <MetalIcon name="phone" size={15}/>{item.phone}
+            </a>
+          ) : null}
+          {svcLabel ? <div style={{ fontSize:11.5, color:DIM, marginTop:1, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{svcLabel}</div> : null}
           <div style={{ fontSize:11.5, marginTop:2, color: offered ? GOLD : FAINT, fontWeight: offered ? 700 : 500 }}>
             {offered
               ? (left > 0 ? `Запрошено · ще ${minutesText(Math.ceil(left / 60000))} на відповідь` : "Запрошено · час відповіді вийшов")

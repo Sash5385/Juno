@@ -2084,16 +2084,16 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
                 const m = absMin % 60;
                 return m === 0 ? (
                   <div key={i} style={{
-                    position:"absolute", top:Math.max(2, totalMins*PX_PER_MIN - 5),
+                    position:"absolute", top:Math.max(2, totalMins*PX_PER_MIN - 6),
                     left:0, right:0, textAlign:"center",
-                    fontSize:10, fontWeight:700, lineHeight:1, color:TEXT_DIM,
+                    fontSize:12, fontWeight:700, lineHeight:1, color:TEXT,
                   }}>{h}:00</div>
                 ) : (
                   <div key={i} style={{
-                    position:"absolute", top:totalMins*PX_PER_MIN - 3,
+                    position:"absolute", top:totalMins*PX_PER_MIN - 5,
                     left:0, right:0, textAlign:"center",
-                    fontSize:7, fontWeight:600, lineHeight:1,
-                    color:"rgba(139,141,147,0.5)",
+                    fontSize:10, fontWeight:600, lineHeight:1,
+                    color:TEXT_DIM,
                   }}>{h}:30</div>
                 );
               })}
