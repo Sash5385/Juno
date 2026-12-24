@@ -101,6 +101,9 @@ export default function AllMastersView({ bookings, staff, settings, onPick, onVi
   // Реальні розміри: висота під сітку = висота вкладки мінус усе над сіткою; ширина — видима ширина горизонтального скролу.
   // (Раніше бралися «на око» від розміру вікна — знизу лишалась порожнеча, а збоку визирала зайва колонка.)
   const rootRef = useRef(null), rowRef = useRef(null), scrollRef = useRef(null);
+  const headRef = useRef(null);
+  const syncHead = () => { if (headRef.current && scrollRef.current) headRef.current.style.transform = `translateX(${-scrollRef.current.scrollLeft}px)`; };
+  useLayoutEffect(syncHead); // ширина колонок чи майстри змінились — шапка лишається над своєю колонкою
   const [box, setBox] = useState(null);
   useLayoutEffect(() => {
     const root = rootRef.current, row = rowRef.current, sc = scrollRef.current;
@@ -153,10 +156,26 @@ export default function AllMastersView({ bookings, staff, settings, onPick, onVi
 
       <style>{makeGlobalCSS(SURF_LO, ACCENT, GLOW, SHADE, INK) + ".am-scroll::-webkit-scrollbar{display:none}"}</style>
       {/* Вісь часу — окремо від горизонтального скролу (як в індивідуальному розкладі): прозора, картки під неї не заїжджають */}
-      <div ref={rowRef} style={{ display: "flex", alignItems: "flex-start" }}>
+      <div ref={rowRef}>
+        {/* Імена майстрів — закріплені вгорі при гортанні вниз; вбік рухаються разом із колонками (onScroll нижче) */}
+        <div style={{ position: "sticky", top: 0, zIndex: 6, display: "flex", height: 46, pointerEvents: "none" }}>
+          <div style={{ width: AXIS_W, flexShrink: 0 }} />
+          <div style={{ flex: 1, minWidth: 0, overflow: "hidden" }}>
+            <div ref={headRef} style={{ display: "flex", minWidth: shownStaff.length * COL_W, pointerEvents: "auto" }}>
+              {shownStaff.map((m) => (
+                <div key={m.id} style={{ flex: 1, minWidth: COL_W, padding: "0 2px" }}>
+                  <button onClick={() => onPick(m.id)} style={{ width: "100%", height: 40, marginBottom: 6, display: "flex", flexDirection: COL_W < 90 ? "column" : "row", alignItems: "center", justifyContent: "center", gap: COL_W < 90 ? 2 : 6, background: `linear-gradient(${SURFACE},${SURFACE}), ${theme.SHEET || SURF_LO}`, border: `1px solid color-mix(in srgb,${m.color} 55%,transparent)`, borderRadius: 12, color: TEXT, fontFamily: "inherit", fontSize: 12.5, fontWeight: 800, cursor: "pointer", padding: "0 6px" }}>
+                    <span style={{ width: COL_W < 90 ? 7 : 9, height: COL_W < 90 ? 7 : 9, borderRadius: "50%", background: m.color, flexShrink: 0 }} />
+                    <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: "100%", fontSize: COL_W < 90 ? 11 : undefined, lineHeight: 1.1 }}>{m.name}</span>
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+        <div style={{ display: "flex", alignItems: "flex-start" }}>
           {/* Вісь часу: години великим, :30 — дрібно; поточний час — червона плашка */}
           <div style={{ width: AXIS_W, flexShrink: 0 }}>
-            <div style={{ height: 46 }} />
             <div style={{ position: "relative", height: hours.length * HOUR_H + END_PAD }}>
               {hours.map((h, i) => (
                 <div key={h}>
@@ -169,18 +188,13 @@ export default function AllMastersView({ bookings, staff, settings, onPick, onVi
               )}
             </div>
           </div>
-          <div ref={scrollRef} className={`cal-neon am-scroll${flat ? " tile-flat" : ""}`} style={{ flex: 1, minWidth: 0, overflowX: "auto", WebkitOverflowScrolling: "touch", scrollSnapType: "x mandatory", scrollbarWidth: "none" }}>
+          <div ref={scrollRef} onScroll={syncHead} className={`cal-neon am-scroll${flat ? " tile-flat" : ""}`} style={{ flex: 1, minWidth: 0, overflowX: "auto", WebkitOverflowScrolling: "touch", scrollSnapType: "x mandatory", scrollbarWidth: "none" }}>
           <div style={{ display: "flex", minWidth: shownStaff.length * COL_W }}>
           {shownStaff.map((m, mi) => {
             const list = byMaster.get(m.id) || [];
             const daySum = list.filter((b) => b.type !== "block" && b.status !== "cancelled" && b.status !== "noshow").reduce((t, b) => t + computeBookingPrice(b, services), 0);
             return (
               <div key={m.id} style={{ flex: 1, minWidth: COL_W, padding: "0 2px", scrollSnapAlign: "start", display: "flex", flexDirection: "column" }}>
-                {/* Шапка колонки — як шапка дня */}
-                <button onClick={() => onPick(m.id)} style={{ width: "100%", height: 40, marginBottom: 6, display: "flex", flexDirection: COL_W < 90 ? "column" : "row", alignItems: "center", justifyContent: "center", gap: COL_W < 90 ? 2 : 6, background: SURFACE, border: `1px solid color-mix(in srgb,${m.color} 55%,transparent)`, borderRadius: 12, color: TEXT, fontFamily: "inherit", fontSize: 12.5, fontWeight: 800, cursor: "pointer", padding: "0 6px" }}>
-                  <span style={{ width: COL_W < 90 ? 7 : 9, height: COL_W < 90 ? 7 : 9, borderRadius: "50%", background: m.color, flexShrink: 0 }} />
-                  <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: "100%", fontSize: COL_W < 90 ? 11 : undefined, lineHeight: 1.1 }}>{m.name}</span>
-                </button>
                 <div style={{ position: "relative", height: hours.length * HOUR_H + END_PAD, borderRadius: 12, background: "rgba(0,0,0,0.22)", border: `1px solid ${BORDER}`, overflow: "hidden" }}>
                   {/* Лінії: година — помітніше, :30 — ледь видно */}
                   {Array.from({ length: hours.length * 2 - 1 }, (_, i) => (
@@ -262,6 +276,7 @@ export default function AllMastersView({ bookings, staff, settings, onPick, onVi
           })}
           </div>
           </div>
+        </div>
       </div>
     </div>
   );
