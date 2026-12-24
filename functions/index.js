@@ -68,6 +68,7 @@ exports.enforceMastersLimit = license.enforceMastersLimit;
 const ops = require("./src/ops");
 exports.submitContact = ops.submitContact;
 exports.submitFeedback = ops.submitFeedback;
+exports.replyFeedback = ops.replyFeedback;
 exports.reportError = ops.reportError;
 exports.cleanupErrorLog = ops.cleanupErrorLog;
 exports.archiveOldBookings = ops.archiveOldBookings;

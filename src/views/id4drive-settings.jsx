@@ -18,6 +18,7 @@ import { uploadBytes, getDownloadURL, deleteObject } from "firebase/storage";
 import { signOut } from "firebase/auth";
 import PasskeySettings from "../PasskeySettings";
 import FeedbackButton from "../FeedbackButton";
+import { hasUnreadReplies } from "../feedbackReplies";
 import { skipAutoPasskeyOnce } from "../passkeys";
 import { deleteAccountRequest } from "../deleteAccountApi";
 import { UI_SCALES, readUiScale, setUiScale } from "../uiScale.js";
@@ -870,7 +871,7 @@ select{color-scheme:dark}
   }));
 
 
-  const [active, setActive] = useState("plan");
+  const [active, setActive] = useState(() => hasUnreadReplies() ? "profile" : "plan"); // є непрочитана відповідь — одразу «Профіль»
   const [showHint, setShowHint] = useState(false);
   const [curSheet, setCurSheet] = useState(false); // вікно «Інша валюта» з пошуком
   const [curQ, setCurQ] = useState("");

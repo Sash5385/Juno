@@ -47,7 +47,7 @@ async function deleteStudentData(iid, uid) {
 async function deleteFeedback(uid) {
   const all = db.ref("system/contactMessages");
   const own = (await all.orderByChild("uid").equalTo(uid).get().catch(() => all.get())).val() || {}; // без індексу (старі правила) — читаємо все й відбираємо
-  const upd = { [`system/feedbackRate/${uid}`]: null };
+  const upd = { [`system/feedbackRate/${uid}`]: null, [`feedback_replies/${uid}`]: null };
   for (const [k, m] of Object.entries(own)) if (m?.uid === uid) upd[`system/contactMessages/${k}`] = null;
   await db.ref().update(upd);
 }

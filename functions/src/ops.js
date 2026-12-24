@@ -1,7 +1,8 @@
 // Службове: форма зв'язку, журнал помилок, архів, резервні копії, Telegram.
 // Частина Cloud Functions (точка входу — functions/index.js).
 const { VENDOR_EMAIL, admin, crypto, db, iRef, kyivDateKey, listInstructorIds, loadInst, onRequest, onSchedule, onValueWritten, tgOnConfigToken, tgWebhook } = require("./base");
-const { pushAdmin } = require("./notify");
+const { pushAdmin, pushMaster, pushStudent } = require("./notify");
+const { t } = require("./base");
 const { hash, hit, ipAllowed, ipsOf } = require("../ipRate");
 
 // ─── Форма зв'язку лендингу (landing/ → /api/contact) ──────────────
@@ -65,7 +66,7 @@ exports.submitFeedback = onRequest({ region: "europe-west1", cors: true, invoker
     const iid = typeof b.iid === "string" && /^[\w-]{1,128}$/.test(b.iid) ? b.iid : null;
     const row = iid && iid !== uid ? (await iRef(iid, `${app === "client" ? "users" : "staff"}/${uid}`).get()).val() : null;
     const own = iid === uid ? (await iRef(iid, "admin_settings/profile").get()).val() : null;
-    const who = row || own || {};
+    const who = row?.profile || row || own || {}; // клієнт — users/{uid}/profile, майстер салону — staff/{uid}
     await db.ref("system/contactMessages").push({
       kind, app, message, uid, at: now, status: "new",
       iid: row || iid === uid ? iid : null,
@@ -79,6 +80,38 @@ exports.submitFeedback = onRequest({ region: "europe-west1", cors: true, invoker
     if (owner) await pushAdmin(owner.uid, `📨 ${FEEDBACK_KINDS[kind]} (${app === "client" ? "клієнт" : "майстер"})`, message.slice(0, 120), {}).catch(() => {});
   } catch (e) {
     console.error("submitFeedback error:", e);
+    if (!res.headersSent) res.status(500).json({ ok: false });
+  }
+});
+
+// Відповідь на звернення з панелі (лише суперадмін). Одна на звернення: лягає у feedback_replies/{uid}/{id} — читає лише
+// автор звернення (майстер скарг своїх клієнтів не бачить), і людині йде push без тексту відповіді.
+exports.replyFeedback = onRequest({ region: "europe-west1", cors: true, invoker: "public" }, async (req, res) => {
+  if (req.method !== "POST") { res.status(405).json({ ok: false }); return; }
+  try {
+    const caller = await admin.auth().verifyIdToken((req.get("Authorization") || "").replace(/^Bearer /, "")).catch(() => null);
+    if (!caller || caller.email !== VENDOR_EMAIL || caller.email_verified !== true) { res.status(403).json({ ok: false, error: "forbidden" }); return; }
+    const { id, text } = req.body || {};
+    const reply = String(text || "").trim().slice(0, 2000);
+    if (typeof id !== "string" || !/^[\w-]{1,64}$/.test(id) || reply.length < 2) { res.status(400).json({ ok: false, error: "invalid" }); return; }
+    const m = (await db.ref(`system/contactMessages/${id}`).get()).val();
+    if (!m) { res.status(404).json({ ok: false, error: "gone" }); return; }
+    if (!m.uid) { res.status(400).json({ ok: false, error: "no-account" }); return; } // форма на лендингу — відповідають поштою
+    if (m.reply) { res.status(409).json({ ok: false, error: "replied" }); return; }
+    const at = Date.now();
+    await db.ref().update({
+      [`system/contactMessages/${id}/reply`]: reply,
+      [`system/contactMessages/${id}/replyAt`]: at,
+      [`system/contactMessages/${id}/status`]: "done",
+      [`feedback_replies/${m.uid}/${id}`]: { app: m.app, kind: m.kind, message: String(m.message || "").slice(0, 2000), reply, at },
+    });
+    const title = (L) => t(L, "📨 Відповідь на ваше звернення"), body = (L) => t(L, "Відкрийте профіль, щоб прочитати");
+    const pushed = !m.iid ? false : await (m.app === "client"
+      ? pushStudent(m.iid, m.uid, title, body, { url: "https://aldemi.com.ua/junoclient/cabinet/profile" })
+      : pushMaster(m.iid, m.uid, title, body, { url: "https://aldemi.com.ua/junoadmin/?feedback=1" })).catch(() => false);
+    res.status(200).json({ ok: true, pushed: !!pushed });
+  } catch (e) {
+    console.error("replyFeedback error:", e);
     if (!res.headersSent) res.status(500).json({ ok: false });
   }
 });
@@ -146,6 +179,8 @@ exports.cleanupErrorLog = onSchedule({ schedule: "every 24 hours", region: "euro
   // Оброблені звернення старші за рік — прибираємо (необроблені лишаються, доки їх не розглянуть)
   const msgs = (await db.ref("system/contactMessages").get()).val() || {};
   for (const [k, m] of Object.entries(msgs)) if (m?.status === "done" && (m.at || 0) < now - 365 * 86400000) upd[`system/contactMessages/${k}`] = null;
+  const replies = (await db.ref("feedback_replies").get()).val() || {};
+  for (const [u, list] of Object.entries(replies)) for (const [k, r] of Object.entries(list || {})) if ((r?.at || 0) < now - 365 * 86400000) upd[`feedback_replies/${u}/${k}`] = null;
   const pkRate = (await db.ref("system/passkeyRate").get()).val() || {};
   for (const [k, v] of Object.entries(pkRate)) if (!v || (v.w || 0) < now - 3600000) upd[`system/passkeyRate/${k}`] = null;
   const tgRate = (await db.ref("system/tgLoginRate").get()).val() || {};

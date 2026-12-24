@@ -149,6 +149,8 @@ const DICT = Object.fromEntries([
     "Heute ist der letzte Tag — danach wechselt das Konto in den Lesemodus. Zahlen Sie in den Einstellungen.",
     "Hoy es el último día: después la cuenta pasará a solo lectura. Paga en Ajustes.",
     "Aujourd'hui est le dernier jour — ensuite le compte passera en lecture seule. Payez dans les Réglages."),
+  E("📨 Відповідь на ваше звернення", "📨 Reply to your message", "📨 Odpowiedź na Twoje zgłoszenie", "📨 Antwort auf Ihre Nachricht", "📨 Respuesta a tu mensaje", "📨 Réponse à votre message"),
+  E("Відкрийте профіль, щоб прочитати", "Open your profile to read it", "Otwórz profil, aby przeczytać", "Öffnen Sie Ihr Profil, um sie zu lesen", "Abre tu perfil para leerla", "Ouvrez votre profil pour la lire"),
   E("⏳ Скоро завершення", "⏳ Ending soon", "⏳ Wkrótce koniec", "⏳ Läuft bald ab", "⏳ Finaliza pronto", "⏳ Bientôt terminé"),
   E("Пробний період", "The trial period", "Okres próbny", "Der Testzeitraum", "El periodo de prueba", "La période d'essai"),
   E("Підписка", "The subscription", "Subskrypcja", "Das Abonnement", "La suscripción", "L'abonnement"),

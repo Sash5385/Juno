@@ -514,6 +514,15 @@
       // Звернення: пишуть лише функції; індекс — щоб прибрати їх разом з акаунтом
       "contactMessages": { ".indexOn": ["uid"] }
     },
+    // Відповіді на звернення: пише лише сервер (replyFeedback); читає тільки автор і позначає прочитаним
+    "feedback_replies": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        "$id": {
+          "read": { ".write": "auth != null && auth.uid === $uid && data.parent().exists() && newData.val() === true" }
+        }
+      }
+    },
     "instructor_index": {
       ".read": "auth != null && (auth.token.email === 'sash5385@gmail.com' && auth.token.email_verified === true)",
       "$iid": {

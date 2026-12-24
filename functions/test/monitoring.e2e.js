@@ -71,9 +71,9 @@ const err = (over = {}) => ({ app: "admin", message: "TypeError: x is undefined"
   check("daily cap (any IP) → 429", r.code === 429 && Object.keys((await db.ref("system/contactMessages").get()).val() || {}).length === 1);
 
   console.log("── submitFeedback");
-  const toks = { cli: { uid: "u1", phone_number: "+380501112233" }, own: { uid: "i1", email: "m@x.cd" }, anon: { uid: "a1", firebase: { sign_in_provider: "anonymous" } }, str: { uid: "zz" } };
+  const toks = { cli: { uid: "u1", phone_number: "+380501112233" }, own: { uid: "i1", email: "m@x.cd" }, anon: { uid: "a1", firebase: { sign_in_provider: "anonymous" } }, str: { uid: "zz" }, ven: { uid: "v1", email: require("../vendor").VENDOR_EMAIL, email_verified: true }, fake: { uid: "v2", email: require("../vendor").VENDOR_EMAIL, email_verified: false } };
   admin.auth().verifyIdToken = async (t) => { if (!toks[t]) throw new Error("bad token"); return toks[t]; };
-  await db.ref("instructors/i1").update({ "users/u1": { name: "Олена", phone: "1" }, "admin_settings/profile": { name: "Майстер" } });
+  await db.ref("instructors/i1").update({ "users/u1": { profile: { name: "Олена", phone: "1" } }, "admin_settings/profile": { name: "Майстер" } });
   await db.ref("system/contactMessages").remove();
   const fb = (over = {}) => ({ kind: "complaint", app: "client", iid: "i1", message: "Не відкривається чат", ...over });
   const fbAll = async () => Object.values((await db.ref("system/contactMessages").get()).val() || {});
@@ -102,10 +102,41 @@ const err = (over = {}) => ({ app: "admin", message: "TypeError: x is undefined"
   await db.ref("system/feedbackRate").set({ all: { w: Date.now(), n: 200, t: 0 } });
   r = await call(fns.submitFeedback, { body: fb(), token: "cli" });
   check("daily cap for all → 429", r.code === 429 && (await fbAll()).length === 3);
+  console.log("── replyFeedback");
+  const cm0 = (await db.ref("system/contactMessages").get()).val();
+  const idOf = (uid) => Object.keys(cm0).find((k) => cm0[k].uid === uid);
+  const rep = (id, text = "Дякуємо, виправили") => ({ id, text });
+  for (const token of ["", "cli", "own", "fake"]) { r = await call(fns.replyFeedback, { body: rep(idOf("u1")), token }); check(`reply by ${token || "nobody"} → 403`, r.code === 403); }
+  r = await call(fns.replyFeedback, { body: rep("../x"), token: "ven" });
+  check("bad id → 400", r.code === 400);
+  r = await call(fns.replyFeedback, { body: rep("nope"), token: "ven" });
+  check("deleted appeal → 404", r.code === 404);
+  r = await call(fns.replyFeedback, { body: rep(idOf("u1")), token: "ven" });
+  const rp = (await db.ref(`feedback_replies/u1/${idOf("u1")}`).get()).val(), m1 = (await db.ref(`system/contactMessages/${idOf("u1")}`).get()).val();
+  check("reply stored for the author, appeal done", r.code === 200 && r.out.pushed === false && rp?.reply === "Дякуємо, виправили" && rp.app === "client" && rp.message === "Не відкривається чат" && m1.status === "done" && m1.reply === rp.reply, JSON.stringify([r.out, rp, m1]));
+  r = await call(fns.replyFeedback, { body: rep(idOf("u1"), "ще раз"), token: "ven" });
+  check("second reply → 409", r.code === 409);
+  await db.ref("system/contactMessages/land").set({ name: "Гість", email: "a@b.cd", at: 1, status: "new" });
+  r = await call(fns.replyFeedback, { body: rep("land"), token: "ven" });
+  check("landing form (no account) → 400", r.code === 400 && r.out.error === "no-account");
+  await db.ref("system/contactMessages/land").remove();
+  // push: пристрій клієнта і майстра отримують сповіщення своєю мовою, без тексту відповіді
+  const sent = [], realMsg = admin.messaging;
+  Object.defineProperty(admin, "messaging", { configurable: true, value: () => ({ send: async (x) => { sent.push(x); return "ok"; } }) });
+  await db.ref("instructors/i1").update({ "users/u5/fcmTokens/d": "tokC", "users/u5/lang": "en", "fcmTokens/d": "tokA" });
+  await db.ref("system/contactMessages").update({ pc: { uid: "u5", iid: "i1", app: "client", kind: "bug", message: "m", at: 1, status: "new" }, pa: { uid: "i1", iid: "i1", app: "admin", kind: "bug", message: "m", at: 1, status: "new" } });
+  r = await call(fns.replyFeedback, { body: rep("pc", "секрет"), token: "ven" });
+  check("client push: own language, link to profile, no reply text", r.out.pushed === true && sent[0]?.token === "tokC" && sent[0].data.title === "📨 Reply to your message" && sent[0].data.url.endsWith("/cabinet/profile") && !JSON.stringify(sent[0]).includes("секрет"), JSON.stringify(sent));
+  r = await call(fns.replyFeedback, { body: rep("pa"), token: "ven" });
+  check("master push: opens feedback", r.out.pushed === true && sent[1]?.token === "tokA" && sent[1].data.url.includes("feedback=1"), JSON.stringify(sent));
+  Object.defineProperty(admin, "messaging", { configurable: true, value: realMsg });
+  await db.ref("system/contactMessages").update({ pc: null, pa: null });
+
   r = await call(fns.deleteAccount, { body: { type: "student", iid: "i1", uid: "u1" }, token: "own" });
   check("master removes client: complaint stays", r.code === 200 && (await fbAll()).some((m) => m.uid === "u1"), `code=${r.code}`);
   r = await call(fns.deleteAccount, { body: { type: "student", iid: "i1", uid: "u1" }, token: "cli" });
   check("client deletes own account: own complaints removed, others kept", r.code === 200 && !(await fbAll()).some((m) => m.uid === "u1") && (await fbAll()).length === 2, JSON.stringify(await fbAll()));
+  check("client deletes own account: replies removed", !(await db.ref("feedback_replies/u1").get()).exists());
   await db.ref("system/feedbackRate/u1").set({ w: Date.now(), n: 1, t: 0 });
   await db.ref("system/feedbackRate/stale").set({ w: Date.now() - 2 * 86400000, n: 1, t: 0 });
 
@@ -116,10 +147,13 @@ const err = (over = {}) => ({ app: "admin", message: "TypeError: x is undefined"
   await db.ref("system/contactRate/stale").set({ w: Date.now() - 2 * 3600000, n: 1, t: 0 });
   const yr = Date.now() - 366 * 86400000;
   await db.ref("system/contactMessages").update({ oldDone: { at: yr, status: "done" }, oldNew: { at: yr, status: "new" }, freshDone: { at: Date.now(), status: "done" } });
+  await db.ref("feedback_replies/u7").set({ old: { reply: "a", at: yr }, fresh: { reply: "b", at: Date.now() } });
   await (fns.cleanupErrorLog.run || fns.cleanupErrorLog)({});
   l = await log();
   const cm = (await db.ref("system/contactMessages").get()).val() || {};
   check("contact messages: only processed ones older than a year removed", !cm.oldDone && !!cm.oldNew && !!cm.freshDone);
+  const r7 = (await db.ref("feedback_replies/u7").get()).val() || {};
+  check("replies older than a year removed, fresh kept", !r7.old && !!r7.fresh);
   check("entries older than 14 days removed, fresh kept", !l.old1 && !!l.new1);
   check("stale rate counters removed", !(await db.ref("system/errorRate/stale").get()).exists() && !(await db.ref("system/contactRate/stale").get()).exists() && !(await db.ref("system/feedbackRate/stale").get()).exists() && (await db.ref("system/feedbackRate/u1").get()).exists());
 

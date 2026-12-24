@@ -30,6 +30,7 @@ import { ScrollChips } from "./ui";
 import { applyMasterSettings } from "./masterSettings";
 import { rememberWorkspaceInvite, storedWorkspaceInvite, forgetWorkspaceInvite, isSalon, normStaff, masterOf } from "./workspace";
 import { JoinSalonScreen, MasterProfileView } from "./JoinSalonScreen";
+import { useFeedbackReplies } from "./feedbackReplies";
 
 export const LangContext = createContext('uk');
 
@@ -203,7 +204,7 @@ function MasterTabs({ staff, active, onPick }) {
 }
 
 
-function BottomNav({ active, onChange, settings: accSettings, chatUnread, journalUnread, ws }) {
+function BottomNav({ active, onChange, settings: accSettings, chatUnread, journalUnread, feedbackUnread, ws }) {
   const navLocal = useNavLocal();
   const settings = navLocal && !ws ? { ...accSettings, ...navLocal } : accSettings;
   const lang = useContext(LangContext);
@@ -228,7 +229,7 @@ function BottomNav({ active, onChange, settings: accSettings, chatUnread, journa
     const PRIMARY = visible.map(t => t.id).filter(id => navPrimaryOf(settings).includes(id)).slice(0, 3);
     const prim = PRIMARY.map(id => visible.find(t => t.id === id));
     const rest = visible.filter(t => !PRIMARY.includes(t.id));
-    const badgeOf = id => id === 'chats' ? chatUnread : id === 'journal' ? journalUnread : 0;
+    const badgeOf = id => id === 'chats' ? chatUnread : id === 'journal' ? journalUnread : id === 'settings' ? feedbackUnread : 0;
     const restBadge = rest.reduce((n, t) => n + (badgeOf(t.id) || 0), 0);
     const restActive = rest.some(t => t.id === active);
     const Badge = ({ n }) => n > 0 ? (
@@ -345,7 +346,7 @@ function BottomNav({ active, onChange, settings: accSettings, chatUnread, journa
       <div style={{display:"flex", gap:5, pointerEvents:"auto"}}>
         {visible.map(t=>{
           const isActive = active===t.id;
-          const badgeCount = t.id === 'chats' ? chatUnread : t.id === 'journal' ? journalUnread : t.badge;
+          const badgeCount = t.id === 'chats' ? chatUnread : t.id === 'journal' ? journalUnread : t.id === 'settings' ? feedbackUnread : t.badge;
           return (
           <button key={t.id} onClick={()=>onChange(t.id)} title={tl(t.lk)} aria-label={tl(t.lk)} aria-current={isActive ? "page" : undefined} style={{
             flex:"1 1 0",minWidth:0,height:46,padding:0,
@@ -776,7 +777,7 @@ function AdminApp({ adminUser, ws, onWs }) {
     return { uid, openHistory: false, ts: Date.now() };
   });
   const [tab,        setTab]      = useState(() => {
-    const t0 = jumpTarget ? "schedule" : studentJump ? "students" : (localStorage.getItem("admin_tab") || "schedule");
+    const t0 = jumpTarget ? "schedule" : new URLSearchParams(window.location.search).has("feedback") ? "settings" : studentJump ? "students" : (localStorage.getItem("admin_tab") || "schedule");
     return ws && !MASTER_TABS.includes(t0) ? "schedule" : t0; // майстер салону не відкриває чужих розділів
   });
   const [displayedTab, mosaicPhase] = useMosaicSwitch(tab, 0.5);
@@ -787,8 +788,10 @@ function AdminApp({ adminUser, ws, onWs }) {
     return () => window.removeEventListener(UI_SCALE_EVENT, on);
   }, []);
   useEffect(() => {
-    if (jumpTarget || studentJump) window.history.replaceState(null, "", window.location.pathname);
+    if (jumpTarget || studentJump || new URLSearchParams(window.location.search).has("feedback")) window.history.replaceState(null, "", window.location.pathname);
   }, []);
+  // Push «Відповідь на ваше звернення» (?feedback=1) → налаштування, вкладка «Профіль»
+  const feedbackUnread = useFeedbackReplies(vendor ? null : adminUser?.uid).filter(r => !r.read).length;
   const [tabVisits,  setTabVisits]= useState({});
   const [openInfos,  setOpenInfos]= useState({});
   const [settings,   setSettings] = useState(DEFAULT_SETTINGS);
@@ -1585,7 +1588,7 @@ const pendingDeletesRef = React.useRef(new Set());
           <MosaicOverlay phase={mosaicPhase} tileColor={fogOn ? FOG_STYLE.theme.BG : theme.BG} speed={0.5}/>
         </div>
         </div>
-        <BottomNav active={tab} onChange={switchTab} settings={navSettings} ws={!!ws} chatUnread={chatUnread} journalUnread={journalUnread}/>
+        <BottomNav active={tab} onChange={switchTab} settings={navSettings} ws={!!ws} chatUnread={chatUnread} journalUnread={journalUnread} feedbackUnread={feedbackUnread}/>
       </div>
       {needRefresh && (
         <div className={`update-banner${isUpdating ? ' update-banner--loading' : ''}`} onClick={updateServiceWorker}>

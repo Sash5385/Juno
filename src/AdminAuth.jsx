@@ -12,6 +12,7 @@ import { PLAN_INFO, licenseMonthly, licensePlanLabel, validTier } from "./plans"
 import { LOGIN_CSS } from "./loginStyles";
 import { APP_VERSION } from "./version";
 import { DEMO, DEMO_USER } from "./demo/demoMode.js";
+import { replyFeedback } from "./feedbackApi";
 import { deleteAccountRequest } from "./deleteAccountApi";
 import { FOG_STYLE } from "./uiStyles";
 import { ACCOUNT_SOLO, ACCOUNT_SALON, ownerRow } from "./workspace";
@@ -21,6 +22,40 @@ import LangSwitch from "./i18n/LangSwitch";
 // Кнопка мови в стилі «Змінити роль»
 const LG_LANG = { minHeight: 32, borderRadius: 999, padding: "5px 12px", fontSize: 13, fontWeight: 700, color: "#f1f2f4", background: "rgba(255,255,255,.12)", border: "1px solid rgba(255,255,255,.22)", backdropFilter: "blur(8px)", WebkitBackdropFilter: "blur(8px)" };
 import { tariffPrice } from "./pricing.js";
+
+// Відповідь на звернення із застосунку (одна): людина побачить її у профілі й отримає push
+function MessageReply({ m, toast }) {
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  if (m.reply) return (
+    <div style={{ marginTop:10, padding:"10px 12px", borderRadius:10, background:"rgba(45,212,191,0.08)", borderLeft:"3px solid #2dd4bf" }}>
+      <div style={{ fontSize:11, fontWeight:800, color:"#2dd4bf" }}>{`Ваша відповідь · ${new Date(m.replyAt).toLocaleString("uk")}`}</div>
+      <div style={{ fontSize:13, color:TEXT, marginTop:4, whiteSpace:"pre-wrap", wordBreak:"break-word" }}>{m.reply}</div>
+    </div>
+  );
+  if (!m.uid) return null; // форма на лендингу: акаунта немає, відповідь — на пошту
+  if (!open) return (
+    <button onClick={() => setOpen(true)} style={{ width:"100%", marginTop:12, padding:"10px", borderRadius:8, background:"#2dd4bf", border:"none", color:"#06281f", fontSize:13, fontWeight:800, cursor:"pointer", fontFamily:"inherit" }}>Відповісти</button>
+  );
+  const send = async () => {
+    setBusy(true);
+    const r = await replyFeedback(m.id, text.trim());
+    setBusy(false);
+    if (r.ok) toast(r.pushed ? "Відповідь надіслано, push доставлено" : "Відповідь надіслано. Push не дійшов: людина побачить її в застосунку");
+    else toast(r.error === "replied" ? "На це звернення вже відповіли" : r.error === "gone" ? "Звернення вже видалено" : "Не вдалося надіслати. Спробуйте ще раз", true);
+  };
+  return (
+    <div style={{ marginTop:12 }}>
+      <textarea autoFocus rows={4} maxLength={2000} value={text} onChange={e => setText(e.target.value)} placeholder="Ваша відповідь" aria-label="Ваша відповідь"
+        style={{ width:"100%", boxSizing:"border-box", padding:"10px 12px", borderRadius:10, background:BG_DEEP, border:"1px solid rgba(255,255,255,0.15)", color:TEXT, fontSize:16, fontFamily:"inherit", resize:"vertical" }} />
+      <div style={{ display:"flex", gap:8, marginTop:8 }}>
+        <button onClick={() => setOpen(false)} disabled={busy} style={{ flex:1, padding:"10px", borderRadius:8, background:"transparent", border:"1px solid rgba(255,255,255,0.2)", color:TEXT, fontSize:13, fontWeight:700, cursor:"pointer", fontFamily:"inherit" }}>Скасувати</button>
+        <button onClick={send} disabled={busy || text.trim().length < 2} style={{ flex:1, padding:"10px", borderRadius:8, background:"#2dd4bf", border:"none", color:"#06281f", fontSize:13, fontWeight:800, cursor:"pointer", fontFamily:"inherit", opacity: busy || text.trim().length < 2 ? 0.5 : 1 }}>{busy ? "Надсилаємо…" : "Надіслати"}</button>
+      </div>
+    </div>
+  );
+}
 
 // Вендор SaaS (ви) — бачить усіх майстрів замість власного кабінету.
 const VENDOR_EMAIL = "sash5385@gmail.com";
@@ -1132,6 +1167,7 @@ export function SuperAdminScreen() {
                   <div style={{ fontSize:11, fontWeight:800, color: m.status === "done" ? DIM : "#2dd4bf", flexShrink:0 }}>{m.status === "done" ? "оброблено" : "нове"}</div>
                 </div>
                 <div style={{ fontSize:13, color:TEXT, marginTop:10, whiteSpace:"pre-wrap", wordBreak:"break-word" }}>{m.message}</div>
+                <MessageReply m={m} toast={toast} />
                 <div style={{ display:"flex", gap:8, marginTop:12 }}>
                   <button onClick={() => update(ref(db, `system/contactMessages/${m.id}`), { status: m.status === "done" ? "new" : "done" }).catch(() => {})}
                     style={{ flex:1, padding:"8px", borderRadius:8, background:"rgba(45,212,191,0.15)", border:"1px solid rgba(45,212,191,0.4)", color:"#2dd4bf", fontSize:12, fontWeight:700, cursor:"pointer" }}>

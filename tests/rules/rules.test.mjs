@@ -576,6 +576,18 @@ await t("student writes complaint directly", X, () => set(R(S1, "system/contactM
 await t("anonymous writes system/errorLog", X, () => set(R(anon, "system/errorLog/x"), { message: "spam" }));
 await t("student writes system/errorLog", X, () => set(R(S1, "system/errorLog/x"), { message: "spam" }));
 await t("owner reads and clears system/errorLog", A, async () => { await get(R(OWNER, "system/errorLog")); await remove(R(OWNER, "system/errorLog")); });
+console.log("── FEEDBACK REPLIES");
+await env.withSecurityRulesDisabled((c) => set(ref(c.database(), "feedback_replies/stu1/m1"), { app: "client", message: "a", reply: "b", at: 1 }));
+await t("author reads own reply", A, () => get(R(S1, "feedback_replies/stu1")));
+await t("author marks reply read", A, () => update(R(S1, "feedback_replies/stu1"), { "m1/read": true }));
+await t("author unmarks / writes other value", X, () => set(R(S1, "feedback_replies/stu1/m1/read"), "x"));
+await t("author marks missing reply", X, () => set(R(S1, "feedback_replies/stu1/nope/read"), true));
+await t("author forges reply text", X, () => set(R(S1, "feedback_replies/stu1/m1/reply"), "x"));
+await t("master reads client's reply", X, () => get(R(I1, "feedback_replies/stu1")));
+await t("other client reads reply", X, () => get(R(SX, "feedback_replies/stu1")));
+await t("other client marks read", X, () => set(R(SX, "feedback_replies/stu1/m1/read"), true));
+await t("anonymous reads replies", X, () => get(R(anon, "feedback_replies/stu1")));
+await t("client reads all replies", X, () => get(R(S1, "feedback_replies")));
 console.log("── TELEGRAM");
 const TGC = "abcdefghij0123456789";
 await t("student writes own tg_code", A, () => set(R(S1, `tg_codes/${TGC}`), { iid: "inst1", uid: "stu1", at: Date.now() }));
