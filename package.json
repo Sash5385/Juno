@@ -11,7 +11,7 @@
   },
   "dependencies": {
     "@simplewebauthn/browser": "^14.0.0",
-    "firebase": "^12.13.0",
+    "firebase": "^13.5.1",
     "leaflet": "^1.9.4",
     "qrcode": "^1.5.4",
     "react": "^19.2.6",

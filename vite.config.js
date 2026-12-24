@@ -71,7 +71,7 @@ function versionGuard() {
         // Версія збігається, але SW міг зачерствіти на старій сесії (PWA роками
         // не закривалась) — активно проганяємо перевірку оновлення SW-файлу,
         // а не чекаємо пасивного таймера браузера (до 24г).
-        'navigator.serviceWorker.getRegistration().then(function(r){r&&r.update()}).catch(function(){})' +
+        'navigator.serviceWorker.getRegistration().then(function(r){return r&&r.update()}).catch(function(){})' +
         '}}).catch(function(){})}catch(e){}}' +
         'check();setInterval(check,45000);' +
         'document.addEventListener("visibilitychange",function(){if(document.visibilityState==="visible")check()});' +
