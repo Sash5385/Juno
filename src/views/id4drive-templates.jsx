@@ -231,7 +231,7 @@ function SendModal({ tpl, onClose }) {
     Promise.all([get(iRef("users")), get(iRef("bookings")).catch(() => null), loadBookingsArchive()]).then(([snap, bsnapLive, arch]) => {
       const bsnap = { val: () => withArchive(bsnapLive?.val(), arch) };
       const d = snap.val() || {};
-      const today = new Date().toISOString().slice(0, 10);
+      const today = new Date().toLocaleDateString("sv-SE"); // місцева дата (toISOString — UTC, уночі ще «вчора»)
       const last = {};
       Object.entries(bsnap?.val() || {}).forEach(([uid, bks]) => Object.values(bks || {}).forEach(b => {
         if (b && b.date && b.date <= today && b.status !== "cancelled" && !b.cancelledBy && (!last[uid] || b.date > last[uid])) last[uid] = b.date;

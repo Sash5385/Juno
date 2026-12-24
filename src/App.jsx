@@ -1211,6 +1211,25 @@ function AdminApp({ adminUser, ws, onWs }) {
     });
   }, []);
 
+  // Застосунок відкритий через північ: day («через скільки днів від сьогодні») рахується при завантаженні й застаріває —
+  // записи стояли б під чужою датою, а перенесення записалось би на інший день. Перераховуємо від дати запису;
+  // під час перетягування чи незбереженого перенесення чекаємо наступної перевірки.
+  useEffect(() => {
+    let last = dayIdxToDate(0);
+    const check = () => {
+      const now = dayIdxToDate(0);
+      if (now === last || activeDragIds.current.size > 0 || Object.keys(moveSaveTimers.current).length > 0) return;
+      const shift = dateToDayIdx(last); // −1, якщо минула одна північ
+      last = now;
+      setBookings(bs => bs.map(b => b.date ? { ...b, day: dateToDayIdx(b.date) } : Number.isInteger(b.day) ? { ...b, day: b.day + shift } : b));
+    };
+    const onVisible = () => { if (document.visibilityState === "visible") check(); };
+    const id = setInterval(check, 5000);
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", check);
+    return () => { clearInterval(id); document.removeEventListener("visibilitychange", onVisible); window.removeEventListener("focus", check); };
+  }, []);
+
   useEffect(() => {
     if (!adminUser || vendor) {
       Object.values(moveSaveTimers.current).forEach(clearTimeout);

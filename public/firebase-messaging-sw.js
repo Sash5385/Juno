@@ -1,5 +1,5 @@
-importScripts('https://www.gstatic.com/firebasejs/12.13.0/firebase-app-compat.js')
-importScripts('https://www.gstatic.com/firebasejs/12.13.0/firebase-messaging-compat.js')
+importScripts('https://www.gstatic.com/firebasejs/13.5.1/firebase-app-compat.js')
+importScripts('https://www.gstatic.com/firebasejs/13.5.1/firebase-messaging-compat.js')
 
 const BASE = new URL('./', self.location).pathname
 const ROOT = self.location.origin + BASE

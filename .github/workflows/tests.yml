@@ -95,6 +95,7 @@ jobs:
           nohup npx vite preview --port 4173 --strictPort > preview.log 2>&1 &
           for i in $(seq 1 30); do curl -sf http://localhost:4173 > /dev/null && break; sleep 1; done
           node tests/smoke/smoke.mjs admin http://localhost:4173
+          node tests/smoke/midnight.mjs http://localhost:4173/
 
   e2e:
     runs-on: ubuntu-24.04
