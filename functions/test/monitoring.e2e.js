@@ -114,8 +114,12 @@ const err = (over = {}) => ({ app: "admin", message: "TypeError: x is undefined"
   await db.ref("system/errorLog/new1").set({ app: "admin", message: "new", count: 1, last: Date.now() - 1000 });
   await db.ref("system/errorRate/stale").set({ w: Date.now() - 2 * 3600000, n: 3 });
   await db.ref("system/contactRate/stale").set({ w: Date.now() - 2 * 3600000, n: 1, t: 0 });
+  const yr = Date.now() - 366 * 86400000;
+  await db.ref("system/contactMessages").update({ oldDone: { at: yr, status: "done" }, oldNew: { at: yr, status: "new" }, freshDone: { at: Date.now(), status: "done" } });
   await (fns.cleanupErrorLog.run || fns.cleanupErrorLog)({});
   l = await log();
+  const cm = (await db.ref("system/contactMessages").get()).val() || {};
+  check("contact messages: only processed ones older than a year removed", !cm.oldDone && !!cm.oldNew && !!cm.freshDone);
   check("entries older than 14 days removed, fresh kept", !l.old1 && !!l.new1);
   check("stale rate counters removed", !(await db.ref("system/errorRate/stale").get()).exists() && !(await db.ref("system/contactRate/stale").get()).exists() && !(await db.ref("system/feedbackRate/stale").get()).exists() && (await db.ref("system/feedbackRate/u1").get()).exists());
 

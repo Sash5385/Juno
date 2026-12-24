@@ -143,6 +143,9 @@ exports.cleanupErrorLog = onSchedule({ schedule: "every 24 hours", region: "euro
   for (const [k, v] of Object.entries(ctRate)) if (!v || (v.w || 0) < now - 3600000) upd[`system/contactRate/${k}`] = null;
   const fbRate = (await db.ref("system/feedbackRate").get()).val() || {};
   for (const [k, v] of Object.entries(fbRate)) if (!v || (v.w || 0) < now - 86400000) upd[`system/feedbackRate/${k}`] = null;
+  // Оброблені звернення старші за рік — прибираємо (необроблені лишаються, доки їх не розглянуть)
+  const msgs = (await db.ref("system/contactMessages").get()).val() || {};
+  for (const [k, m] of Object.entries(msgs)) if (m?.status === "done" && (m.at || 0) < now - 365 * 86400000) upd[`system/contactMessages/${k}`] = null;
   const pkRate = (await db.ref("system/passkeyRate").get()).val() || {};
   for (const [k, v] of Object.entries(pkRate)) if (!v || (v.w || 0) < now - 3600000) upd[`system/passkeyRate/${k}`] = null;
   const tgRate = (await db.ref("system/tgLoginRate").get()).val() || {};

@@ -2128,7 +2128,8 @@ select{color-scheme:dark}
             color:"#f87171", fontSize:13, fontWeight:800,
           }}>Вийти з акаунта</button>
           <div style={{fontSize:11, color:DIM, textAlign:"center", marginTop:6}}>{auth.currentUser?.email || ""}</div>
-          <div style={{marginTop:14, textAlign:"center"}}>
+          {/* Повне скидання — лише для локальної розробки: у живій збірці майстер міг би стерти всі свої дані */}
+          {import.meta.env.DEV && <div style={{marginTop:14, textAlign:"center"}}>
             {!rstOpen ? (
               <button onClick={() => setRstOpen(true)} style={{background:"none",border:"none",color:"#f87171",fontSize:12,fontWeight:700,cursor:"pointer",textDecoration:"underline",padding:"8px 6px"}}>Повне скидання даних (тест)</button>
             ) : (
@@ -2153,7 +2154,7 @@ select{color-scheme:dark}
                 </div>
               </div>
             )}
-          </div>
+          </div>}
           {LEGAL_READY && <div style={{marginTop:14, textAlign:"center", fontSize:12, display:"flex", gap:14, justifyContent:"center", flexWrap:"wrap"}}>
             <a href={import.meta.env.BASE_URL + "legal/offer.html"} target="_blank" rel="noopener noreferrer" style={{color:"inherit",opacity:0.7}}>Публічна оферта</a>
             <a href={import.meta.env.BASE_URL + "legal/privacy.html"} target="_blank" rel="noopener noreferrer" style={{color:"inherit",opacity:0.7}}>Політика конфіденційності</a>
