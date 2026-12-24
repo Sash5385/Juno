@@ -98,6 +98,7 @@ exports.deleteAccount = onRequest({ region: "europe-west1", cors: true, timeoutS
           const hits = await Promise.all(part.map((id) => has(id).catch(() => false)));
           for (let j = 0; j < part.length; j++) if (hits[j]) await deleteStudentData(part[j], target);
         }
+        await db.ref(`system/tgPhone/${target}`).remove().catch(() => {});
         await db.ref(`passkeys/${target}`).remove().catch(() => {}); // ключі входу за Face ID / відбитком
         try { await admin.auth().deleteUser(target); } catch (e) { console.warn("deleteAccount: auth", e.code); }
       } else {

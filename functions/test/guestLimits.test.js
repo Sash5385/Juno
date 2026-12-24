@@ -106,3 +106,17 @@ test("журнал платежів відновлюється із system", asy
   assert.deepEqual(getAt("system/payLog/i7"), { a: { at: 1 }, b: { at: 2 } });
   assert.deepEqual(getAt("instructors/i7/license/paymentLog"), { a: { at: 1 } });
 });
+
+test("номер гостя з Telegram звіряється з тим, яким він поділився", async () => {
+  const { unverifiedPhone } = require("../src/bookingRules");
+  setAt("system/tgPhone", { tg_1: "+380671112233" });
+  assert.equal(await unverifiedPhone("tg_1", { phone: "+38 067 111-22-33" }), false);
+  assert.equal(await unverifiedPhone("tg_1", { phone: "0671112233" }), false);
+  assert.equal(await unverifiedPhone("tg_1", { phone: "+380990000000" }), true);
+  assert.equal(await unverifiedPhone("tg_1", {}), true);
+  tree.system.tgPhone.tg_2 = ""; // контактом не поділився
+  assert.equal(await unverifiedPhone("tg_2", { phone: "+380671112233" }), true);
+  assert.equal(await unverifiedPhone("tg_3", { phone: "+380671112233" }), false); // звичайний вхід через Telegram
+  assert.equal(await unverifiedPhone("anon1", { phone: "+380671112233" }), true);
+  assert.equal(await unverifiedPhone("reg1", { phone: "+380990000000" }), false);
+});

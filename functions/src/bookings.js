@@ -5,7 +5,7 @@ const { buildAdminLink, buildNewBookingBody, buildRescheduleBody, pushAdmin, pus
 const { inviteNextInQueue, queueKeyOf } = require("./queueCore");
 const { buildRescheduleSlotUpdates, buildSlotUpdates, ensureGroupSeat, freeBookingSlots } = require("./slotOps");
 const { consumePackage, releasePackage } = require("./packages");
-const { PRICE_AUDIT_ONLY, auditBookingPrice, guestKindOf, isRealReschedule, rejectStudentBookingReason } = require("./bookingRules");
+const { PRICE_AUDIT_ONLY, auditBookingPrice, isRealReschedule, rejectStudentBookingReason, unverifiedPhone } = require("./bookingRules");
 const { dueKey, movePaidPrepay, prepayFieldsFor } = require("./prepay");
 
 exports.onBookingChanged = onValueWritten(
@@ -91,8 +91,8 @@ exports.onBookingChanged = onValueWritten(
         let pb = after;
         if (after.packageId && (await iRef(iid, `bookings/${uid}/${bookingId}/packageError`).get().catch(() => null))?.val()) pb = { ...after, packageId: null, packageUseId: null };
         if (!pay) pay = await prepayFieldsFor(iid, uid, pb).catch((e) => { console.error("prepayFieldsFor failed", e?.message || e); return null; });
-        // Гість без Telegram (анонімний вхід, лише введений номер) — запис підтверджує майстер
-        if ((await guestKindOf(uid)) === "anon") await iRef(iid, `bookings/${uid}/${bookingId}`).update({ guest: true }).catch(() => {});
+        // Номер не підтверджено (анонімний гість або в запис вписано не той, що в Telegram) — запис підтверджує майстер
+        if (await unverifiedPhone(uid, after).catch(() => false)) await iRef(iid, `bookings/${uid}/${bookingId}`).update({ guest: true }).catch(() => {});
         if (pay) {
           await iRef(iid, `bookings/${uid}/${bookingId}`).update(pay).catch(() => {});
           if (pay.payDueAt) await db.ref(`system/payDue/${dueKey(iid, uid, bookingId)}`).set(pay.payDueAt).catch(() => {});

@@ -618,6 +618,8 @@ console.log("── БЕЗПЕКА 24.12 (обхід передоплати, л�
   for (const k of ["payStatus", "prepayAmount", "payDueAt", "guest", "phone"]) await t(`client deletes booking/${k}`, X, () => remove(R(C, B1 + "pb/" + k)));
   await t("client creates booking with 1 MB-style junk in createdAt", X, () => set(R(C, B1 + "j1"), { status: "pending", date: DD, time: "11:00", createdAt: "x".repeat(5000) }));
   await t("client creates booking with junk in addons", X, () => set(R(C, B1 + "j2"), { status: "pending", date: DD, time: "11:00", addons: [{ id: "x".repeat(5000) }] }));
+  await t("client changes phone in existing booking", X, () => set(R(C, B1 + "pb/phone"), "+380990000000"));
+  await t("client creates booking with phone", A, () => set(R(C, B1 + "ph1"), { status: "pending", date: DD, time: "12:00", phone: "+380671112233" }));
   await t("client cancels awaiting booking", A, () => update(R(C, B1 + "pb"), { status: "cancelled", cancelledAt: NOW, cancelledBy: "student" }));
   await t("new instructor: trial without trialEndsAt", X, () => set(R(NB, "instructors/nb1/license"), { status: "trial" }));
   await t("new instructor: license without status", X, () => set(R(NB, "instructors/nb1/license"), { foo: 1 }));
@@ -641,6 +643,7 @@ console.log("── БЕЗПЕКА 24.12 (обхід передоплати, л�
   await t("client message with junk field", X, () => set(R(C, P + "chats/sx1/q"), { from: "student", text: "1", blob: "x".repeat(5000) }));
   await t("client hides chat for himself", A, () => update(R(C, P + "chatMeta/sx1"), { clearedKey: "s1", unreadForStudent: 0 }));
   await t("client profile with junk", X, () => set(R(C, P + "users/sx1/profile/junk"), "x".repeat(5000)));
+  await t("client changes phone in own profile", A, () => update(R(C, P + "users/sx1/profile"), { phone: "+380671112244" }));
   await t("client saves profile as in app", A, () => set(R(as("sx9"), P + "users/sx9/profile"), { name: "A", phone: "+380", studentType: "school", termsAccepted: true, guest: true, createdAt: NOW }));
   await t("client writes himself a queue offer", X, () => set(R(C, P + "users/sx1/queueOffers/z"), { a: 1 }));
   await t("client clears queue offer", A, () => remove(R(C, P + "users/sx1/queueOffers/k")));

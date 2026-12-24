@@ -1,6 +1,6 @@
 // Перевірка нового запису клієнта: ціна, підробки, ліміти.
 // Частина Cloud Functions (точка входу — functions/index.js).
-const { BOOKINGS_PER_DAY, admin, bookingRange, hitRate, iRef, slotIdAt, t } = require("./base");
+const { BOOKINGS_PER_DAY, admin, bookingRange, db, hitRate, iRef, slotIdAt, t } = require("./base");
 
 // Антиспам гостьових записів (без реєстрації): на номер — 3 на добу, анонімний гість — 2 на добу,
 // усіх гостьових записів у майстра — не більше 20 за годину (захист від масового флуду ботами)
@@ -11,6 +11,16 @@ async function guestKindOf(uid) {
   if (uid.startsWith("guest_")) return null;
   const u = await admin.auth().getUser(uid).catch(() => null);
   return u && !u.providerData?.length && !u.email && !u.phoneNumber ? "anon" : null;
+}
+
+const digitsOf = (p) => String(p || "").replace(/\D/g, "").replace(/^0(?=\d{9}$)/, "380");
+// Чи не підтверджений номер у записі: анонімний гість — завжди; гість із Telegram — якщо номер не той, яким він поділився в боті.
+// Немає запису в system/tgPhone — звичайний вхід через Telegram без номера: як і інші зареєстровані клієнти, без позначки.
+async function unverifiedPhone(uid, b) {
+  const kind = await guestKindOf(uid);
+  if (kind !== "tg") return kind === "anon";
+  const own = (await db.ref(`system/tgPhone/${uid}`).get()).val();
+  return own != null && (!own || digitsOf(own) !== digitsOf(b.phone));
 }
 
 const { readSlotDay } = require("./slotOps");
@@ -109,4 +119,4 @@ async function rejectStudentBookingReason(iid, uid, b, { group = false } = {}) {
 }
 
 // Для інших модулів functions/src
-Object.assign(exports, { PRICE_AUDIT_ONLY, auditBookingPrice, expectedBookingPrice, guestKindOf, isRealReschedule, rejectStudentBookingReason });
+Object.assign(exports, { PRICE_AUDIT_ONLY, auditBookingPrice, expectedBookingPrice, guestKindOf, isRealReschedule, rejectStudentBookingReason, unverifiedPhone });

@@ -195,6 +195,8 @@ async function loginConfirm(token, chatId, from, wait, L, phone = null) {
   }
   const name = [from.first_name, from.last_name].filter(Boolean).join(" ").slice(0, 60);
   const ph = phone ? String(phone).replace(/[^\d+]/g, "").replace(/^(?!\+)/, "+").slice(0, 20) : null;
+  // Для звірки номера в записі (bookingRules.unverifiedPhone): "" — контактом не поділився або переслав чужий (раніше підтверджений не стираємо)
+  if (wait.contact) await db().ref(`system/tgPhone/tg_${from.id}`).transaction((cur) => ph || cur || "").catch(() => {});
   await ref.update({ tgId: from.id, name, okAt: Date.now(), ...(ph ? { phone: ph } : {}) });
   await tgApi(token, "sendMessage", { chat_id: chatId, text: wait.contact ? t(L, "✅ Номер отримано. Поверніться в Juno — запис завершиться сам.") : t(L, "✅ Вхід підтверджено. Поверніться в застосунок Juno."), ...done }).catch(() => {});
 }

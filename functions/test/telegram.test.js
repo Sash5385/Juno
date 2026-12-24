@@ -196,6 +196,7 @@ test("telegram: гостьовий запис — поділитися номе�
   let r = await post({ action: "poll", code });
   assert.equal(r.body.token, "TOKEN:tg_5151");
   assert.equal(r.body.phone, "+380671112233");
+  assert.equal(getAt("system/tgPhone/tg_5151"), "+380671112233");
 
   // Чужий контакт (переслали) → вхід є, номера нема
   st = (await post({ action: "start", contact: true })).body;
@@ -207,4 +208,5 @@ test("telegram: гостьовий запис — поділитися номе�
   r = await post({ action: "poll", code });
   assert.equal(r.body.token, "TOKEN:tg_5151");
   assert.equal(r.body.phone, "");
+  assert.equal(getAt("system/tgPhone/tg_5151"), "+380671112233"); // підтверджений раніше лишається
 });
