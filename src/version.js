@@ -1,1 +1,1 @@
-export const APP_VERSION = "v24.12.6";
+export const APP_VERSION = "v24.12.7";

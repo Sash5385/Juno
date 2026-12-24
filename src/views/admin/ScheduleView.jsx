@@ -711,8 +711,10 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
   // Авто-підлаштування: вся висота розкладу = доступна висота viewport
   // hourHeightPx / 60 використовується як zoom-множник (pinch)
   const availGridH = Math.max(120, windowH - 156 - HEADER_H - 4);
-  const autoPxPerMin = availGridH / totalMin;
-  const PX_PER_MIN = autoPxPerMin * (settings.hourHeightPx / 60);
+  // Телефон горизонтально: на висоту влазить лише кілька годин, тож день не стискаємо, а гортаємо — година не нижча за 56px
+  const landscape = windowH < 500 && windowW > windowH;
+  const autoPxPerMin = landscape ? Math.max(availGridH / totalMin, 56 / 60) : availGridH / totalMin;
+  const PX_PER_MIN = autoPxPerMin * ((landscape ? Math.max(60, settings.hourHeightPx) : settings.hourHeightPx) / 60);
   const gridHeight = totalMin * PX_PER_MIN;
 
   // Keep calc values fresh for always-on window listeners (avoids stale closure)
@@ -779,7 +781,8 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
   const lastAutoKeyRef = useRef(null);
   const runAutoHeightRef = useRef(null);
   runAutoHeightRef.current = () => {
-    if (!settings.autoHourHeight) return;
+    // Горизонтально висоту не підбираємо (вона спільна з вертикальним екраном) — порахуємо, коли телефон повернуть
+    if (!settings.autoHourHeight || landscape) return;
     const { minStart, maxEnd, minDur, key } = calcAutoSpan();
     lastAutoKeyRef.current = key;
     if (minStart === Infinity) return; // немає ні записів, ні слотів у видимому діапазоні — висоту не чіпаємо
@@ -818,9 +821,19 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
   useEffect(() => { runAutoHeightRef.current(); }, [settings.autoHourHeight, settings.slotMinH]);
   // Span видимих днів змінився відносно останнього розрахунку (нові записи/слоти) — перерахувати.
   useEffect(() => {
-    if (!settings.autoHourHeight) return;
+    if (!settings.autoHourHeight || landscape) return;
     if (calcAutoSpan().key !== lastAutoKeyRef.current) runAutoHeightRef.current();
   });
+
+  // Горизонтально видно лише частину дня — відкриваємо на поточній годині; назад вертикально — на початок дня
+  const wasLandscapeRef = useRef(false);
+  useLayoutEffect(() => {
+    const el = gridRef.current;
+    if (!el || (!landscape && !wasLandscapeRef.current)) return;
+    wasLandscapeRef.current = landscape;
+    const d = new Date(), m = d.getHours() * 60 + d.getMinutes();
+    el.scrollTop = landscape && m > wsMinAbs && m < weMinAbs ? Math.max(0, (Math.floor(m / 60) * 60 - wsMinAbs) * PX_PER_MIN) : 0;
+  }, [landscape]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Прокрутка до першого запису — спрацьовує тільки після авто-перерахунку
   // висоти (autoScrollToMinRef виставляється лише вище), не після ручного
