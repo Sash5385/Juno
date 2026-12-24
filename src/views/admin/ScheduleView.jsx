@@ -2088,7 +2088,7 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
                     left:0, right:0, textAlign:"center",
                     fontSize:12, fontWeight:700, lineHeight:1, color:TEXT,
                   }}>{h}:00</div>
-                ) : (
+                ) : 30*PX_PER_MIN < 13 ? null : ( // замало місця (довгий день, малий масштаб) — лише цілі години
                   <div key={i} style={{
                     position:"absolute", top:totalMins*PX_PER_MIN - 5,
                     left:0, right:0, textAlign:"center",
@@ -3381,8 +3381,8 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
           onPointerCancel={()=>{ helpDrag.current = null; }}
           title="Підказки по розкладу. Утримуйте і перетягніть, щоб перемістити" aria-label="Підказки по розкладу" style={{
           position:"fixed", zIndex:60,
-          left:Math.min(Math.max(0, helpPos ? helpPos.x : 2), window.innerWidth - 46),
-          top:Math.min(Math.max(0, helpPos ? helpPos.y : window.innerHeight - 150), window.innerHeight - 46),
+          left:Math.min(Math.max(0, helpPos ? helpPos.x : 52), window.innerWidth - 46),
+          top:Math.min(Math.max(0, helpPos ? helpPos.y : window.innerHeight - 116), window.innerHeight - 46),
           touchAction:"none", userSelect:"none", WebkitUserSelect:"none", WebkitTouchCallout:"none",
           width:38, height:38, borderRadius:"50%", cursor:"grab", fontFamily:"inherit", opacity:0.85,
           border:"none", background:"transparent", padding:0, lineHeight:1,

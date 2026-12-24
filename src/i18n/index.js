@@ -54,6 +54,7 @@ function build(dict, l) {
   patterns.sort((a, b) => b.n - a.n)
 }
 
+const MONTHS = /(\d{1,2}) (січня|лютого|березня|квітня|травня|червня|липня|серпня|вересня|жовтня|листопада|грудня)(?![а-яіїєґ])/g
 export function tr(text) {
   if (lang === 'uk' || !text || !CY.test(text)) return text
   // Валюта майстра: словник містить «₴» — шукаємо з ₴ і повертаємо поточний символ
@@ -80,6 +81,14 @@ function trRaw(text) {
   // «5 записів» → число + перекладене слово
   const nm = core.match(/^([+\-−]?\d+(?:[.,]\d+)?)\s+(.+)$/)
   if (nm) { const r = exact.get(nm[2]); if (r !== undefined) return lead + nm[1] + ' ' + r + tail }
+  // складений рядок «25 грудня · 10:00 · 1 година» — перекладаємо частини окремо
+  if (core.includes(' · ')) {
+    const r = core.split(' · ').map(x => tr(x)).join(' · ')
+    if (r !== core) return lead + r + tail
+  }
+  // дата всередині рядка: «Saturday, 26 грудня»
+  const md = core.replace(MONTHS, (_, n, m) => `${n} ${exact.get(m) ?? m}`)
+  if (md !== core) return lead + md + tail
   // текст міг пройти підміну напряму («запис»→«сеанс»): повертаємо до універсальних слів і шукаємо знову
   for (const bt of toBaseAlts(text)) { if (bt !== text) { const r = tr(bt); if (r !== bt) return r } }
   return text
