@@ -1,7 +1,7 @@
 // Налаштування сайту. Заповніть порожні поля — вони з'являться на сторінках автоматично.
 window.DP_SITE = {
   appUrl: "https://aldemi.com.ua/junoadmin",   // сюди ведуть кнопки "Спробувати" (реєстрація)
-  email: "",       // напр. "support@drivepad.xxx"
+  email: "support@drivepad.com.ua",
   phone: "",       // напр. "+380 XX XXX XX XX"
   telegram: "",    // напр. "https://t.me/ваш_нік"
   fop: {
