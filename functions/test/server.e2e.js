@@ -208,6 +208,18 @@ const ev = (params, before, after) => ({ params, data: { before: { val: () => be
   await trig({ ...base, status: "pending" }, base);
   check("звичайне підтвердження — пише", !!(await val(`instructors/${I}/notifications/mv`)));
 
+  console.log("── картка майстра зливається з акаунтом клієнта");
+  const pk = { p1: { name: "10 візитів", total: 10 } };
+  await db.ref(`instructors/${I}`).update({ "users/-Ocard": { name: "Оля", phone: "+380501112233", discount: 50, packages: pk, profile: { name: "Оля" } }, "studentColors/-Ocard": "#ff0000", "invites/tok1": { studentKey: "-Ocard" }, "users/newu": { profile: { name: "Ольга", inviteToken: "tok1" } }, "users/real": { profile: { name: "Р" }, discount: 99 }, "invites/tok2": { studentKey: "real" } });
+  const reg = (uid, profile) => fns.onNewStudentRegistered.run({ params: { iid: I, uid }, data: { val: () => profile } });
+  await reg("-Ocard", { name: "Оля" });
+  check("правка картки майстром — не реєстрація", !!(await val(`instructors/${I}/users/-Ocard`)) && !(await val(`instructors/${I}/chats/-Ocard`)));
+  await reg("newu", { name: "Ольга", inviteToken: "tok1" });
+  const nu = await val(`instructors/${I}/users/newu`);
+  check("пакет, знижка й колір перейшли, картка прибрана", nu?.discount === 50 && nu.packages?.p1?.total === 10 && (await val(`instructors/${I}/studentColors/newu`)) === "#ff0000" && !(await val(`instructors/${I}/users/-Ocard`)), JSON.stringify(nu));
+  await reg("newu", { name: "Ольга", inviteToken: "tok2" });
+  check("чужий зареєстрований акаунт не зливається", !!(await val(`instructors/${I}/users/real`)));
+
   console.log("── відгук лише після візиту (guardStudentReview)");
   const snap = async (p) => db.ref(p).get();
   const pastD = new Date(Date.now() - 2 * 86400000).toLocaleDateString("sv-SE", { timeZone: "Europe/Kyiv" });

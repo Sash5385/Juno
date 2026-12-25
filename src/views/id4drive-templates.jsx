@@ -2,6 +2,7 @@ import { useState, useRef, useContext, useEffect } from "react";
 import { hoursText, hoursAcc, unabbrev } from "../units.js";
 import { MetalIcon } from "../MetalIcon";
 import { get, set, push, update, increment } from "firebase/database";
+import { getRetry } from "../getRetry";
 import { iRef, loadBookingsArchive, withArchive } from "../firebase";
 import { tr } from "../i18n";
 
@@ -646,7 +647,9 @@ export default function TemplatesView() {
 
   useEffect(() => {
     get(iRef("admin_settings/profile/name")).then(sn => { SAMPLE_MASTER = sn.val() || ""; setMasterName(SAMPLE_MASTER); }).catch(() => {});
-    get(iRef( 'admin_data/templates')).then(snap => {
+    let alive = true;
+    getRetry(iRef('admin_data/templates'), () => alive).then(snap => {
+      if (!alive || !snap) return;
       const d = snap.val();
       if (Array.isArray(d)) {
         const fixed = d.map(x => {
@@ -670,7 +673,8 @@ export default function TemplatesView() {
         setTemplates([...fixed, ...add]);
       }
       setLoaded(true);
-    }).catch(() => setLoaded(true));
+    });
+    return () => { alive = false; };
   }, []);
 
   useEffect(() => {

@@ -21,6 +21,7 @@ import { useMosaicSwitch, MosaicOverlay } from "./mosaic";
 import { APP_VERSION } from "./version.js";
 import LangSwitch from "./i18n/LangSwitch";
 import { setTags } from "./tags";
+import { getRetry } from "./getRetry";
 import { startTerms } from "./terms";
 import { bufferOf, bookingAddonTotals, rangeSurcharge } from "./addons";
 import { tariffPrice } from "./pricing.js";
@@ -705,7 +706,9 @@ export default function App() {
     let alive = true;
     (async () => {
       let ws = null;
-      try {
+      const lsKey = `juno_ws_${uid}`; // чий простір — з минулого входу, на випадок збою мережі
+      for (let wait = 1500; alive; wait = Math.min(wait * 2, 15000)) try {
+        ws = null;
         // Без з'єднання get може довго висіти — чекаємо індекс не довше 8 с, далі працюємо як у власному просторі
         const idx = (await Promise.race([get(ref(db, `staff_index/${uid}`)), new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 8000))])).val();
         if (idx?.iid && idx.iid !== uid) {
@@ -715,9 +718,18 @@ export default function App() {
             ws = { iid: idx.iid, name: row.name, salonName };
           }
         }
-      } catch { /* немає індексу — власний простір */ }
+        try { localStorage.setItem(lsKey, JSON.stringify({ ws })); } catch { /* приватний режим */ }
+        break;
+      } catch {
+        // Збій — не «власний простір»: майстер салону побачив би реєстрацію нового акаунта
+        let saved = null;
+        try { saved = JSON.parse(localStorage.getItem(lsKey)); } catch { /* немає */ }
+        if (saved) { ws = saved.ws || null; break; }
+        await new Promise(ok => setTimeout(ok, wait));
+      }
+      if (!alive) return;
       setCurrentIid(ws ? ws.iid : uid);
-      if (alive) setWsState({ uid, ws });
+      setWsState({ uid, ws });
     })();
     return () => { alive = false; };
   }, [uid, vendor]);
@@ -756,10 +768,17 @@ function AdminApp({ adminUser, ws, onWs }) {
     if (!adminUser?.uid || vendor) { setProfileReady(null); return; }
     if (ws) { setProfileReady(true); return undefined; } // майстер салону: власного профілю немає, працює в просторі власника
     let alive = true;
-    get(iRef("admin_settings/profile")).then(snap => {
-      const p = snap.val();
-      if (alive) setProfileReady(!!(p && p.name));
-    }).catch(() => { if (alive) setProfileReady(false); });
+    // Збій мережі — чекаємо, а не показуємо «Нову реєстрацію»: вона перезаписала б наявний профіль
+    // (хто вже входив на цьому пристрої — застосунок відкриваємо одразу, дані підтягнуться зі з'єднанням)
+    const lsKey = `juno_profile_${adminUser.uid}`;
+    const known = setTimeout(() => { try { if (alive && localStorage.getItem(lsKey)) setProfileReady(true); } catch { /* приватний режим */ } }, 4000);
+    getRetry(iRef("admin_settings/profile"), () => alive).then(snap => {
+      clearTimeout(known);
+      if (!alive || !snap) return;
+      const ok = !!snap.val()?.name;
+      try { if (ok) localStorage.setItem(lsKey, "1"); else localStorage.removeItem(lsKey); } catch { /* приватний режим */ }
+      setProfileReady(ok);
+    });
     return () => { alive = false; };
   }, [adminUser, vendor, ws]);
   // Deep-link з push-сповіщення (?date=&time=&uid=&bookingId=) — одразу відкриваємо розклад на потрібній даті
@@ -985,7 +1004,9 @@ function AdminApp({ adminUser, ws, onWs }) {
   // Load settings from Firebase on login
   useEffect(() => {
     if (!adminUser || vendor) { setSettingsLoaded(false); return; }
-    get(iRef( 'admin_settings')).then(snap => {
+    let alive = true;
+    getRetry(iRef('admin_settings'), () => alive).then(snap => {
+      if (!alive || !snap) return; // не завантажили — нічого й не зберігаємо
       const d = snap.val();
       if (d) {
         const { services: _ignoredServices, ...dRest } = d;
@@ -1012,7 +1033,8 @@ function AdminApp({ adminUser, ws, onWs }) {
       }
       if (!d || d.workStart === undefined) setSettings(s => ({ ...s, ...CLEAN_START_SETTINGS, timeZone: s.timeZone || deviceTz() })); // новий акаунт — пояс телефону майстра
       setSettingsLoaded(true);
-    }).catch(() => setSettingsLoaded(true));
+    }).catch(e => console.error('admin_settings', e));
+    return () => { alive = false; };
   }, [adminUser]);
 
   // Sync all settings to Firebase (guarded until load completes to avoid overwriting with defaults)

@@ -1,7 +1,8 @@
 import { useState, useRef, useEffect, useContext } from "react";
 import { durText, unabbrev } from "../units.js";
 import { MetalIcon } from "../MetalIcon";
-import { get, set } from "firebase/database";
+import { set } from "firebase/database";
+import { getRetry } from "../getRetry";
 import { iRef } from "../firebase";
 
 import { ThemeContext } from "../theme.js";
@@ -394,7 +395,7 @@ function ServicesBody() {
   const [editSvc,      setEditSvc]      = useState(null);
   const [deleteSvc,    setDeleteSvc]    = useState(null);
   const saveTimer = useRef(null);
-  const dirtyRef = useRef(false); // true щойно юзер щось поміняв — щоб пізній get() не затер це старими даними
+  const savedRef = useRef(null); // те, що вже лежить у базі, — без змін назад не пишемо
   const { getHandlers } = useDragReorder(services, setServices);
 
   // старі назви зі скороченнями («1 год», «+30 хв») → повні; зберігаються автоматично
@@ -406,20 +407,32 @@ function ServicesBody() {
     return y;
   };
   useEffect(() => {
-    get(iRef('admin_data/services')).then(snap=>{const d=snap.val();if(!dirtyRef.current && Array.isArray(d))setServices(d.map(fixSvcNames));setLoaded(true);}).catch(()=>setLoaded(true));
+    let alive = true;
+    getRetry(iRef('admin_data/services'), () => alive).then(snap => {
+      if (!alive || !snap) return;
+      const d = snap.val();
+      const raw = Array.isArray(d) ? d : Object.values(d || {});
+      const list = raw.filter(Boolean).map(fixSvcNames);
+      if (list.length === raw.length && list.every((x, i) => x === raw[i])) savedRef.current = list;
+      setServices(list);
+      setLoaded(true);
+    });
+    return () => { alive = false; };
   }, []);
 
   useEffect(() => {
-    if (!loaded) return;
+    if (!loaded || services === savedRef.current) return;
     clearTimeout(saveTimer.current);
     saveTimer.current=setTimeout(()=>set(iRef('admin_data/services'),services).catch(()=>{}),800);
   }, [services, loaded]);
 
-  const onToggle  = (id,val) => { dirtyRef.current = true; setServices(ss=>ss.map(s=>s.id===id?{...s,active:val,archived:false}:s)); };
-  const onSave    = form => { dirtyRef.current = true; setServices(ss=>{const idx=ss.findIndex(s=>s.id===form.id);if(idx>=0){const n=[...ss];n[idx]=form;return n;}return[...ss,form];}); setEditSvc(null); };
-  const onArchive = id => { if (PROTECTED_SERVICE_IDS.includes(id)) return; dirtyRef.current = true; setServices(ss=>ss.map(s=>s.id===id?{...s,archived:true,active:false}:s)); };
-  const onDelete  = id => { if (PROTECTED_SERVICE_IDS.includes(id)) return; dirtyRef.current = true; setServices(ss=>ss.filter(s=>s.id!==id)); };
+  const onToggle  = (id,val) => { setServices(ss=>ss.map(s=>s.id===id?{...s,active:val,archived:false}:s)); };
+  const onSave    = form => { setServices(ss=>{const idx=ss.findIndex(s=>s.id===form.id);if(idx>=0){const n=[...ss];n[idx]=form;return n;}return[...ss,form];}); setEditSvc(null); };
+  const onArchive = id => { if (PROTECTED_SERVICE_IDS.includes(id)) return; setServices(ss=>ss.map(s=>s.id===id?{...s,archived:true,active:false}:s)); };
+  const onDelete  = id => { if (PROTECTED_SERVICE_IDS.includes(id)) return; setServices(ss=>ss.filter(s=>s.id!==id)); };
 
+  // Список показуємо лише завантаженим: інакше додана послуга замінила б собою всі наявні
+  if (!loaded) return <div style={{padding:"40px 0",textAlign:"center",color:theme.DIM,fontSize:13}}>Завантаження…</div>;
   const fogColor = svc => (makePalette(theme).find(p=>p.id===svc.colorId)?.color || theme.GREEN);
   return (
     <>

@@ -1,6 +1,6 @@
 import { useState, useEffect, useContext, lazy, Suspense } from "react";
 import { Hint } from "../ui";
-import { onValue, update, set, remove } from "firebase/database";
+import { get, onValue, update, set, remove } from "firebase/database";
 import { iRef, db, auth } from "../firebase";
 import { ref } from "firebase/database";
 import { ThemeContext } from "../theme.js";
@@ -76,6 +76,14 @@ export default function StaffSection({ settings, upd }) {
     setEdit(null);
   });
   const removeMaster = async (m) => {
+    // Записи прибраного майстра зникли б з усіх календарів, а клієнти все одно прийшли б
+    setMsg("");
+    let n;
+    try {
+      const all = (await get(iRef("bookings"))).val() || {}, today = new Date().toLocaleDateString("sv-SE");
+      n = Object.values(all).flatMap((x) => Object.values(x || {})).filter((b) => b && b.masterId === m.id && b.date >= today && b.status !== "cancelled" && b.status !== "noshow").length;
+    } catch { setMsg("Не вдалося перевірити записи майстра. Спробуйте ще раз."); return; }
+    if (n) { setMsg(`У майстра ще є записи (${n}), від сьогодні й далі. Спершу перенесіть або скасуйте їх у його розкладі.`); return; }
     const ok = await confirm({ title: `Прибрати «${m.name}»?`, text: "Майстер більше не зможе входити в салон. Його запис у складі буде видалено.", okLabel: "Прибрати", danger: true });
     if (!ok) return;
     await run(async () => {

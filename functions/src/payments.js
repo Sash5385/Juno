@@ -36,7 +36,14 @@ function liqpaySign(privateKey, data) {
 // майже одночасні повтори вебхука не проскочили обидва.
 // tier — тариф (solo|salon|pro) і tg — доплата за бот; tier = null у старих посиланнях (до появи тарифів):
 // тоді тариф ліцензії не змінюється (такі оплати зберігають повний доступ).
-async function extendLicense(iid, provider, dedupeKey, extra = {}, plan = "month", tier = null, tg = false) {
+async function extendLicense(iid, provider, dedupeKey, ...rest) {
+  try { return await doExtend(iid, provider, dedupeKey, ...rest); }
+  catch (e) { // не дописали ліцензію — знімаємо мітку, щоб повтор вебхука зарахував платіж, а не відкинув як дубль
+    if (dedupeKey) await db.ref(`system/payDone/${iid}/${dedupeKey}`).remove().catch(() => {});
+    throw e;
+  }
+}
+async function doExtend(iid, provider, dedupeKey, extra = {}, plan = "month", tier = null, tg = false) {
   const now = Date.now();
   if (dedupeKey) {
     // Мітка оброблених платежів — у system (майстер її не бачить і не змінить); license/processedPayments — старі платежі
@@ -278,13 +285,14 @@ exports.liqpayCallback = onRequest(
 );
 
 const MONOBANK_API = "https://api.monobank.ua/api/merchant";
-let cachedMonoPubKeyPem = null;
+let cachedMonoPubKeyPem = null, monoKeyAt = 0;
 
 async function getMonobankPubKey(token) {
   if (cachedMonoPubKeyPem) return cachedMonoPubKeyPem;
   const resp = await fetch(`${MONOBANK_API}/pubkey`, { headers: { "X-Token": token } });
   const json = await resp.json();
   cachedMonoPubKeyPem = Buffer.from(json.key, "base64").toString("utf8");
+  monoKeyAt = Date.now();
   return cachedMonoPubKeyPem;
 }
 
@@ -347,10 +355,15 @@ exports.monobankCallback = onRequest(
       if (!signatureB64 || !rawBody) { res.status(400).send("bad request"); return; }
 
       const token = MONOBANK_TOKEN.value();
-      const pubKeyPem = await getMonobankPubKey(token);
-      const verifier = crypto.createVerify("SHA256");
-      verifier.update(rawBody);
-      const valid = verifier.verify(pubKeyPem, Buffer.from(signatureB64, "base64"));
+      const verify = async () => {
+        const pubKeyPem = await getMonobankPubKey(token);
+        const verifier = crypto.createVerify("SHA256");
+        verifier.update(rawBody);
+        return verifier.verify(pubKeyPem, Buffer.from(signatureB64, "base64"));
+      };
+      let valid = await verify();
+      // Monobank міг замінити ключ — перечитуємо (не частіше ніж раз на 5 хв) і звіряємо ще раз
+      if (!valid && Date.now() - monoKeyAt > 300000) { cachedMonoPubKeyPem = null; valid = await verify(); }
       if (!valid) {
         console.error("monobankCallback: invalid signature");
         res.status(400).send("invalid signature");

@@ -15,6 +15,11 @@ function normPhone(p) {
 // зареєстрований акаунт. Історію записів/чатів навмисно НЕ переносимо —
 // це критичний модуль, ризик вищий за користь для типового кейсу
 // (запрошення надсилають ДО першого запису).
+// Картка, яку створив майстер: ключ push() («-O…») або guest_<телефон>, а не uid. Після правки імені в неї з'являється profile — вона
+// все одно лишається карткою майстра, а не зареєстрованим клієнтом.
+const ownCard = (key) => /^(-|guest_)/.test(String(key));
+const isStub = (key, u) => !u?.profile || ownCard(key);
+
 async function mergeInvitedStudentRecord(iid, uid, profile) {
   try {
     let oldKey = null;
@@ -31,7 +36,7 @@ async function mergeInvitedStudentRecord(iid, uid, profile) {
       if (phone) {
         const usersVal = (await iRef(iid, "users").get()).val() || {};
         const matches = Object.entries(usersVal).filter(([key, u]) =>
-          key !== uid && !u.profile && normPhone(u.phone) === phone
+          key !== uid && isStub(key, u) && normPhone(u?.phone) === phone
         );
         if (matches.length === 1) oldKey = matches[0][0];
       }
@@ -42,14 +47,16 @@ async function mergeInvitedStudentRecord(iid, uid, profile) {
     const old = (await iRef(iid, `users/${oldKey}`).get()).val();
     // Захист: зливаємо тільки із "заглушки" адміна (без .profile) —
     // ніколи не чіпаємо чужий реальний зареєстрований акаунт.
-    if (!old || old.profile) return;
+    if (!old || !isStub(oldKey, old)) return;
 
     const patch = {};
     [
       "discount", "customPrice", "notes", "hours", "hoursOffset",
       "isVip", "noIntervalLimit", "blocked", "badges",
-      "maneuverCounts", "maneuverSuccessCounts", "createdAt",
+      "maneuverCounts", "maneuverSuccessCounts", "createdAt", "packages",
     ].forEach((f) => { if (old[f] !== undefined) patch[`users/${uid}/${f}`] = old[f]; });
+    const color = (await iRef(iid, `studentColors/${oldKey}`).get()).val();
+    if (color) { patch[`studentColors/${uid}`] = color; patch[`studentColors/${oldKey}`] = null; }
     patch[`users/${oldKey}`] = null;
     patch[`users/${uid}/profile/inviteToken`] = null;
     await iRef(iid).update(patch);
@@ -82,6 +89,7 @@ exports.onNewStudentRegistered = onValueCreated(
   async (event) => {
     const profile = event.data.val();
     const { iid, uid } = event.params;
+    if (ownCard(uid)) return; // майстер змінив ім'я у своїй картці — це не реєстрація
     await mergeInvitedStudentRecord(iid, uid, profile);
     const name  = profile?.name  || "Новий клієнт";
     const phone = profile?.phone || "";

@@ -82,6 +82,12 @@ exports.deleteAccount = onRequest({ region: "europe-west1", cors: true, timeoutS
       const own = (await db.ref("slugs").orderByChild("iid").equalTo(iid).get()).val() || {};
       for (const s of Object.keys(own)) upd[`slugs/${s}`] = null;
       upd[`payment_test/${iid}`] = null;
+      // Майстрів його салону більше нікуди пускати; сам зникає зі спільної сторінки салону
+      for (const mid of Object.keys(inst?.staff || {})) {
+        if (mid !== iid && (await db.ref(`staff_index/${mid}/iid`).get()).val() === iid) upd[`staff_index/${mid}`] = null;
+      }
+      const salon = inst?.admin_settings?.salonSlug;
+      if (typeof salon === "string" && /^[a-z0-9-]+$/.test(salon)) upd[`salons/${salon}/masters/${iid}`] = null;
       upd[`passkeys/${iid}`] = null;
       await db.ref().update(upd);
       await deleteFeedback(iid).catch((e) => console.warn("deleteAccount: feedback", e.message));

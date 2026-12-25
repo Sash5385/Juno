@@ -38,7 +38,8 @@ export default function MasterOverrides({ mid }) {
     return write({ weekSchedule: w, ...span(w), lunchEnabled: base.lunchEnabled ?? null, lunchStart: base.lunchStart ?? null, lunchEnd: base.lunchEnd ?? null });
   };
   const disableOwn = () => write({ weekSchedule: null, workStart: null, workEnd: null, lunchEnabled: null, lunchStart: null, lunchEnd: null });
-  const setSvc = (s, patch) => write({ [`svc/${s.id}`]: { price: s.price || 0, duration: s.duration || 60, ...(ms.svc?.[s.id] || {}), ...patch } });
+  // Пишемо лише змінене: решта й далі береться з послуги салону (раніше вимкнення послуги «заморожувало» її стару ціну)
+  const setSvc = (s, patch) => write({ [`svc/${s.id}`]: { ...(ms.svc?.[s.id] || {}), ...patch } });
 
   const head = { fontSize: 11, color: DIM, letterSpacing: 1, textTransform: "uppercase", fontWeight: 700, margin: "4px 0 8px" };
   const card = { borderRadius: 14, border: `1px solid ${BORDER}`, background: SURFACE, padding: "10px 12px" };

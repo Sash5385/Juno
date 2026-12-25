@@ -124,6 +124,16 @@ const lic = async (iid) => (await db.ref(`instructors/${iid}/license`).get()).va
   await call(fns.liqpayCallback, { body: lpBody({ order_id: `drivepad-i2-${now + 5}`, status: "success", payment_id: 222 }) });
   check("старе посилання не ставить тариф (повний доступ лишається)", !(await lic("i2")).tier);
 
+  // Збій під час запису ліцензії: повтор вебхука має зарахувати платіж, а не відкинути його як дубль
+  await db.ref("instructors/i7/license").set({ status: "trial", trialEndsAt: now + 1 * DAY });
+  const RefProto = Object.getPrototypeOf(db.ref("x")), origUpdate = RefProto.update;
+  RefProto.update = function (...a) { return String(this).endsWith("/instructors/i7/license") ? Promise.reject(new Error("збій мережі")) : origUpdate.apply(this, a); };
+  r = await monoCall({ invoiceId: "inv7", status: "success", reference: `drivepad-i7-${now}` });
+  RefProto.update = origUpdate;
+  check("збій запису → 500, ліцензія не змінилась", r.code === 500 && (await lic("i7")).status === "trial");
+  await monoCall({ invoiceId: "inv7", status: "success", reference: `drivepad-i7-${now}` });
+  check("повтор вебхука зараховує оплату", (await lic("i7")).status === "active");
+
   console.log(failed ? `\n${failed} FAILED` : "\nALL PASS");
   process.exit(failed ? 1 : 0);
 })().catch((e) => { console.error("test crashed:", e); process.exit(2); });

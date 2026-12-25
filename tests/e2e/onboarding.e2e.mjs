@@ -112,6 +112,39 @@ try {
   assert.equal((await dbGet(`instructors/${iid}/admin_settings/lunchEnabled`)).val, false, "адмінка ввімкнула обід новому майстру");
   step("повторний вхід → одразу розклад, обід і далі вимкнено");
 
+  // 6) База не відповідає при вході: ні «Налаштування профілю», ні типових значень поверх справжніх
+  const put = (path, v) => fetch(`${DB}/${path}.json?ns=${NS}`, { method: "PUT", headers: owner, body: JSON.stringify(v) });
+  const svc = [{ id: "s1", name: "Манікюр", price: 500, duration: 60, active: true, type: "private" }];
+  await put(`instructors/${iid}/admin_settings/workStart`, 7);
+  await put(`instructors/${iid}/admin_data/services`, svc);
+  let down = true;
+  await p3.routeWebSocket(/127\.0\.0\.1:9000/, (ws) => { if (down) ws.close(); else ws.connectToServer(); });
+  await p3.route(/127\.0\.0\.1:9000/, (r) => (down ? r.abort() : r.continue()));
+  await p3.evaluate(() => localStorage.setItem("admin_tab", "services"));
+  await p3.reload();
+  await sleep(14000);
+  assert.equal(await p3.getByText("Налаштування профілю").count(), 0, "без бази майстер бачить реєстрацію");
+  assert.ok(await p3.locator("#app-bottomnav").count(), "без бази застосунок не відкрився на знайомому пристрої");
+  down = false;
+  await p3.getByText("Манікюр").first().waitFor({ timeout: 40000 });
+  await sleep(2500);
+  assert.equal((await dbGet(`instructors/${iid}/admin_settings/workStart`)).val, 7, "типові налаштування перезаписали справжні");
+  assert.equal((await dbGet(`instructors/${iid}/admin_data/services`)).val?.[0]?.name, "Манікюр", "послуги затерто");
+  step("збій бази при вході → налаштування й послуги цілі, після відновлення все завантажилось");
+
+  // 7) База відмовляє в читанні (збій токена чи App Check), а запис проходить: типові значення не мають лягти поверх справжніх
+  const setRules = (body) => fetch(`${DB}/.settings/rules.json?ns=${NS}`, { method: "PUT", headers: owner, body });
+  await setRules(JSON.stringify({ rules: { ".read": false, ".write": true } }));
+  await p3.reload();
+  await sleep(9000);
+  const kept = [(await dbGet(`instructors/${iid}/admin_settings/workStart`)).val, (await dbGet(`instructors/${iid}/admin_data/services`)).val?.[0]?.name];
+  const setup = await p3.getByText("Налаштування профілю").count();
+  await setRules(rules);
+  assert.equal(setup, 0, "відмова читання показує реєстрацію нового майстра");
+  assert.deepEqual(kept, [7, "Манікюр"], "відмова читання затерла налаштування або послуги");
+  await p3.getByText("Манікюр").first().waitFor({ timeout: 20000 });
+  step("база відмовляє в читанні → нічого не затерто, послуги підтягнулись самі");
+
   assert.deepEqual(errors, [], "помилки JS у застосунку");
   console.log("ONBOARDING E2E OK");
 } catch (e) {
