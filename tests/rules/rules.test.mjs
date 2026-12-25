@@ -321,6 +321,9 @@ await t("student un-hides hidden review", X, () => set(R(S1, "instructors/inst1/
 await t("instructor saves currency USD", A, () => update(R(I1, "instructors/inst1/admin_settings"), { currency: "USD", workStart: 9, workEnd: 18 }));
 await t("instructor saves currency CHF", A, () => update(R(I1, "instructors/inst1/admin_settings"), { currency: "CHF" }));
 await t("instructor saves unknown currency", X, () => update(R(I1, "instructors/inst1/admin_settings"), { currency: "XYZ" }));
+for (const tz of ["Europe/Warsaw", "America/Port-au-Prince", "America/Argentina/Buenos_Aires", "UTC"]) await t(`instructor saves time zone ${tz}`, A, () => update(R(I1, "instructors/inst1/admin_settings"), { timeZone: tz }));
+await t("instructor saves time zone with markup", X, () => update(R(I1, "instructors/inst1/admin_settings"), { timeZone: "<b>Kyiv</b>" }));
+await t("student changes master time zone", X, () => set(R(S1, "instructors/inst1/admin_settings/timeZone"), "Europe/Warsaw"));
 await t("student changes master currency", X, () => set(R(S1, "instructors/inst1/admin_settings/currency"), "EUR"));
 await t("anonymous reads currency", A, () => get(R(anon, "instructors/inst1/admin_settings/currency")));
 // Передоплата: посилання майстра на оплату — лише https; клієнт сам статус оплати не ставить

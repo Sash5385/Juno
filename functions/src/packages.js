@@ -1,12 +1,11 @@
 // Пакети (абонементи): списання і повернення.
 // Частина Cloud Functions (точка входу — functions/index.js).
-const { iRef } = require("./base");
+const { iRef, localDateKey, tzOf } = require("./base");
 const { pushAdmin } = require("./notify");
 
 // ── Пакети (абонементи) клієнта: users/{uid}/packages/{pid} = { name, total, expiresAt, serviceIds, uses: {ключ: ts} }.
 // Залишок = total − кількість uses; запис за пакетом списує ключ (id запису, а при перенесенні — ключ старого запису,
 // packageUseId), скасування його прибирає. Пише лише сервер (клієнт пакети читає, але змінити не може) — ідемпотентно.
-const kyivDay = (ms) => new Date(ms).toLocaleDateString("sv-SE", { timeZone: "Europe/Kyiv" });
 
 async function consumePackage(iid, uid, bookingId, b) {
   let wantKey = b.rescheduledFrom && b.packageUseId ? String(b.packageUseId) : bookingId;
@@ -29,12 +28,13 @@ async function consumePackage(iid, uid, bookingId, b) {
   const pRef = iRef(iid, `users/${uid}/packages/${b.packageId}`);
   let reason = null;
   const useKey = wantKey;
+  const tz = await tzOf(iid);
   const res = await pRef.transaction((cur) => {
     reason = null;
     if (cur === null) return cur; // ще не в кеші — SDK повторить зі справжнім значенням
     const uses = cur.uses || {};
     const used = Object.keys(uses).filter((k) => k !== useKey).length;
-    if (cur.expiresAt && b.date && b.date > kyivDay(cur.expiresAt)) reason = "термін пакета минув";
+    if (cur.expiresAt && b.date && b.date > localDateKey(cur.expiresAt, tz)) reason = "термін пакета минув";
     else if (used >= (Number(cur.total) || 0)) reason = "у пакеті не лишилось записів";
     else if (Array.isArray(cur.serviceIds) && cur.serviceIds.length && !cur.serviceIds.includes(b.serviceId)) reason = "пакет не діє на цю послугу";
     if (reason) return undefined;
@@ -66,4 +66,4 @@ async function releasePackage(iid, uid, bookingId, b) {
 }
 
 // Для інших модулів functions/src
-Object.assign(exports, { consumePackage, kyivDay, releasePackage });
+Object.assign(exports, { consumePackage, releasePackage });

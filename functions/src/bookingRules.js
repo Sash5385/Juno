@@ -1,6 +1,6 @@
 // Перевірка нового запису клієнта: ціна, підробки, ліміти.
 // Частина Cloud Functions (точка входу — functions/index.js).
-const { BOOKINGS_PER_DAY, admin, bookingRange, db, hitRate, iRef, slotIdAt, t } = require("./base");
+const { BOOKINGS_PER_DAY, admin, bookingRange, db, hitRate, iRef, localDateKey, slotIdAt, t, tzOf } = require("./base");
 
 // Антиспам гостьових записів (без реєстрації): на номер — 3 на добу, анонімний гість — 2 на добу,
 // усіх гостьових записів у майстра — не більше 20 за годину (захист від масового флуду ботами)
@@ -107,7 +107,7 @@ async function rejectStudentBookingReason(iid, uid, b, { group = false } = {}) {
     if (guest === "anon" && (await hitRate(iid, uid, "anon", 24 * 3600000)) > ANON_PER_DAY) return "rate-limit";
     if ((await hitRate(iid, "_guests", "bk", 3600000)) > GUESTS_PER_HOUR) return "rate-limit";
   }
-  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Kiev" }).format(new Date());
+  const today = localDateKey(Date.now(), await tzOf(iid));
   if (b.date < today) return "past-date";
   const r = bookingRange(b);
   if (!r) return "bad-range";

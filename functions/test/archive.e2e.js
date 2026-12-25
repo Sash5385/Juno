@@ -96,6 +96,39 @@ const val = async (p) => (await db.ref(`instructors/${I}/${p}`).get()).val();
   check("future personal event marked reminderSent", (await val("bookings/personal/now1/reminderSent")) === true);
   check("old personal event untouched", !(await val("bookings/personal/old/reminderSent")));
 
+  console.log("── часовий пояс салону (admin_settings/timeZone)");
+  const NY = "America/New_York", inNY = (ms) => ({
+    date: new Date(ms).toLocaleDateString("sv-SE", { timeZone: NY }),
+    time: new Date(ms).toLocaleTimeString("uk", { timeZone: NY, hour: "2-digit", minute: "2-digit", hour12: false }),
+  });
+  const nySoon = inNY(Date.now() + 110 * 60000), kyivSoon = kyiv(Date.now() + 110 * 60000);
+  const tpl = { id: "t1", trigger: "auto_reminder", active: true, reminderHours: 2, title: "Нагадування", body: "Запис о {час}" };
+  // «Etc/GMT-3» = UTC+3: підбираємо пояс, де зараз 11-та, і сусідній, де 12-та
+  const etc = (hour) => { const o = hour - new Date().getUTCHours(); return o === 0 ? "Etc/GMT" : `Etc/GMT${o > 0 ? "-" : "+"}${Math.abs(o)}`; };
+  const bday = (tz) => ({
+    admin_settings: { timeZone: tz },
+    admin_data: { templates: [{ id: "b1", trigger: "auto_birthday", active: true, title: "Вітаємо", body: "З днем народження" }] },
+    users: { u1: { profile: { name: "Оля", birthday: new Date().toLocaleDateString("sv-SE", { timeZone: tz }) } } },
+  });
+  await db.ref("instructors").update({
+    ny: {
+      admin_settings: { timeZone: NY }, admin_data: { templates: [tpl] }, activeStudents: { u1: true }, users: { u1: { profile: { name: "Оля" } } },
+      bookings: {
+        u1: { here: { ...nySoon, status: "confirmed" }, kyiv: { ...kyivSoon, status: "confirmed" } },
+        personal: { p: { ...nySoon, status: "personal", reminderHours: 3 } },
+      },
+    },
+    at11: bday(etc(11)), at12: bday(etc(12)),
+  });
+  await run(fns.sendLessonReminders);
+  await run(fns.sendPersonalEventReminders);
+  await run(fns.sendRebookReminders);
+  const get = async (p) => (await db.ref(`instructors/${p}`).get()).val();
+  check("нагадування «за 2 год» — за годинником Нью-Йорка", (await get("ny/sentReminders/u1/here/r2")) === true);
+  check("той самий час за Києвом — не нагадуємо", !(await get("ny/sentReminders/u1/kyiv")));
+  check("особиста подія — за годинником Нью-Йорка", (await get("ny/bookings/personal/p/reminderSent")) === true);
+  check("щоденні вітання: лише там, де зараз 11-та", !!(await get("at11/users/u1/bdaySent")) && !(await get("at12/users/u1/bdaySent")));
+
   console.log(failed ? `\n${failed} FAILED` : "\nALL PASS");
   process.exit(failed ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

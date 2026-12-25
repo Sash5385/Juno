@@ -54,6 +54,7 @@ const Loader = () => (
 );
 
 import { setCurrency } from "./currency";
+import { deviceTz } from "./tz";
 import { TAB_IDS, TAB_ICON, navAccentOf, navPrimaryOf, navVisibleOf, navPlusOf, useNavLocal } from "./navTabs";
 import { BG, BG_DEEP, SURFACE, SURF_HI, SURF_LO, BORDER, TEXT, DIM, FAINT, ACCENT, ACC_HI, GREEN, BLUE, GOLD, SO } from "./theme.js";
 
@@ -1009,7 +1010,7 @@ function AdminApp({ adminUser, ws, onWs }) {
           dateOverrides: Array.isArray(d.dateOverrides)  ? d.dateOverrides : s.dateOverrides,
         }));
       }
-      if (!d || d.workStart === undefined) setSettings(s => ({ ...s, ...CLEAN_START_SETTINGS }));
+      if (!d || d.workStart === undefined) setSettings(s => ({ ...s, ...CLEAN_START_SETTINGS, timeZone: s.timeZone || deviceTz() })); // новий акаунт — пояс телефону майстра
       setSettingsLoaded(true);
     }).catch(() => setSettingsLoaded(true));
   }, [adminUser]);
@@ -1022,6 +1023,7 @@ function AdminApp({ adminUser, ws, onWs }) {
     settingsSyncTimer.current = setTimeout(() => {
       update(iRef( 'admin_settings'), {
         currency:        settings.currency        ?? "UAH",
+        ...(settings.timeZone ? { timeZone: settings.timeZone } : {}), // не вибрано — сервер рахує за Києвом
         lunchEnabled:    settings.lunchEnabled    ?? true,
         lunchStart:      settings.lunchStart      ?? 12,
         lunchEnd:        settings.lunchEnd        ?? 13,

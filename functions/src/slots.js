@@ -1,9 +1,8 @@
 // Розклад: VIP, автовідкриття, слоти без запису, звільнені слоти.
 // Частина Cloud Functions (точка входу — functions/index.js).
-const { admin, bookingRange, db, fmtDateLong, iRef, isLicenseReadonly, kyivLocalToMs, listInstructorIds, loadFutureBookings, loadGated, loadInst, normLang, onSchedule, onValueWritten, t, tr, yesterdayKey } = require("./base");
+const { admin, bookingRange, db, fmtDateLong, iRef, isLicenseReadonly, isQuietHour, listInstructorIds, loadFutureBookings, loadGated, loadInst, localDateKey, localToMs, normLang, onSchedule, onValueWritten, t, tr, tzOf, yesterdayKey } = require("./base");
 const { getActiveTemplateRaw, hasTplTrigger, pushAdmin, pushStudent, renderTemplateBody, saveNotification, sendActiveTemplates } = require("./notify");
 const { slotsRootOf } = require("./slotOps");
-const { kyivDay } = require("./packages");
 
 // Runs every hour — unlocks VIP slots within 48h and sends push to all non-VIP students
 exports.unlockVipSlots = onSchedule("every 1 hours", async () => {
@@ -17,6 +16,7 @@ exports.unlockVipSlots = onSchedule("every 1 hours", async () => {
 
     if (isLicenseReadonly(inst?.license)) continue;
     const slotsData = inst?.timeslots || {};
+    const tz = await tzOf(iid);
     const updates = {};
     let unlocked = false;
 
@@ -26,7 +26,7 @@ exports.unlockVipSlots = onSchedule("every 1 hours", async () => {
         if (!slot.vipOnly || slot.available === false) continue;
         const time = slot.time;
         if (!time) continue;
-        const slotMs = kyivLocalToMs(date, time);
+        const slotMs = localToMs(date, time, tz);
         if (slotMs > now && slotMs <= threshold) {
           updates[`timeslots/${date}/${slotId}/vipOnly`] = false;
           unlocked = true;
@@ -96,10 +96,10 @@ async function autoOpenSlotsFor(iid, today) {
 exports.autoOpenSlots = onSchedule(
   { schedule: "every day 04:30", timeZone: "Europe/Kyiv", region: "europe-west1", timeoutSeconds: 540, memory: "512MiB" },
   async () => {
-    const today = kyivDay(Date.now());
+    const now = Date.now();
     let touched = 0;
     for (const iid of await listInstructorIds()) {
-      try { touched += await autoOpenSlotsFor(iid, today); } catch (e) { console.error("autoOpenSlots", iid, e); }
+      try { touched += await autoOpenSlotsFor(iid, localDateKey(now, await tzOf(iid))); } catch (e) { console.error("autoOpenSlots", iid, e); }
     }
     console.log(`autoOpenSlots: оновлено календарів — ${touched}`);
   }
@@ -137,9 +137,9 @@ async function strikeOrphan(iid, uid, now) {
 }
 async function releaseOrphanSlotsRun(now = Date.now()) {
   const all = (await db.ref("system/slotClaims").get()).val() || {};
-  const today = new Date(now).toLocaleDateString("sv-SE", { timeZone: "Europe/Kyiv" });
   let freedTotal = 0, checked = 0;
   for (const [iid, claims] of Object.entries(all)) {
+    const today = localDateKey(now, await tzOf(iid));
     let freed = 0;
     for (const [key, c] of Object.entries(claims || {})) {
       if (checked >= 500) break;
@@ -191,10 +191,7 @@ exports.onSlotFreed = onValueWritten(
     if (enabledSnap.exists() && enabledSnap.val() === false) return;
 
     // Тільки найближчі 10 днів
-    const slotDate = new Date(date + "T00:00:00");
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const diffDays = Math.round((slotDate - today) / 86400000);
+    const diffDays = Math.round((Date.parse(date) - Date.parse(localDateKey(Date.now(), await tzOf(iid)))) / 86400000);
     if (diffDays < 0 || diffDays > 10) return;
 
     const time = after.time;
@@ -234,10 +231,7 @@ exports.onMasterSlotFreed = onValueWritten(
     const enabledSnap = await iRef(iid, "admin_settings/slotFreedPushEnabled").get();
     if (enabledSnap.exists() && enabledSnap.val() === false) return;
 
-    const slotDate = new Date(date + "T00:00:00");
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const diffDays = Math.round((slotDate - today) / 86400000);
+    const diffDays = Math.round((Date.parse(date) - Date.parse(localDateKey(Date.now(), await tzOf(iid)))) / 86400000);
     if (diffDays < 0 || diffDays > 10) return;
     const time = after.time;
     if (!time) return;
@@ -262,14 +256,11 @@ exports.onMasterSlotFreed = onValueWritten(
 exports.flushSlotFreedQueue = onSchedule(
   { schedule: "every 1 minutes", region: "europe-west1" },
   async () => {
-    // Тихі години 23:00–6:00 за Києвом
-    const kyivHour = parseInt(new Date().toLocaleString("uk", { timeZone: "Europe/Kiev", hour: "2-digit", hour12: false }), 10);
-    if (kyivHour >= 23 || kyivHour < 6) return;
-
     const now = Date.now();
 
     for (const iid of await listInstructorIds()) {
       try {
+      if (isQuietHour(now, await tzOf(iid))) continue; // тихі години 23:00–6:00 за часом салону
       const inst = await loadGated(iid, ["slotFreedQueue"], ["license", "studentTokens", "lastSlotNotif", "users", "staff", "admin_settings/profile"]);
 
       if (isLicenseReadonly(inst?.license)) continue;

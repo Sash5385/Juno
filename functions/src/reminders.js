@@ -1,6 +1,6 @@
 // Нагадування: візити, повторний запис, особисті події, push-задачі, нотатки дня.
 // Частина Cloud Functions (точка входу — functions/index.js).
-const { admin, fmtDateLong, iRef, isLicenseReadonly, kyivDateKey, kyivLocalToMs, listInstructorIds, loadGated, loadInst, normLang, onSchedule, onValueCreated, remindable, studentLang, t, tr } = require("./base");
+const { admin, fmtDateLong, iRef, isLicenseReadonly, isQuietHour, listInstructorIds, loadGated, loadInst, localDateKey, localMinutes, localToMs, normLang, onSchedule, onValueCreated, remindable, studentLang, t, tr, tzOf } = require("./base");
 const { hasTplTrigger, pushAdmin, pushMaster, pushStudent, reminderHoursOf, saveNotification, sendActiveTemplates } = require("./notify");
 
 // Кожні 5 хв: нагадування за 24 год і за 2 год до запису. Раніше запуск був раз на годину з
@@ -10,16 +10,14 @@ exports.sendLessonReminders = onSchedule(
   { schedule: "every 5 minutes", region: "europe-west1" },
   async () => {
     const now = Date.now();
-    const kyivHour = parseInt(
-      new Date().toLocaleString("uk", { timeZone: "Europe/Kiev", hour: "2-digit", hour12: false }), 10
-    );
-
 
     for (const iid of await listInstructorIds()) {
       try {
       // Акаунт з індексом remind_idx читає лише вікно дат; без індексу — повне читання (і заодно будує індекс)
+      const tz = await tzOf(iid);
+      const quiet = isQuietHour(now, tz);
       const ready = (await iRef(iid, "remindIdxReady").get()).val() === true;
-      const c = ready ? await remindCandidatesIndexed(iid, now) : await remindCandidatesFull(iid);
+      const c = ready ? await remindCandidatesIndexed(iid, now, tz) : await remindCandidatesFull(iid, tz);
       if (!c || !c.list.length || isLicenseReadonly(c.license)) continue;
       // Шаблони майстра: масив є — нагадування лише за активними шаблонами (вимкнений = не надсилається)
       const { tplList, sentOf, langOf, earlierOf } = c;
@@ -30,7 +28,7 @@ exports.sendLessonReminders = onSchedule(
           if (!b || b.status === "cancelled" || b.cancelledBy) continue;
           if (!b.date || !b.time) continue;
 
-          const lessonMs = kyivLocalToMs(b.date, b.time);
+          const lessonMs = localToMs(b.date, b.time, tz);
           const diffMs = lessonMs - now;
           const sent = sentOf(uid, bookingId);
           const L = normLang(langOf(uid));
@@ -59,7 +57,7 @@ exports.sendLessonReminders = onSchedule(
             if (sent[key]) continue;
             // ≥12 год: вікно 1 год і не в тихі години (23:00–6:00); менше — вікно 15 хв, завжди
             const inWindow = H >= 12
-              ? !(kyivHour >= 23 || kyivHour < 6) && diffMs >= (H - 1) * 3600000 && diffMs <= H * 3600000
+              ? !quiet && diffMs >= (H - 1) * 3600000 && diffMs <= H * 3600000
               : diffMs >= H * 3600000 - 15 * 60000 && diffMs <= H * 3600000;
             if (!inWindow) continue;
             const usedTpl = tplList ? await sendActiveTemplates(iid, uid, "auto_reminder", reminderVars, (x) => reminderHoursOf(x) === H).catch(() => false) : false;
@@ -81,13 +79,13 @@ exports.sendLessonReminders = onSchedule(
   }
 );
 
-const bookingEarlier = (bks, bookingId, lessonMs) => Object.entries(bks || {}).some(([id2, o]) => id2 !== bookingId && o && o.date && o.time && o.status !== "cancelled" && !o.cancelledBy && kyivLocalToMs(o.date, o.time) < lessonMs);
+const bookingEarlier = (bks, bookingId, lessonMs, tz) => Object.entries(bks || {}).some(([id2, o]) => id2 !== bookingId && o && o.date && o.time && o.status !== "cancelled" && !o.cancelledBy && localToMs(o.date, o.time, tz) < lessonMs);
 
 // Старий шлях (акаунт ще без індексу): повне читання, як раніше; заодно будує remind_idx і ставить remindIdxReady.
-async function remindCandidatesFull(iid) {
+async function remindCandidatesFull(iid, tz) {
   const inst = await loadGated(iid, ["activeStudents", "studentTokens"], ["license", "sentReminders", "admin_data/templates", "bookings", "bookings_by_phone", "users"]);
   if (!inst || !Object.keys(inst).length) return null;
-  const fromDay = kyivDateKey(Date.now() - 86400000);
+  const fromDay = localDateKey(Date.now() - 86400000, tz);
   const idx = { remindIdxReady: true };
   for (const [uid, bks] of Object.entries(inst.bookings || {})) {
     for (const [id, b] of Object.entries(bks || {})) if (remindable(uid, b) && b.date >= fromDay) idx[`remind_idx/${b.date}/${uid}/${id}`] = true;
@@ -114,13 +112,13 @@ async function remindCandidatesFull(iid) {
     tplList: Array.isArray(inst.admin_data?.templates) ? inst.admin_data.templates : null,
     sentOf: (uid, id) => inst.sentReminders?.[uid]?.[id] || {},
     langOf: (uid) => inst.users?.[uid]?.lang,
-    earlierOf: async (uid, id, ms) => bookingEarlier(byUid[uid], id, ms),
+    earlierOf: async (uid, id, ms) => bookingEarlier(byUid[uid], id, ms, tz),
   };
 }
 
 // Новий шлях: лише вікно дат індексу (вчора … +7 діб — найдовше нагадування 168 год) і точкові читання.
-async function remindCandidatesIndexed(iid, now) {
-  const from = kyivDateKey(now - 86400000), to = kyivDateKey(now + 169 * 3600000);
+async function remindCandidatesIndexed(iid, now, tz) {
+  const from = localDateKey(now - 86400000, tz), to = localDateKey(now + 169 * 3600000, tz);
   const win = (await iRef(iid, "remind_idx").orderByKey().startAt(from).endAt(to).get()).val();
   if (!win) return null;
   const refs = [];
@@ -156,7 +154,7 @@ async function remindCandidatesIndexed(iid, now) {
     langOf: (uid) => lang[uid],
     // «Перший візит» — рідкісна перевірка: лише тут читаємо всі записи клієнта і чи є в нього архів
     earlierOf: async (uid, id, ms) => {
-      if (bookingEarlier((await iRef(iid, `bookings/${uid}`).get()).val(), id, ms)) return true;
+      if (bookingEarlier((await iRef(iid, `bookings/${uid}`).get()).val(), id, ms, tz)) return true;
       return (await iRef(iid, `bookings_archive/${uid}`).limitToFirst(1).get()).exists();
     },
   };
@@ -167,14 +165,17 @@ async function remindCandidatesIndexed(iid, now) {
 // [0, reminderHours] само по собі не ширше за 15/30 хв, і перевірка раз на
 // 15 хв (як було раніше) регулярно повністю проскакувала його між двома
 // тіками, залежно від фази — нагадування мовчки не приходило.
-// Щодня о 11:00 за Києвом: клієнтам, яким «пора» повторити послугу (service.rebookDays), надсилаємо м'яке нагадування
+// Щодня об 11:00 за часом салону (запуск щогодини, спрацьовує той, у кого зараз 11-та): клієнтам, яким «пора» повторити послугу (service.rebookDays), надсилаємо м'яке нагадування
 const { findRebookDue, findWinbackDue, findBirthdays } = require("../rebook");
 exports.sendRebookReminders = onSchedule(
-  { schedule: "0 11 * * *", timeZone: "Europe/Kyiv", region: "europe-west1" },
+  { schedule: "0 * * * *", timeZone: "Europe/Kyiv", region: "europe-west1" },
   async () => {
-    const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Kyiv" });
+    const now = Date.now();
     for (const iid of await listInstructorIds()) {
       try {
+      const tz = await tzOf(iid);
+      if (Math.floor(localMinutes(now, tz) / 60) !== 11) continue;
+      const today = localDateKey(now, tz);
       // Спершу дешеві вузли; записи й клієнтів читаємо, лише якщо є що надсилати (інтервал у послуг або активні шаблони)
       const inst = await loadInst(iid, ["license", "admin_data/services", "admin_data/templates"]);
       if (isLicenseReadonly(inst?.license)) continue;
@@ -218,8 +219,9 @@ exports.sendPersonalEventReminders = onSchedule(
 
     for (const iid of await listInstructorIds()) {
       try {
+      const tz = await tzOf(iid);
       // Лише майбутні події (з сьогодні), а не вся історія особистих подій — щохвилинний запуск
-      const personal = (await iRef(iid, "bookings/personal").orderByChild("date").startAt(kyivDateKey(now)).get()).val();
+      const personal = (await iRef(iid, "bookings/personal").orderByChild("date").startAt(localDateKey(now, tz)).get()).val();
       if (!personal) continue;
       if (isLicenseReadonly((await iRef(iid, "license").get()).val())) continue;
 
@@ -228,7 +230,7 @@ exports.sendPersonalEventReminders = onSchedule(
         if (!ev || ev.status !== "personal" || ev.reminderSent || !ev.reminderHours) continue;
         if (!ev.date || !ev.time) continue;
 
-        const startMs = kyivLocalToMs(ev.date, ev.time);
+        const startMs = localToMs(ev.date, ev.time, tz);
         const diffMs = startMs - now;
         if (diffMs <= 0) continue; // подія вже почалась
 
@@ -312,20 +314,16 @@ exports.onPushTask = onValueCreated(
   }
 );
 // Кожну хвилину: пуш-нагадування по нотатках дня з увімкненим дзвіночком (notify:true).
-// Спрацьовує один раз, рівно в хвилину початку інтервалу (startMin), за київським часом.
+// Спрацьовує один раз, рівно в хвилину початку інтервалу (startMin), за часом салону.
 exports.flushDayNoteReminders = onSchedule(
   { schedule: "every 1 minutes", region: "europe-west1" },
   async () => {
-    const now = new Date();
-    const kyivParts = new Intl.DateTimeFormat("en-CA", {
-      timeZone: "Europe/Kiev", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false,
-    }).formatToParts(now).reduce((acc, p) => { acc[p.type] = p.value; return acc; }, {});
-    const dateStr = `${kyivParts.year}-${kyivParts.month}-${kyivParts.day}`;
-    const nowMin = parseInt(kyivParts.hour, 10) * 60 + parseInt(kyivParts.minute, 10);
-
+    const now = Date.now();
 
     for (const iid of await listInstructorIds()) {
       try {
+      const tz = await tzOf(iid);
+      const dateStr = localDateKey(now, tz), nowMin = localMinutes(now, tz);
       const inst = await loadGated(iid, [`dayNotes/${dateStr}/notes`], ["license"]);
 
       if (isLicenseReadonly(inst?.license)) continue;

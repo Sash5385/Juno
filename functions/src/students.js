@@ -1,6 +1,6 @@
 // Клієнти: реєстрація, злиття з карткою гостя, пробна ліцензія.
 // Частина Cloud Functions (точка входу — functions/index.js).
-const { admin, bookingRange, iRef, kyivLocalToMs, onValueCreated, onValueWritten, t } = require("./base");
+const { admin, bookingRange, iRef, localToMs, onValueCreated, onValueWritten, t, tzOf } = require("./base");
 const { buildAdminLink, pushAdmin, sendActiveTemplates } = require("./notify");
 
 // Нормалізує телефон до самих цифр для порівняння (+380 67 123-45-67 -> 380671234567)
@@ -105,7 +105,7 @@ exports.guardStudentReview = onValueWritten(
     const { iid, uid, rid } = event.params;
     const r = bookingRange((await iRef(iid, `bookings/${uid}/${rid}`).get()).val());
     if (!r) return;
-    const end = kyivLocalToMs(r.date, `${Math.floor(r.start / 60)}:${r.start % 60}`) + r.dur * 60000;
+    const end = localToMs(r.date, `${Math.floor(r.start / 60)}:${r.start % 60}`, await tzOf(iid)) + r.dur * 60000;
     if (!(end > Date.now())) return;
     await event.data.after.ref.remove();
     console.warn(`guardStudentReview: removed early review iid=${iid} uid=${uid} rid=${rid}`);

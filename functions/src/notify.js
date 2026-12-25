@@ -1,14 +1,14 @@
 // Сповіщення: push клієнту/майстру/персоналу, тексти сповіщень, шаблони повідомлень.
 // Частина Cloud Functions (точка входу — functions/index.js).
-const { LOCALE, MSGS_PER_10MIN, admin, fmtDateLong, hitRate, iRef, normLang, staffLang, studentLang, t, textFor, tgSendToStudent, tr } = require("./base");
+const { LOCALE, MSGS_PER_10MIN, admin, fmtDateLong, hitRate, iRef, normLang, staffLang, studentLang, t, textFor, tgSendToStudent, tr, tzOf } = require("./base");
 
 // Хелпер: зберегти сповіщення в RTDB для студента
 async function saveNotification(iid, uid, title, body, type = "system") {
   const L = await studentLang(iid, uid);
   title = await tr(iid, textFor(title, L), L); body = await tr(iid, textFor(body, L), L);
-  const ts = Date.now();
-  const time = new Date(ts).toLocaleTimeString(LOCALE[L], { hour: "2-digit", minute: "2-digit" });
-  const date = new Date(ts).toLocaleDateString(LOCALE[L], { day: "2-digit", month: "2-digit", year: "numeric" });
+  const ts = Date.now(), timeZone = await tzOf(iid); // сервер живе в UTC — час пишемо за салоном
+  const time = new Date(ts).toLocaleTimeString(LOCALE[L], { timeZone, hour: "2-digit", minute: "2-digit" });
+  const date = new Date(ts).toLocaleDateString(LOCALE[L], { timeZone, day: "2-digit", month: "2-digit", year: "numeric" });
   await iRef(iid, `notifications/${uid}`).push({ title, body, type, ts, time, date }).catch(() => {});
 }
 
@@ -236,7 +236,7 @@ async function sendActiveTemplates(iid, uid, triggerId, vars = {}, filterFn = nu
     const body = salonWelcome && WELCOME_DEFAULTS_UK.includes(tpl.body) ? WELCOME_SALON_UK : tpl.body;
     const text = await tr(iid, renderTemplateBody(t(L, body), fullVars, curSym), L);
     const tplTitle = t(L, tpl.title || "Повідомлення");
-    const time = new Date().toLocaleTimeString(LOCALE[L], { hour: "2-digit", minute: "2-digit" });
+    const time = new Date().toLocaleTimeString(LOCALE[L], { timeZone: await tzOf(iid), hour: "2-digit", minute: "2-digit" });
     const ts = Date.now();
     // channel:"push" — шаблон налаштований як лише сповіщення, без запису в чат.
     let chatSent = false;

@@ -36,6 +36,8 @@ import { useMosaicSwitch, MosaicOverlay } from "../mosaic";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 import { cur as curSym, CURRENCIES, currencyName } from "../currency";
+import { normTz, deviceTz, tzCity, tzList, tzOffsetLabel, tzOffsetMin } from "../tz";
+import { getLang } from "../i18n";
 import { LEGAL_READY } from "../legal.js";
 
 const DAY_NAMES = ["Пн","Вт","Ср","Чт","Пт","Сб","Нд"];
@@ -875,6 +877,8 @@ select{color-scheme:dark}
   const [showHint, setShowHint] = useState(false);
   const [curSheet, setCurSheet] = useState(false); // вікно «Інша валюта» з пошуком
   const [curQ, setCurQ] = useState("");
+  const [tzSheet, setTzSheet] = useState(false); // вікно «Часовий пояс» з пошуком
+  const [tzQ, setTzQ] = useState("");
   const switchSection = (id) => { setActive(id); setShowHint(false); };
   const license = useLicense(auth.currentUser?.uid);
   const canPackages = useFeature("packages"); // пакети записів — тариф Про
@@ -1618,6 +1622,21 @@ select{color-scheme:dark}
                 );
               })()}
             </RowBlock>
+            <RowBlock color={BLUE} label="Часовий пояс" hint="За ним надходять нагадування клієнтам і рахується строк передоплати">
+              {(() => {
+                const tz = normTz(settings.timeZone), dev = deviceTz();
+                const differs = tzOffsetMin(dev) !== tzOffsetMin(tz);
+                return (
+                  <>
+                    <div style={{display:"flex",gap:6}}>
+                      <Chip equal label={`${tzCity(tz, getLang())} · ${tzOffsetLabel(tz)} ▾`} ariaLabel="Змінити часовий пояс" active onClick={()=>{ setTzQ(""); setTzSheet(true); }}/>
+                      {differs && <Chip equal label={`${tzCity(dev, getLang())} · ${tzOffsetLabel(dev)}`} ariaLabel="Вибрати пояс телефону" onClick={()=>upd("timeZone", dev)}/>}
+                    </div>
+                    {differs && <div style={{fontSize:11,color:GOLD,marginTop:7,lineHeight:1.35}}>Телефон в іншому часовому поясі. Якщо салон там само — виберіть другу кнопку.</div>}
+                  </>
+                );
+              })()}
+            </RowBlock>
           </div>
           <Row compact last color={svColor(settings.showHelpBtn !== false)} label="Кнопка підказок «?»" hint="Показувати кнопку довідника у верхньому правому куті розкладу">
             <Toggle color={svColor(settings.showHelpBtn !== false)} on={settings.showHelpBtn !== false} onChange={v=>upd("showHelpBtn",v)}/>
@@ -2040,6 +2059,35 @@ select{color-scheme:dark}
                       <span style={{flex:1,minWidth:0}}>
                         <span style={{display:"block",fontSize:13.5,fontWeight:700,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{c.name}</span>
                         <span style={{display:"block",fontSize:11.5,color:"rgba(255,255,255,0.55)"}}>{c.code}</span>
+                      </span>
+                      {on && <span style={{color:"#60a5fa",fontWeight:900}}>✓</span>}
+                    </button>
+                  );
+                })}
+            </div>
+          </div>
+        </div>, document.body)}
+      {tzSheet && createPortal(
+        <div onClick={()=>setTzSheet(false)} style={{position:"fixed",inset:0,zIndex:3000,background:"rgba(0,0,0,0.55)",display:"flex",alignItems:"flex-end",justifyContent:"center"}}>
+          <div onClick={e=>e.stopPropagation()} role="dialog" aria-label="Часовий пояс" style={{width:"100%",maxWidth:520,maxHeight:"78vh",display:"flex",flexDirection:"column",padding:"14px 14px calc(14px + env(safe-area-inset-bottom, 0px))",borderRadius:"22px 22px 0 0",background:"rgba(22,26,40,0.98)",border:"1px solid rgba(255,255,255,0.14)",boxShadow:"0 -12px 30px rgba(0,0,0,0.5)"}}>
+            <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",marginBottom:10}}>
+              <div style={{fontSize:12,fontWeight:800,letterSpacing:1,color:"rgba(255,255,255,0.55)",textTransform:"uppercase"}}>Часовий пояс</div>
+              <button onClick={()=>setTzSheet(false)} aria-label="Закрити" style={{width:32,height:32,padding:0,border:"none",background:"none",cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center"}}><MetalIcon name="cross" size={28}/></button>
+            </div>
+            <input autoFocus value={tzQ} onChange={e=>setTzQ(e.target.value)} placeholder="Пошук: Варшава, Berlin, GMT+1…"
+              style={{width:"100%",boxSizing:"border-box",padding:"11px 13px",borderRadius:12,border:"1px solid rgba(255,255,255,0.14)",background:"rgba(0,0,0,0.25)",color:"#fff",fontSize:14,fontFamily:"inherit",outline:"none",marginBottom:10}}/>
+            <div style={{overflowY:"auto",display:"flex",flexDirection:"column",gap:4}}>
+              {tzList().map(tz => ({ tz, name: tzCity(tz, getLang()), off: tzOffsetLabel(tz) }))
+                .filter(c => { const q = tzQ.trim().toLowerCase(); return !q || c.tz.toLowerCase().replace(/_/g," ").includes(q) || c.name.toLowerCase().includes(q) || c.off.toLowerCase().includes(q); })
+                .map(c => {
+                  const on = normTz(settings.timeZone) === c.tz;
+                  return (
+                    <button key={c.tz} onClick={()=>{ upd("timeZone", c.tz); setTzSheet(false); }} style={{display:"flex",alignItems:"center",gap:10,padding:"10px 12px",borderRadius:12,cursor:"pointer",fontFamily:"inherit",textAlign:"left",color:"#eef0f7",
+                      background:on?"rgba(96,165,250,0.18)":"rgba(255,255,255,0.04)",border:`1px solid ${on?"rgba(96,165,250,0.55)":"rgba(255,255,255,0.08)"}`}}>
+                      <span style={{width:70,flexShrink:0,fontSize:12.5,fontWeight:900,textAlign:"center"}}>{c.off}</span>
+                      <span style={{flex:1,minWidth:0}}>
+                        <span style={{display:"block",fontSize:13.5,fontWeight:700,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{c.name}</span>
+                        <span style={{display:"block",fontSize:11.5,color:"rgba(255,255,255,0.55)"}}>{c.tz}</span>
                       </span>
                       {on && <span style={{color:"#60a5fa",fontWeight:900}}>✓</span>}
                     </button>

@@ -1,7 +1,7 @@
 // Передоплата 50% за посиланням майстра (Monobank/LiqPay). Ключів еквайрингу не зберігаємо:
 // клієнт платить за посиланням, майстер позначає оплату в записі (payStatus 'paid').
 // Неоплачений запис знімає cancelUnpaidBookings після строку payDueAt.
-const { db, iRef, kyivLocalToMs, onSchedule } = require("./base");
+const { db, iRef, localToMs, onSchedule, validTz } = require("./base");
 
 const HOUR = 3600000, MIN = 60000;
 const LINK_RE = /^https:\/\/\S{4,}$/;
@@ -43,7 +43,7 @@ async function prepayFieldsFor(iid, uid, after, now = Date.now()) {
   }
   const amount = prepayAmount(price);
   if (!amount) return null;
-  const visit = kyivLocalToMs(after.date, after.time);
+  const visit = localToMs(after.date, after.time, validTz(st.timeZone));
   if (!Number.isFinite(visit)) return null;
   return { payStatus: "awaiting", prepayAmount: amount, payDueAt: payDueAt(now, visit) };
 }

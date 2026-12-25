@@ -1,6 +1,6 @@
 // Видалення акаунтів і passkey.
 // Частина Cloud Functions (точка входу — functions/index.js).
-const { VENDOR_EMAIL, admin, db, iRef, onRequest, onValueCreated } = require("./base");
+const { VENDOR_EMAIL, admin, db, iRef, localDateKey, onRequest, onValueCreated, tzOf } = require("./base");
 const { freeBookingSlots } = require("./slotOps");
 const { BACKUP_BUCKET } = require("./ops");
 
@@ -8,7 +8,7 @@ const STUDENT_NODES = ["bookings", "bookings_archive", "chats", "chatMeta", "not
 
 async function deleteStudentData(iid, uid) {
   // 1) скасовуємо майбутні записи й звільняємо слоти
-  const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Kyiv" });
+  const today = localDateKey(Date.now(), await tzOf(iid));
   const bookings = (await iRef(iid, `bookings/${uid}`).get()).val() || {};
   for (const b of Object.values(bookings)) {
     if (!b || b.status === "cancelled" || b.cancelledBy || !b.date || b.date < today) continue;

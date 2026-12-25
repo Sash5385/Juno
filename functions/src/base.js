@@ -17,28 +17,54 @@ const OFFER_WINDOW_MS = 30 * 60 * 1000; // 30 хвилин
 // Хелпер: перевести "YYYY-MM-DDTHH:MM" за київським часом у абсолютні мс.
 // На відміну від фіксованого зсуву "+03:00", коректно враховує DST
 // (Київ — UTC+2 взимку, UTC+3 влітку).
-function kyivLocalToMs(dateStr, timeStr) {
+// Часовий пояс салону — admin_settings/timeZone (IANA, «Europe/Warsaw»). Немає або невідомий — Київ, як було завжди.
+const KYIV = "Europe/Kyiv";
+function validTz(tz) {
+  if (typeof tz !== "string" || !tz) return KYIV;
+  try { new Intl.DateTimeFormat("en-US", { timeZone: tz }); return tz; } catch { return KYIV; }
+}
+// Зсув поясу від UTC (мс) у конкретну мить; formatToParts, бо літній час у кожного поясу свій
+const tzFmt = new Map();
+function tzOffsetMs(ms, tz) {
+  if (!tzFmt.has(tz)) tzFmt.set(tz, new Intl.DateTimeFormat("en-US", {
+    timeZone: tz, hourCycle: "h23",
+    year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", second: "2-digit",
+  }));
+  const p = tzFmt.get(tz).formatToParts(ms).reduce((acc, x) => { acc[x.type] = x.value; return acc; }, {});
+  return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - Math.floor(ms / 1000) * 1000;
+}
+// Місцеві дата й час салону → мілісекунди UTC
+function localToMs(dateStr, timeStr, tz = KYIV) {
   // «Бита» дата/час (не рядок, 2026-13-45, 99:99) → NaN: виклик не падає, а порівняння з NaN просто false
   if (typeof dateStr !== "string" || typeof timeStr !== "string") return NaN;
   const [hh, mm] = timeStr.split(":");
   const guessMs = new Date(`${dateStr}T${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}:00Z`).getTime();
   if (!Number.isFinite(guessMs)) return NaN;
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: "Europe/Kiev", hour12: false,
-    year: "numeric", month: "2-digit", day: "2-digit",
-    hour: "2-digit", minute: "2-digit", second: "2-digit",
-  }).formatToParts(guessMs).reduce((acc, p) => { acc[p.type] = p.value; return acc; }, {});
-  const asUtcIfKyivPartsWereUtc = Date.UTC(
-    parts.year, parts.month - 1, parts.day, parts.hour === "24" ? 0 : parts.hour, parts.minute, parts.second
-  );
-  const offsetMs = asUtcIfKyivPartsWereUtc - guessMs;
-  return guessMs - offsetMs;
+  // Другий прохід — коли між «здогадом» і справжньою миттю переводять годинник
+  return guessMs - tzOffsetMs(guessMs - tzOffsetMs(guessMs, tz), tz);
 }
 
 // Хелпер: корінь дерева конкретного майстра
 function iRef(iid, path) {
   return db.ref(path ? `instructors/${iid}/${path}` : `instructors/${iid}`);
 }
+
+// Пояс салону; кеш 5 хв, щоб щохвилинні функції не читали БД щоразу
+const tzCache = new Map();
+async function tzOf(iid) {
+  const c = tzCache.get(iid);
+  if (c && Date.now() - c.t < 300000) return c.tz;
+  let tz;
+  try { tz = validTz((await iRef(iid, "admin_settings/timeZone").get()).val()); } catch { return c?.tz || KYIV; }
+  tzCache.set(iid, { tz, t: Date.now() });
+  return tz;
+}
+// Дата (YYYY-MM-DD) і хвилини від півночі за годинником салону
+const localDateKey = (ms, tz = KYIV) => new Date(ms).toLocaleDateString("sv-SE", { timeZone: tz });
+const localMinutes = (ms, tz = KYIV) => { const d = new Date(ms + tzOffsetMs(ms, tz)); return d.getUTCHours() * 60 + d.getUTCMinutes(); };
+// Тихі години 23:00–6:00 за часом салону
+const isQuietHour = (ms, tz) => { const h = Math.floor(localMinutes(ms, tz) / 60); return h >= 23 || h < 6; };
 
 // Напрямок послуг майстра (admin_settings/direction) → слова «майстер/клієнт/запис» у сповіщеннях і чаті
 const { translate: translateTerms, normDirection } = require("../terms.cjs");
@@ -185,7 +211,7 @@ async function syncRemindIdx(iid, uid, bookingId, before, after) {
   if (remindable(uid, after)) upd[`remind_idx/${after.date}/${uid}/${bookingId}`] = true;
   if (Object.keys(upd).length) await iRef(iid).update(upd).catch((e) => console.warn("syncRemindIdx", iid, e?.message));
 }
-const kyivDateKey = (ms) => new Date(ms).toLocaleDateString("sv-SE", { timeZone: "Europe/Kyiv" });
+const kyivDateKey = (ms) => localDateKey(ms, KYIV);
 
 // ─── Ліцензія: стани та режим "лише читання" ─────────────────────
 // Після завершення терміну є 1 пільгова доба (все працює, але адмінка просить
@@ -216,4 +242,4 @@ const fmtKyivDate = (ts, L = "uk") => fmtTsDate(L, ts);
 const { VENDOR_EMAIL } = require("../vendor");
 
 // Для інших модулів functions/src
-Object.assign(exports, { BOOKINGS_PER_DAY, LICENSE_GRACE_MS, LICENSE_WARN_MS, LOCALE, MSGS_PER_10MIN, OFFER_WINDOW_MS, VENDOR_EMAIL, admin, blockRangeUpdates, bookingRange, crypto, db, defineSecret, fmtDateLong, fmtKyivDate, hitRate, iRef, isLicenseReadonly, kyivDateKey, kyivLocalToMs, licenseUntilTs, listInstructorIds, loadFutureBookings, loadGated, loadInst, normLang, onRequest, onSchedule, onValueCreated, onValueUpdated, onValueWritten, remindable, restoreRangeUpdates, slotIdAt, staffLang, studentLang, syncRemindIdx, t, textFor, tgOnConfigToken, tgSendToStudent, tgWebhook, tr, yesterdayKey });
+Object.assign(exports, { BOOKINGS_PER_DAY, LICENSE_GRACE_MS, LICENSE_WARN_MS, LOCALE, MSGS_PER_10MIN, OFFER_WINDOW_MS, VENDOR_EMAIL, admin, blockRangeUpdates, bookingRange, crypto, db, defineSecret, fmtDateLong, fmtKyivDate, hitRate, iRef, isLicenseReadonly, isQuietHour, kyivDateKey, localDateKey, localMinutes, localToMs, licenseUntilTs, listInstructorIds, loadFutureBookings, loadGated, loadInst, normLang, onRequest, onSchedule, onValueCreated, onValueUpdated, onValueWritten, remindable, restoreRangeUpdates, slotIdAt, staffLang, studentLang, syncRemindIdx, t, textFor, tgOnConfigToken, tgSendToStudent, tgWebhook, tr, tzOf, validTz, yesterdayKey });

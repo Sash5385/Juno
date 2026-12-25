@@ -21,4 +21,4 @@ trap 'kill $P1 $P2 2>/dev/null; pkill -f "vite preview --outDir dist-e2e" 2>/dev
 for port in 4180 4181; do for i in $(seq 1 30); do curl -sf http://localhost:$port > /dev/null && break; sleep 1; done; done
 ln -sfn ../smoke/node_modules tests/e2e/node_modules   # playwright із tests/smoke
 npx --yes firebase-tools@13 emulators:exec --config tests/e2e/firebase.json --only auth,database --project demo-e2e \
-  "node $ADMIN/tests/e2e/onboarding.e2e.mjs && node $ADMIN/tests/e2e/booking.e2e.mjs"
+  "node $ADMIN/tests/e2e/onboarding.e2e.mjs && node $ADMIN/tests/e2e/booking.e2e.mjs && node $ADMIN/tests/e2e/timezone.e2e.mjs"
