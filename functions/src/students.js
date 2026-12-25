@@ -1,6 +1,6 @@
 // Клієнти: реєстрація, злиття з карткою гостя, пробна ліцензія.
 // Частина Cloud Functions (точка входу — functions/index.js).
-const { admin, bookingRange, iRef, localToMs, onValueCreated, onValueWritten, t, tzOf } = require("./base");
+const { admin, bookingRange, iRef, localDateKey, localToMs, onValueCreated, onValueWritten, t, tzOf } = require("./base");
 const { buildAdminLink, pushAdmin, sendActiveTemplates } = require("./notify");
 
 // Нормалізує телефон до самих цифр для порівняння (+380 67 123-45-67 -> 380671234567)
@@ -12,13 +12,35 @@ function normPhone(p) {
 // себе через посилання ("🔗 Запросити" в картці клієнта) або просто
 // самостійно зареєструвався з тим самим номером телефону — зливаємо
 // операційні поля (знижку/фікс.ціну/нотатки/години/VIP/медалі) в щойно
-// зареєстрований акаунт. Історію записів/чатів навмисно НЕ переносимо —
-// це критичний модуль, ризик вищий за користь для типового кейсу
-// (запрошення надсилають ДО першого запису).
+// зареєстрований акаунт. Записи від сьогодні й далі теж переносимо (movedBookings), щоб клієнт бачив їх у кабінеті
+// й отримував нагадування. Минулі записи й чати лишаються під старим ключем.
 // Картка, яку створив майстер: ключ push() («-O…») або guest_<телефон>, а не uid. Після правки імені в неї з'являється profile — вона
 // все одно лишається карткою майстра, а не зареєстрованим клієнтом.
 const ownCard = (key) => /^(-|guest_)/.test(String(key));
 const isStub = (key, u) => !u?.profile || ownCard(key);
+
+// Зміни для перенесення активних записів (від сьогодні) з картки майстра на акаунт клієнта. Ключ запису той самий.
+// movedFrom — познака для onBookingChanged: це не новий запис (без сповіщень, слоти вже зайняті); клієнт це поле писати не може.
+async function movedBookings(iid, oldKey, uid) {
+  const patch = {};
+  const today = localDateKey(Date.now(), await tzOf(iid));
+  const all = (await iRef(iid, `bookings/${oldKey}`).orderByChild("date").startAt(today).get()).val() || {};
+  for (const [id, b] of Object.entries(all)) {
+    if (!b || b.status === "cancelled" || b.cancelledBy || b.status === "noshow" || b.status === "personal") continue;
+    patch[`bookings/${uid}/${id}`] = { ...b, movedFrom: `${oldKey}~${id}` };
+    patch[`bookings/${oldKey}/${id}`] = null;
+    patch[`sentReminders/${oldKey}/${id}`] = null; // картка сповіщень не отримувала — клієнту нагадуємо з нуля
+    patch[`rescheduleQueue/${oldKey}/${id}`] = null;
+    if (b.groupKey) {
+      const seat = `groupSeats/${b.date}/${String(b.time || "").replace(":", "")}/seats/${id}`;
+      if ((await iRef(iid, seat).get()).exists()) patch[seat] = uid;
+    }
+    if (b.masterId && b.masterId !== iid) patch[`masterClients/${b.masterId}/${uid}`] = true;
+    patch[`activeStudents/${uid}`] = true;
+    patch[`recentStudents/${uid}`] = Date.now();
+  }
+  return patch;
+}
 
 async function mergeInvitedStudentRecord(iid, uid, profile) {
   try {
@@ -55,6 +77,7 @@ async function mergeInvitedStudentRecord(iid, uid, profile) {
       "isVip", "noIntervalLimit", "blocked", "badges",
       "maneuverCounts", "maneuverSuccessCounts", "createdAt", "packages",
     ].forEach((f) => { if (old[f] !== undefined) patch[`users/${uid}/${f}`] = old[f]; });
+    Object.assign(patch, await movedBookings(iid, oldKey, uid));
     const color = (await iRef(iid, `studentColors/${oldKey}`).get()).val();
     if (color) { patch[`studentColors/${uid}`] = color; patch[`studentColors/${oldKey}`] = null; }
     patch[`users/${oldKey}`] = null;

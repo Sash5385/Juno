@@ -31,6 +31,13 @@ exports.onBookingChanged = onValueWritten(
       await db.ref(`system/payDue/${dueKey(iid, uid, bookingId)}`).remove().catch(() => {});
     }
 
+    // Запис перейшов з картки майстра на акаунт клієнта (students.js movedBookings): слоти, пакет і місце в групі вже його,
+    // сповіщати нема про що. Звіряємо й ключ запису: копія запису з цим полем — справді новий запис.
+    if (before === null && after?.movedFrom && String(after.movedFrom).endsWith(`~${bookingId}`)) {
+      if (after.payStatus === "awaiting" && after.payDueAt && after.status !== "cancelled") await db.ref(`system/payDue/${dueKey(iid, uid, bookingId)}`).set(after.payDueAt).catch(() => {});
+      return;
+    }
+
     // Новий запис (before = null) — блокуємо слоти
     if (before === null && after) {
       // Режим читання (підписку не оплачено): клієнти не можуть записуватись. Клієнт

@@ -217,6 +217,7 @@ await t("student raises total of own package", X, () => update(R(S1, "instructor
 await t("student clears package uses", X, () => remove(R(S1, "instructors/inst1/users/stu1/packages/p1/uses")));
 await t("instructor adds package to student", A, () => set(R(I1, "instructors/inst1/users/stu1/packages/p3"), { id: "p3", name: "10", total: 10, createdAt: 2 }));
 await t("student creates booking with packageId/packageUseId", A, () => set(R(S1, "instructors/inst1/bookings/stu1/pkgb"), { id: "pkgb", date: D, time: "10:00", status: "pending", durationHours: 1, studentName: "S1", phone: "1", packageId: "p1", packageName: "5", packageUseId: "old", createdAt: NOW }));
+await t("student sets movedFrom himself", X, () => set(R(S1, "instructors/inst1/bookings/stu1/mvf1"), { id: "mvf1", date: D, time: "10:00", status: "pending", movedFrom: "-O~mvf1" }));
 await t("student sets packageUsed himself", X, () => set(R(S1, "instructors/inst1/bookings/stu1/pkgb2"), { id: "pkgb2", date: D, time: "10:00", status: "pending", packageUsed: true }));
 // Пентест 22.11: типи й межі полів нового запису клієнта
 const BK = (id, extra) => ({ id, date: D, time: "10:00", status: "pending", durationHours: 1, studentName: "S1", phone: "1", createdAt: NOW, ...extra });

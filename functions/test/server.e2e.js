@@ -211,12 +211,32 @@ const ev = (params, before, after) => ({ params, data: { before: { val: () => be
   console.log("── картка майстра зливається з акаунтом клієнта");
   const pk = { p1: { name: "10 візитів", total: 10 } };
   await db.ref(`instructors/${I}`).update({ "users/-Ocard": { name: "Оля", phone: "+380501112233", discount: 50, packages: pk, profile: { name: "Оля" } }, "studentColors/-Ocard": "#ff0000", "invites/tok1": { studentKey: "-Ocard" }, "users/newu": { profile: { name: "Ольга", inviteToken: "tok1" } }, "users/real": { profile: { name: "Р" }, discount: 99 }, "invites/tok2": { studentKey: "real" } });
+  const bk = (o) => ({ date: D, durationHours: 1, status: "confirmed", createdBy: "admin", studentName: "Оля", ...o });
+  const yest = new Date(Date.now() - 3 * 86400000).toLocaleDateString("sv-SE", { timeZone: "Europe/Kyiv" });
+  const card = { fut: bk({ time: "15:00", masterId: "mA", packageId: "p1" }), grp: bk({ time: "17:00", groupKey: "g", serviceId: "sg" }), canc: bk({ time: "16:00", status: "cancelled", cancelledBy: "admin" }), past: bk({ time: "15:00", date: yest }) };
+  await db.ref(`instructors/${I}`).update({ "bookings/-Ocard": card, [`groupSeats/${D}/1700`]: { serviceId: "sg", capacity: 3, count: 2, seats: { grp: "-Ocard", other: "x" } }, "sentReminders/-Ocard/fut": { r24: true }, [`remind_idx/${D}/-Ocard/fut`]: true, [`timeslots_m/mA/${D}/slot1500`]: { time: "15:00", available: false } });
   const reg = (uid, profile) => fns.onNewStudentRegistered.run({ params: { iid: I, uid }, data: { val: () => profile } });
   await reg("-Ocard", { name: "Оля" });
   check("правка картки майстром — не реєстрація", !!(await val(`instructors/${I}/users/-Ocard`)) && !(await val(`instructors/${I}/chats/-Ocard`)));
   await reg("newu", { name: "Ольга", inviteToken: "tok1" });
   const nu = await val(`instructors/${I}/users/newu`);
   check("пакет, знижка й колір перейшли, картка прибрана", nu?.discount === 50 && nu.packages?.p1?.total === 10 && (await val(`instructors/${I}/studentColors/newu`)) === "#ff0000" && !(await val(`instructors/${I}/users/-Ocard`)), JSON.stringify(nu));
+  const mv = (await val(`instructors/${I}/bookings/newu`)) || {}, mvOld = (await val(`instructors/${I}/bookings/-Ocard`)) || {};
+  check("майбутні записи перейшли, скасовані й минулі — ні", Object.keys(mv).sort().join() === "fut,grp" && Object.keys(mvOld).sort().join() === "canc,past" && mv.fut.time === "15:00" && mv.fut.packageId === "p1", JSON.stringify([mv, mvOld]));
+  const mvSeats = await val(`instructors/${I}/groupSeats/${D}/1700`);
+  check("місце в групі тепер клієнта, кількість та сама", mvSeats.seats.grp === "newu" && mvSeats.seats.other === "x" && mvSeats.count === 2);
+  // Тригери, які база запустить після перенесення: видалення зі старої картки і поява в клієнта
+  const slotBefore = JSON.stringify(await val(`instructors/${I}/timeslots_m/mA/${D}`));
+  await fns.onBookingChanged.run(ev({ iid: I, uid: "newu", bookingId: "fut" }, null, mv.fut));
+  await fns.onBookingChanged.run(ev({ iid: I, uid: "-Ocard", bookingId: "fut" }, card.fut, null));
+  check("без сповіщення «Запис заплановано», слоти й пакет без змін", !(await val(`instructors/${I}/notifications/newu`)) && slotBefore === JSON.stringify(await val(`instructors/${I}/timeslots_m/mA/${D}`)) && !(await val(`instructors/${I}/users/newu/packages/p1/uses`)));
+  const ri = (await val(`instructors/${I}/remind_idx/${D}`)) || {};
+  check("нагадування прийде клієнту", ri.newu?.fut === true && !ri["-Ocard"] && !(await val(`instructors/${I}/sentReminders/-Ocard`)) && (await val(`instructors/${I}/activeStudents/newu`)) === true, JSON.stringify(ri));
+  check("майстер салону бачить чат клієнта", (await val(`instructors/${I}/masterClients/mA/newu`)) === true);
+  await fns.onBookingChanged.run(ev({ iid: I, uid: "newu", bookingId: "copy" }, null, { ...mv.fut, masterId: null, packageId: null, time: "19:00" }));
+  check("копія такого запису — новий запис, зі сповіщенням", !!(await val(`instructors/${I}/notifications/newu`)));
+  await fns.onBookingChanged.run(ev({ iid: I, uid: "newu", bookingId: "fut" }, mv.fut, { ...mv.fut, status: "cancelled", cancelledBy: "student" }));
+  check("клієнт скасував перенесений запис — слот вільний", (await val(`instructors/${I}/timeslots_m/mA/${D}/slot1500/available`)) === true);
   await reg("newu", { name: "Ольга", inviteToken: "tok2" });
   check("чужий зареєстрований акаунт не зливається", !!(await val(`instructors/${I}/users/real`)));
 
