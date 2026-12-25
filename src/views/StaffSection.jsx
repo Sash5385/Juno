@@ -83,7 +83,10 @@ export default function StaffSection({ settings, upd }) {
       const all = (await get(iRef("bookings"))).val() || {}, today = new Date().toLocaleDateString("sv-SE");
       n = Object.values(all).flatMap((x) => Object.values(x || {})).filter((b) => b && b.masterId === m.id && b.date >= today && b.status !== "cancelled" && b.status !== "noshow").length;
     } catch { setMsg("Не вдалося перевірити записи майстра. Спробуйте ще раз."); return; }
-    if (n) { setMsg(`У майстра ще є записи (${n}), від сьогодні й далі. Спершу перенесіть або скасуйте їх у його розкладі.`); return; }
+    if (n) {
+      await confirm({ title: "Поки не можна прибрати майстра", text: `У майстра ще є записи (${n}), від сьогодні й далі. Спершу перенесіть або скасуйте їх у його розкладі.`, okLabel: "Зрозуміло" });
+      return;
+    }
     const ok = await confirm({ title: `Прибрати «${m.name}»?`, text: "Майстер більше не зможе входити в салон. Його запис у складі буде видалено.", okLabel: "Прибрати", danger: true });
     if (!ok) return;
     await run(async () => {
