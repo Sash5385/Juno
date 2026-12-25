@@ -447,6 +447,17 @@ export default function ChatsView({ bookings = [], onViewStudent, navTo } = {}) 
     else setUnreadMeta(m => ({...m, [uid]:0}));
     set(iRef(`${metaPath(uid, tk)}/unreadForAdmin`), 0).catch(()=>{});
   };
+  // Нове повідомлення у відкритому чаті — вже прочитане (інакше лічильник лишався, доки чат не відкрити знову)
+  const openTk = openId && openId !== BROADCAST_ID ? defaultTk(openId) : "";
+  const openUnread = openId && openId !== BROADCAST_ID ? unreadOf(openId, openTk) : 0;
+  useEffect(() => {
+    if (!openUnread) return undefined;
+    const read = () => { if (document.visibilityState === "visible") markRead(openId, openTk); };
+    read();
+    document.addEventListener("visibilitychange", read);
+    return () => document.removeEventListener("visibilitychange", read);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openUnread, openId, openTk]);
   const pickThread = (uid, tk) => { setPickedTk(p => ({...p, [uid]: tk})); markRead(uid, tk); };
   const sendFailed = () => showErr("Не вдалося надіслати повідомлення. Перевірте з'єднання або доступ до чату.");
 

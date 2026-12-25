@@ -155,7 +155,7 @@ const catOf = id => CATEGORIES.find(c=>c.id===id)||CATEGORIES[5];
 function renderVars(body, vars={}) {
   let s = body || "";
   // Відома змінна без значення (напр. ім'я майстра не заповнене) — прибираємо речення з нею, а не лишаємо «{майстер}»
-  for (const k of ["майстер","інструктор"]) if (k in vars && !vars[k]) s = s.replace(new RegExp(`[ \\t]*[^.!?\\n]*\\{${k}\\}[^.!?\\n]*[.!?]?`, "g"), "").replace(/[ \t]+\n/g, "\n").replace(/\n{2,}/g, "\n").trim();
+  for (const k of ["майстер","інструктор","дата","час","послуга","ціна"]) if (k in vars && !vars[k]) s = s.replace(new RegExp(`[ \\t]*[^.!?\\n]*\\{${k}\\}[^.!?\\n]*[.!?]?`, "g"), "").replace(/[ \t]+\n/g, "\n").replace(/\n{2,}/g, "\n").trim();
   // «{ціна} ₴» у шаблоні → сума у валюті майстра («$600», «600 €»)
   if (vars["ціна"] != null && vars["ціна"] !== "") s = s.replace(/\{ціна\}( ?)₴/g, (_, sp) => money(vars["ціна"], sp));
   return s.replace(/\{[^}]+\}/g, m => {
@@ -166,7 +166,8 @@ function renderVars(body, vars={}) {
 
 // найближчий активний (не скасований, у майбутньому) запис клієнта — для
 // автопідстановки {дата}/{час}/{послуга}/{ціна} при ручній відправці шаблону
-async function nextBookingVars(uid) {
+// past: останній візит, що вже відбувся (прохання про відгук — саме про нього)
+async function nextBookingVars(uid, past = false) {
   try {
     const snap = await get(iRef(`bookings/${uid}`));
     const list = Object.values(snap.val() || {});
@@ -176,8 +177,8 @@ async function nextBookingVars(uid) {
       if (!b || b.status === "cancelled" || b.cancelledBy || !b.date || !b.time) continue;
       const [h,m] = b.time.split(":").map(Number);
       const ms = new Date(`${b.date}T00:00:00`).getTime() + (h*60+m)*60000;
-      if (ms <= now) continue;
-      if (!next || ms < next.ms) next = { ...b, ms };
+      if (past ? (ms > now || b.status === "noshow") : ms <= now) continue;
+      if (!next || (past ? ms > next.ms : ms < next.ms)) next = { ...b, ms };
     }
     if (!next) return {};
     const vars = {
@@ -185,11 +186,11 @@ async function nextBookingVars(uid) {
       "час": next.time,
     };
     if (next.serviceName || next.service) vars["послуга"] = next.serviceName || next.service;
-    if (next.price != null) vars["ціна"] = String(next.price);
-    else if (next.manualPrice != null) vars["ціна"] = String(next.manualPrice);
+    if (next.manualPrice != null && next.manualPrice !== "") vars["ціна"] = String(next.manualPrice); // ручна ціна майстра важливіша
+    else if (next.price != null) vars["ціна"] = String(next.price);
     // Записи, створені майстром, часто мають лише serviceId — беремо назву й ціну з послуг
     if ((!vars["послуга"] || !vars["ціна"]) && next.serviceId) {
-      const svcs = (await get(iRef("admin_settings/services"))).val();
+      const svcs = (await get(iRef("admin_data/services"))).val();
       const svc = (Array.isArray(svcs) ? svcs : Object.values(svcs || {})).find(x => x && x.id === next.serviceId);
       if (svc) {
         if (!vars["послуга"] && svc.name) vars["послуга"] = svc.name;
@@ -234,9 +235,9 @@ function SendModal({ tpl, onClose }) {
       const today = new Date().toLocaleDateString("sv-SE"); // місцева дата (toISOString — UTC, уночі ще «вчора»)
       const last = {};
       Object.entries(bsnap?.val() || {}).forEach(([uid, bks]) => Object.values(bks || {}).forEach(b => {
-        if (b && b.date && b.date <= today && b.status !== "cancelled" && !b.cancelledBy && (!last[uid] || b.date > last[uid])) last[uid] = b.date;
+        if (b && b.date && b.date <= today && b.status !== "cancelled" && b.status !== "noshow" && !b.cancelledBy && (!last[uid] || b.date > last[uid])) last[uid] = b.date;
       }));
-      const list = Object.entries(d).map(([uid, u]) => ({ uid, name: u.profile?.name || "Клієнт", last: last[uid] || "" }))
+      const list = Object.entries(d).filter(([, u]) => u && !u.blocked).map(([uid, u]) => ({ uid, name: u.profile?.name || u.name || "Клієнт", last: last[uid] || "" }))
         .sort((a, b) => (b.last || "").localeCompare(a.last || ""));
       setStudents(list);
     }).catch(() => {});
@@ -258,7 +259,9 @@ function SendModal({ tpl, onClose }) {
     const ts   = Date.now();
     await Promise.all(selected.map(async uid => {
       const student = students.find(s=>s.uid===uid);
-      const vars = { "ім'я": student?.name || "Клієнт", "майстер": instructorName, "інструктор": instructorName, ...(await nextBookingVars(uid)) };
+      const vars = { "ім'я": student?.name || "Клієнт", "майстер": instructorName, "інструктор": instructorName,
+        "дата": "", "час": "", "послуга": "", "ціна": "", // немає запису — речення з цими даними прибираємо, а не шлемо «{дата}»
+        ...(await nextBookingVars(uid, tpl.id === "t7")) };
       const text = renderVars(preview, vars);
       if (tpl.channel === "push") {
         // Лише push, без запису в чат — onTemplatePush на бекенді відправить
@@ -290,7 +293,7 @@ function SendModal({ tpl, onClose }) {
         {students.length === 0
           ? <span style={{fontSize:11,color:FAINT}}>Завантаження клієнтів…</span>
           : <>
-            {(() => { const wk = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10); const recent = students.filter(s => s.last && s.last >= wk).map(s => s.uid); return recent.length > 0 && (
+            {(() => { const wk = new Date(Date.now() - 7 * 864e5).toLocaleDateString("sv-SE"); const recent = students.filter(s => s.last && s.last >= wk).map(s => s.uid); return recent.length > 0 && (
               <button onClick={()=>setSelected(recent)} style={selBtn(recent.length && recent.every(u=>selected.includes(u)) && selected.length===recent.length, GREEN)}>{`Були за 7 днів (${recent.length})`}</button>
             ); })()}
             <button onClick={()=>setSelected(allIds)} style={selBtn(selected.length===students.length&&students.length>0, ACCENT)}>Всі клієнти</button>

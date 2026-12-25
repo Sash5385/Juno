@@ -30,7 +30,7 @@ function isSlotPast(slotKey) {
   const [datePart, timePart] = String(slotKey).split("~").pop().split("_"); // у календарі майстра ключ має префікс «{masterId}~»
   if (!datePart || !timePart) return false;
   const [h, m] = timePart.split(":").map(Number);
-  const dt = new Date(datePart);
+  const dt = new Date(`${datePart}T00:00:00`); // без часу дата читається як UTC: на захід від Гринвіча виходив попередній день
   if (isNaN(dt.getTime())) return false;
   dt.setHours(h||0, m||0, 0, 0);
   return dt.getTime() < Date.now();

@@ -12,15 +12,16 @@ exports.unlockVipSlots = onSchedule("every 1 hours", async () => {
 
   for (const iid of await listInstructorIds()) {
       try {
-      const inst = await loadInst(iid, ["license", "timeslots", "studentTokens"], yesterdayKey());
+      const inst = await loadInst(iid, ["license", "timeslots", "timeslots_m", "studentTokens", "users"], yesterdayKey());
 
     if (isLicenseReadonly(inst?.license)) continue;
-    const slotsData = inst?.timeslots || {};
+    // Календар власника і кожного майстра салону
+    const calendars = [["timeslots", inst?.timeslots || {}], ...Object.entries(inst?.timeslots_m || {}).map(([mid, d]) => [`timeslots_m/${mid}`, d || {}])];
     const tz = await tzOf(iid);
     const updates = {};
     let unlocked = false;
 
-    for (const [date, dateSlots] of Object.entries(slotsData)) {
+    for (const [root, slotsData] of calendars) for (const [date, dateSlots] of Object.entries(slotsData)) {
       if (!dateSlots || typeof dateSlots !== "object") continue;
       for (const [slotId, slot] of Object.entries(dateSlots)) {
         if (!slot.vipOnly || slot.available === false) continue;
@@ -28,7 +29,7 @@ exports.unlockVipSlots = onSchedule("every 1 hours", async () => {
         if (!time) continue;
         const slotMs = localToMs(date, time, tz);
         if (slotMs > now && slotMs <= threshold) {
-          updates[`timeslots/${date}/${slotId}/vipOnly`] = false;
+          updates[`${root}/${date}/${slotId}/vipOnly`] = false;
           unlocked = true;
         }
       }
@@ -37,8 +38,10 @@ exports.unlockVipSlots = onSchedule("every 1 hours", async () => {
     if (!unlocked) continue;
     await iRef(iid).update(updates);
 
-    const tokens = Object.values(inst?.studentTokens || {})
-      .flatMap(devices => Object.values(devices || {}))
+    if (isQuietHour(now, tz)) continue; // уночі відкриваємо мовчки
+    const tokens = Object.entries(inst?.studentTokens || {})
+      .filter(([uid]) => inst?.users?.[uid]?.blocked !== true)
+      .flatMap(([, devices]) => Object.values(devices || {}))
       .filter(Boolean);
     if (!tokens.length) continue;
 
@@ -273,8 +276,12 @@ exports.flushSlotFreedQueue = onSchedule(
       if (!tasks.length) continue;
 
       // Всі студенти з увімкненими push-сповіщеннями
-      const notifyUids = Object.keys(inst?.studentTokens || {});
-      if (!notifyUids.length) continue;
+      const notifyUids = Object.keys(inst?.studentTokens || {}).filter((uid) => inst?.users?.[uid]?.blocked !== true); // заблокованим не пишемо
+      const tz = await tzOf(iid);
+      if (!notifyUids.length) { // повідомляти нікого — завдання не накопичуємо
+        await iRef(iid, "slotFreedQueue").update(Object.fromEntries(tasks.map((x) => [x.key, null]))).catch(() => {});
+        continue;
+      }
 
       // Rate-limit: не слати одному студенту частіше ніж раз на 30 хвилин
       const lastNotifData = inst?.lastSlotNotif || {};
@@ -287,7 +294,15 @@ exports.flushSlotFreedQueue = onSchedule(
         const slotId = `slot${time.replace(":", "")}`;
         const slotSnap = await iRef(iid, `${slotsRootOf(iid, master)}/${date}/${slotId}`).get();
         const slot = slotSnap.val();
-        if (!slot || slot.available !== true) continue;
+        if (!slot || slot.available !== true || slot.adminBlocked) continue;
+        if (slot.vipOnly || slot.privateOnly) continue; // відкритий не для всіх — усім не пишемо
+        if (localToMs(date, time, tz) <= now) continue; // час уже минув
+        // Слот зараз тримається за запрошеним із черги — повідомимо всіх, якщо він не скористається
+        const until = Math.max(0, ...Object.values(slot.offeredTo || {}).map((o) => Number(o?.until) || 0));
+        if (until > now) {
+          await iRef(iid, `slotFreedQueue/${key}`).set({ date, time, ...(master ? { master } : {}), sendAfter: until + 60000 }).catch(() => {});
+          continue;
+        }
 
         // Broadcast на всіх клієнтів — беремо СИРИЙ текст першого активного
         // шаблону auto_queue (без запису в чат, щоб не заспамити чат усіх

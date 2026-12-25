@@ -995,8 +995,8 @@ function NewBookingModal({ data, onClose, onConfirm, settings, bookings = [] }) 
               const on = isDebt ? debtTagOn : newTag === tp.id;
               return (
                 <button key={tp.id} type="button" onClick={()=>{
-                  if (isDebt) { if (debtTagOn) { setDebtOn(false); setDebtAmount(""); } else setDebtOn(true); }
-                  else setNewTag(on ? null : tp.id);
+                  if (isDebt) { if (debtTagOn) { setDebtOn(false); setDebtAmount(""); } else { setDebtOn(true); setNewTag(null); } }
+                  else { setNewTag(on ? null : tp.id); setDebtOn(false); setDebtAmount(""); } // мітка одна, як і в картці запису
                 }} style={BTN({
                   ...(ti === tl.length - 1 && tl.length % 2 === 1 && {gridColumn:"1 / -1"}), // непарна остання — на всю ширину, щоб був симетричний ряд
                   ...(on && {border:`1.5px solid ${tp.color}`,background:`color-mix(in srgb,${tp.color} 22%,${SURFACE_LO})`,boxShadow:`0 0 10px color-mix(in srgb,${tp.color} 40%,transparent)`})})}>

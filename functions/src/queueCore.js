@@ -37,7 +37,7 @@ async function inviteNextInQueue(iid, slotKey, excludeUids = [], freedDurationHo
     .filter(e => e.status === "waiting" && !excludeUids.includes(e.uid))
     .sort((a, b) => (a.addedAt || 0) - (b.addedAt || 0));
   if (!entries.length) return;
-  const upd = { status: "offered" };
+  const upd = { status: "offered", offeredAt: Date.now() }; // offeredAt — відлік 30 хв на вкладці «Черга»
   if (freedDurationHours) upd.offerDurationHours = freedDurationHours;
   for (const e of mode === "broadcast" ? entries : entries.slice(0, 1)) await iRef(iid, `queue/${slotKey}/entries/${e.uid}`).update(upd);
   // onQueueInvite спрацює автоматично

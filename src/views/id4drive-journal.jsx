@@ -117,7 +117,7 @@ function buildEvents(data, ownerUid) {
   return evs.sort((a, b) => b.ts - a.ts);
 }
 
-const BY_LABEL = { admin: "майстер", client: "клієнт", student: "клієнт", system: "система", license: "система" }; // student — старі скасування клієнтом
+const BY_LABEL = { admin: "майстер", client: "клієнт", student: "клієнт", system: "система", license: "система", unpaid: "система", group: "система" }; // student — старі скасування клієнтом
 
 function EventDetailSheet({ ev, meta, onClose, theme, onViewStudent, navTo }) {
   const [closing, setClosing] = useState(false);

@@ -264,8 +264,10 @@ exports.onPushTask = onValueCreated(
     const { iid, taskId } = event.params;
 
     const tokenSnap = await iRef(iid, "studentTokens").get();
+    const blocked = new Set(); // заблокованим клієнтам розсилку не шлемо
+    await Promise.all(Object.keys(tokenSnap.val() || {}).map(async (uid) => { if ((await iRef(iid, `users/${uid}/blocked`).get()).val() === true) blocked.add(uid); }));
     const tokened = tokenSnap.exists()
-      ? Object.entries(tokenSnap.val()).flatMap(([uid, devices]) =>
+      ? Object.entries(tokenSnap.val()).filter(([uid]) => !blocked.has(uid)).flatMap(([uid, devices]) =>
           Object.values(devices || {}).filter(Boolean).map(token => ({ uid, token }))
         )
       : [];

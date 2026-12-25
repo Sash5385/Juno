@@ -65,6 +65,18 @@ exports.onQueueEntryChanged = onValueWritten(
     const mirror = iRef(iid, `userQueue/${uid}/${slotKey}`);
     await (after && typeof after === "object" ? mirror.set(queueMirror(after)) : mirror.remove()).catch(() => {});
     await syncQueueSlot(iid, slotKey);
+    // Запрошення скасовано майстром, відхилено або видалено з черги — знімаємо його і в клієнта, і зі слота (інакше той ще
+    // 30 хв зайнятий для решти). Поточний статус звіряємо: «Запросити ще раз» одразу повертає offered.
+    if (event.data.before.val()?.status === "offered" && after?.status !== "offered") {
+      const cur = (await iRef(iid, `queue/${slotKey}/entries/${uid}/status`).get()).val();
+      const { master, date, time } = parseSlotKey(slotKey);
+      if (cur !== "offered" && date && time) {
+        await iRef(iid).update({
+          [`${slotsRootOf(iid, master)}/${date}/slot${time.replace(":", "")}/offeredTo/${uid}`]: null,
+          [`users/${uid}/queueOffers/${slotKey}`]: null,
+        }).catch(() => {});
+      }
+    }
   }
 );
 

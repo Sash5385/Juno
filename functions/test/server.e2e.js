@@ -150,6 +150,48 @@ const ev = (params, before, after) => ({ params, data: { before: { val: () => be
   check("«Пропозиція з черги» вимкнена — нікого", (await openSlot({ queueAutoFifo: true, queueManual: false, autoQueueOffer: { enabled: false } })) === "waiting/waiting");
   await db.ref(`instructors/${I}/admin_settings`).update({ autoQueueOffer: null });
 
+  console.log("── скасоване запрошення і повідомлення про вільний час");
+  const inv = { uid: "a", status: "offered", addedAt: 1 }, SL = `instructors/${I}/timeslots/${D}/slot2000`;
+  const setInv = async (status) => {
+    await db.ref(SL).set({ time: "20:00", available: true, offeredTo: { a: { until: Date.now() + 1200000 } } });
+    await db.ref(`instructors/${I}/users/a/queueOffers/${CK}`).set({ date: D, time: "20:00", until: Date.now() + 1200000 });
+    await db.ref(`instructors/${I}/queue/${CK}/entries`).set(status ? { a: { ...inv, status } } : null);
+  };
+  await setInv("offered");
+  await fns.onQueueEntryChanged.run(ev({ iid: I, slotKey: CK, uid: "a" }, inv, { ...inv, status: "waiting" }));
+  check("запросили ще раз одразу — запрошення лишається", !!(await val(`${SL}/offeredTo/a`)) && !!(await val(`instructors/${I}/users/a/queueOffers/${CK}`)));
+  for (const [st, name] of [["waiting", "скасовано майстром"], [null, "видалено з черги"]]) {
+    await setInv(st);
+    await fns.onQueueEntryChanged.run(ev({ iid: I, slotKey: CK, uid: "a" }, inv, st ? { ...inv, status: st } : null));
+    check(`${name} — слот вільний, банера в клієнта немає`, !(await val(`${SL}/offeredTo`)) && !(await val(`instructors/${I}/users/a/queueOffers`)));
+  }
+  await db.ref(`instructors/${I}/queue/${CK}/entries`).set({ a: { uid: "a", status: "waiting", addedAt: 1 } });
+  await require("../src/queueCore").inviteNextInQueue(I, CK);
+  check("автозапрошення має час — відлік у «Черзі» працює", (await val(`instructors/${I}/queue/${CK}/entries/a/offeredAt`)) > Date.now() - 60000);
+  await db.ref(`instructors/${I}/queue/${CK}`).remove();
+  // VIP-слоти майстрів салону: «зараз + 5 год» завжди в межах 48 год
+  const vAt = new Date(Date.now() + 5 * 3600000);
+  const vD = vAt.toLocaleDateString("sv-SE", { timeZone: "Europe/Kyiv" }), vT = vAt.toLocaleTimeString("en-GB", { timeZone: "Europe/Kyiv", hour: "2-digit", minute: "2-digit" });
+  const vRef = `instructors/${I}/timeslots_m/mV/${vD}/slot${vT.replace(":", "")}`;
+  await db.ref(vRef).set({ time: vT, available: true, vipOnly: true });
+  await fns.unlockVipSlots.run({});
+  check("VIP-слот майстра салону відкривається для всіх", (await val(`${vRef}/vipOnly`)) === false);
+  // Черга повідомлень: окремий майстер, у якого зараз полудень, — щоб тихі години не заважали
+  const offs = 12 - new Date().getUTCHours(), noonTz = offs === 0 ? "Etc/GMT" : `Etc/GMT${offs > 0 ? "-" : "+"}${Math.abs(offs)}`;
+  const F = "instructors/instFq", hold = Date.now() + 900000;
+  await db.ref(F).set({
+    license: { status: "active", expiresAt: Date.now() + 30 * 86400000, plan: "monthly" }, admin_settings: { timeZone: noonTz },
+    studentTokens: { okc: { d: "t1" } }, users: { okc: { profile: { name: "О" } }, blk: { blocked: true } },
+    timeslots: { [D]: { slot2000: { time: "20:00", available: true, offeredTo: { a: { until: hold } } } } },
+    slotFreedQueue: { k1: { date: D, time: "20:00", sendAfter: 1 } },
+  });
+  await fns.flushSlotFreedQueue.run({});
+  check("слот тримається за запрошеним — усім напишемо пізніше", (await val(`${F}/slotFreedQueue/k1/sendAfter`)) === hold + 60000, JSON.stringify(await val(`${F}/slotFreedQueue`)));
+  await db.ref(F).update({ studentTokens: { blk: { d: "t2" } }, slotFreedQueue: { k2: { date: D, time: "20:00", sendAfter: 1 } } });
+  await fns.flushSlotFreedQueue.run({});
+  check("лише заблокований клієнт — не пишемо, завдання прибрано", !(await val(`${F}/slotFreedQueue`)));
+  await db.ref().update({ [F]: null, [`instructors/${I}/timeslots_m/mV`]: null, [SL]: null });
+
   console.log("── перенесення майстром і зняття неявки");
   const P1 = { uid: "mv", bookingId: "m1", iid: I }, base = { date: D, time: "10:00", durationHours: 1, status: "confirmed", studentName: "М", createdBy: "admin" };
   await db.ref(`instructors/${I}/bookings/mv/m1`).set({ ...base, time: "17:00", studentConfirmed: true });

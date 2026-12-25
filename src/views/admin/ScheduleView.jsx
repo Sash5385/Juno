@@ -1862,6 +1862,8 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
       // боргу вручну — інакше залишаємо попереднє значення в Firebase як є.
       const patch = { tag: b.tag || null, tagManual: true };
       if (b.debtAmount !== undefined) patch.debtAmount = b.debtAmount || null;
+      // Мітку «Борг» знято або замінено — боргу більше немає (клієнт бачить суму у своєму кабінеті)
+      if (patch.tag !== "debt" && b.debtAmount) patch.debtAmount = null;
       setBookings(bs=>bs.map(x=>x.id===b.id?{...x,...patch}:x));
       setLocalSelectedBooking(prev=>prev?{...prev,...patch}:null);
       if (b.userId) {
