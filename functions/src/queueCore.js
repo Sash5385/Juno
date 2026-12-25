@@ -13,11 +13,23 @@ function parseSlotKey(key) {
   return { master, date: rest.slice(0, sep), time: rest.slice(sep + 1) };
 }
 
-// Хелпер: запросити наступного в черзі для слота.
+// Режим черги (Налаштування → Записи): fifo — першому, broadcast — усім одразу, manual — система сама не запрошує.
+// «Пропозиція з черги» у Сповіщеннях вимкнена — те саме, що manual. Нічого не вибрано — fifo.
+function queueModeOf(st) {
+  if (st?.autoQueueOffer?.enabled === false) return "manual";
+  if (st?.queueAutoFifo !== false) return "fifo";
+  return st.queueBroadcast === true ? "broadcast" : "manual";
+}
+
+// Хелпер: АВТОМАТИЧНО запросити з черги на слот (кнопка майстра «Запросити» пише статус напряму, повз режим).
 // freedDurationHours — тривалість щойно скасованого запису: якщо відома,
 // саме на неї треба записати клієнта з черги, а не на його власний вибір при
 // вступі в чергу (інакше 2-годинний запис звільняється, а бронюється лише 1 год).
 async function inviteNextInQueue(iid, slotKey, excludeUids = [], freedDurationHours = null) {
+  const read = async (k) => (await iRef(iid, `admin_settings/${k}`).get()).val();
+  const [queueAutoFifo, queueBroadcast, autoQueueOffer] = await Promise.all(["queueAutoFifo", "queueBroadcast", "autoQueueOffer"].map(read));
+  const mode = queueModeOf({ queueAutoFifo, queueBroadcast, autoQueueOffer });
+  if (mode === "manual") return;
   const entriesSnap = await iRef(iid, `queue/${slotKey}/entries`).get();
   if (!entriesSnap.exists()) return;
   const entries = Object.entries(entriesSnap.val())
@@ -25,12 +37,11 @@ async function inviteNextInQueue(iid, slotKey, excludeUids = [], freedDurationHo
     .filter(e => e.status === "waiting" && !excludeUids.includes(e.uid))
     .sort((a, b) => (a.addedAt || 0) - (b.addedAt || 0));
   if (!entries.length) return;
-  const next = entries[0];
   const upd = { status: "offered" };
   if (freedDurationHours) upd.offerDurationHours = freedDurationHours;
-  await iRef(iid, `queue/${slotKey}/entries/${next.uid}`).update(upd);
+  for (const e of mode === "broadcast" ? entries : entries.slice(0, 1)) await iRef(iid, `queue/${slotKey}/entries/${e.uid}`).update(upd);
   // onQueueInvite спрацює автоматично
 }
 
 // Для інших модулів functions/src
-Object.assign(exports, { inviteNextInQueue, parseSlotKey, queueKeyOf });
+Object.assign(exports, { inviteNextInQueue, queueModeOf, parseSlotKey, queueKeyOf });

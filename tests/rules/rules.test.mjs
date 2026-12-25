@@ -159,6 +159,11 @@ await t("student releases OWN taken slot", A, () => update(R(S1, P + "/slot1400"
 await t("student claims slot reserved for another student", X, () => update(R(S1, P + "/slot1700"), { available: false, bookedBy: "stu1" }));
 await t("student claims slot whose reservation expired", A, () => update(R(S1, P + "/slot1800"), { available: false, bookedBy: "stu1" }));
 await t("student claims own reserved slot + clears markers (claimReservedSlot)", A, () => update(R(S1, "instructors/inst1"), { [`timeslots/${D}/slot1900/available`]: false, [`timeslots/${D}/slot1900/bookedBy`]: "stu1", [`timeslots/${D}/slot1900/offeredTo/stu1`]: null, [`timeslots/${D}/slot1900/reservedFor`]: null, [`timeslots/${D}/slot1900/reservedUntil`]: null }));
+// Запрошення сервер пише як {until}: наявне запрошення не має заважати забронювати слот, але змінити його клієнт не може
+await env.withSecurityRulesDisabled((ctx) => set(ref(ctx.database(), P + "/slot2030"), { time: "20:30", available: true, offeredTo: { stu1: { until: NOW + 600000 }, stuB: { until: NOW + 600000 } } }));
+await t("student extends own queue offer", X, () => tx(S1, P + "/slot2030", (cur) => cur && ({ ...cur, offeredTo: { ...cur.offeredTo, stu1: { until: NOW + 9e9 } } })));
+await t("student adds junk into queue offer", X, () => tx(S1, P + "/slot2030", (cur) => cur && ({ ...cur, offeredTo: { ...cur.offeredTo, stu1: { ...cur.offeredTo.stu1, junk: "x" } } })));
+await t("student claims slot that has queue offers (runTransaction)", A, () => tx(S1, P + "/slot2030", (cur) => cur && ({ ...cur, available: false, bookedBy: "stu1" })));
 await t("student removes another student's reservation", X, () => remove(R(S1, P + "/slot1700/reservedFor")));
 console.log("── SALON (салон і запрошення)");
 const OW = as("inst1"), M2 = as("inst2"), M3 = as("inst3"), OUT = as("outsider");

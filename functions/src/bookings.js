@@ -200,10 +200,12 @@ exports.onBookingChanged = onValueWritten(
       const freed = await freeBookingSlots(iid, uid, bookingId, before);
       await releasePackage(iid, uid, bookingId, before);
       const cancelVars = (L) => ({ "ім'я": nameFor(L), "дата": fmtDateLong(L, date), "час": time });
-      const usedCancelTpl = await sendActiveTemplates(iid, uid, "auto_cancel", cancelVars).catch(() => false);
+      // «Повідомлення про скасування» вимкнено — без push і чату; у «Подіях» клієнта запис про скасування лишається
+      const silent = (await iRef(iid, "admin_settings/autoCancel/enabled").get().catch(() => null))?.val() === false;
+      const usedCancelTpl = silent ? false : await sendActiveTemplates(iid, uid, "auto_cancel", cancelVars).catch(() => false);
       if (!usedCancelTpl) {
         const tTitle = (L) => t(L, "❌ Запис скасовано"), tBody = (L) => t(L, "{date} о {time}", { date: fmtDateLong(L, date), time });
-        await pushStudent(iid, uid, tTitle, tBody, {
+        if (!silent) await pushStudent(iid, uid, tTitle, tBody, {
           url: "https://aldemi.com.ua/junoclient/cabinet/bookings",
         });
         await saveNotification(iid, uid, tTitle, tBody, "booking_cancelled");

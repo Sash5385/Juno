@@ -494,6 +494,15 @@ const mm = (t) => { const [h, m] = t.split(":").map(Number); return h * 60 + m; 
   const offerNode = (await adb.ref(`instructors/${IID}/users/${UB}/queueOffers/${qk}`).get()).val();
   const slotQ = (await mq(D1)).slot1000;
   check("пропозиція зарезервована в календарі майстра, а не власника", !!slotQ?.offeredTo?.[UB] && offerNode?.date === D1 && offerNode?.time === "10:00" && !(await day(D1)).slot1000?.offeredTo, JSON.stringify({ slotQ, offerNode }));
+  // поки йдуть 30 хвилин запрошеного, інший клієнт цей час не займе; після них слот вільний для всіх
+  const offerRef = adb.ref(`instructors/${IID}/timeslots_m/${MQ}/${D1}/slot1000/offeredTo/${UB}/until`), offerUntil = (await offerRef.get()).val();
+  C.setClientMaster(MQ);
+  const early = await C.claimSlot(D1, "10:00", 1, 30);
+  await offerRef.set(Date.now() - 1000);
+  const afterExp = await C.claimSlot(D1, "10:00", 1, 30);
+  check("слот із запрошенням: іншому зайнято 30 хв, після строку — вільний", early === false && afterExp === true, `${early}/${afterExp}`);
+  await adb.ref(`instructors/${IID}/timeslots_m/${MQ}/${D1}`).update({ "slot1000/available": true, "slot1000/bookedBy": null, "slot1030/available": true, "slot1030/bookedBy": null });
+  await offerRef.set(offerUntil);
   // клієнт приймає пропозицію: бронь у календарі майстра з masterId
   await loginAs("b@t.dev"); await C.getUserProfile(UB);
   C.setClientMaster(null); // як у кабінеті: корінь береться з ключа пропозиції
@@ -501,6 +510,13 @@ const mm = (t) => { const [h, m] = t.split(":").map(Number); return h * 60 + m; 
   const bookedQ = Object.values((await adb.ref(`instructors/${IID}/bookings/${UB}`).get()).val() || {}).find((x) => x.date === D1 && x.time === "10:00");
   const after17 = clean(await mq(D1));
   check("приймання пропозиції: бронь має masterId, слоти майстра зайняті, пропозиція знята", bookedQ?.masterId === MQ && after17.slot1000?.available === false && !after17.slot1000?.offeredTo?.[UB] && (await qEntry())?.status === "booked", JSON.stringify({ bookedQ, s: after17.slot1000 }));
+
+  // Розсилка: запрошення було і в A, але час уже зайняв B — A отримує відмову, а не подвійний запис
+  await adb.ref(`instructors/${IID}/queue/${qk}/entries/${UA}`).set({ uid: UA, status: "offered", studentType: "private", durationHours: 1, name: "A", phone: "1", addedAt: 5 });
+  await loginAs("a@t.dev"); await C.getUserProfile(UA); C.setClientMaster(null);
+  const late = await C.claimQueueOffer(UA, qk, { date: D1, time: "10:00" }, { name: "A", phone: "1" }).then(() => "записано", (e) => e.message);
+  const dbl = Object.values((await adb.ref(`instructors/${IID}/bookings/${UA}`).get()).val() || {}).filter((x) => x.date === D1 && x.time === "10:00" && x.masterId === MQ && x.status !== "cancelled");
+  check("друге запрошення на вже зайнятий час — відмова без запису", /щойно зайняли/.test(late) && dbl.length === 0 && (await mq(D1)).slot1000.bookedBy === UB, late);
 
   // ── Пентест 22.11: запис повз claimSlot на чужий слот / на минулу дату — сервер скасовує
   console.log("── Пентест: підроблені записи");

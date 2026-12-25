@@ -151,7 +151,7 @@
               // «Хтось дивиться слот»: лише мітка часу на наявному слоті (слоти читають усі — без сміття й нових вузлів)
               "viewing":   { "$uid": { ".write": "auth != null && auth.uid === $uid && (!newData.exists() || data.parent().parent().exists())", ".validate": "newData.isNumber() && newData.val() <= now + 60000" } },
               // Гілки черги: клієнт лише ПРИБИРАЄ свої маркери (пропозиція/резерв); ставить і подовжує їх тільки сервер або майстер
-              "offeredTo": { "$uid": { ".write": "auth != null && auth.uid === $uid && !newData.exists()", ".validate": "(auth.uid === $iid || (auth.uid === $mid && root.child('instructors/'+$iid+'/staff/'+auth.uid+'/role').val() === 'master')) || newData.val() === data.val()" } },
+              "offeredTo": { "$uid": { ".write": "auth != null && auth.uid === $uid && !newData.exists()", ".validate": "(auth.uid === $iid || (auth.uid === $mid && root.child('instructors/'+$iid+'/staff/'+auth.uid+'/role').val() === 'master')) || ((!newData.hasChildren() && newData.val() === data.val()) || (newData.hasChildren(['until']) && newData.child('until').val() === data.child('until').val()))", "$k": { ".validate": "$k === 'until' || (auth.uid === $iid || (auth.uid === $mid && root.child('instructors/'+$iid+'/staff/'+auth.uid+'/role').val() === 'master'))" } } },
               "reservedFor":   { ".write": "auth != null && data.val() === auth.uid && !newData.exists()", ".validate": "(auth.uid === $iid || (auth.uid === $mid && root.child('instructors/'+$iid+'/staff/'+auth.uid+'/role').val() === 'master')) || newData.val() === data.val()" },
               "reservedUntil": { ".write": "auth != null && data.parent().child('reservedFor').val() === auth.uid && !newData.exists()", ".validate": "(auth.uid === $iid || (auth.uid === $mid && root.child('instructors/'+$iid+'/staff/'+auth.uid+'/role').val() === 'master')) || newData.val() === data.val()" },
               // Поля, які клієнт може писати сам (claimSlot/звільнення); решта — лише без змін
@@ -201,7 +201,7 @@
               // «Хтось дивиться слот»: лише мітка часу на наявному слоті (слоти читають усі — без сміття й нових вузлів)
               "viewing":   { "$uid": { ".write": "auth != null && auth.uid === $uid && (!newData.exists() || data.parent().parent().exists())", ".validate": "newData.isNumber() && newData.val() <= now + 60000" } },
               // Гілки черги: клієнт лише ПРИБИРАЄ свої маркери (пропозиція/резерв); ставить і подовжує їх тільки сервер або майстер
-              "offeredTo": { "$uid": { ".write": "auth != null && auth.uid === $uid && !newData.exists()", ".validate": "auth.uid === $iid || newData.val() === data.val()" } },
+              "offeredTo": { "$uid": { ".write": "auth != null && auth.uid === $uid && !newData.exists()", ".validate": "auth.uid === $iid || ((!newData.hasChildren() && newData.val() === data.val()) || (newData.hasChildren(['until']) && newData.child('until').val() === data.child('until').val()))", "$k": { ".validate": "$k === 'until' || auth.uid === $iid" } } },
               "reservedFor":   { ".write": "auth != null && data.val() === auth.uid && !newData.exists()", ".validate": "auth.uid === $iid || newData.val() === data.val()" },
               "reservedUntil": { ".write": "auth != null && data.parent().child('reservedFor').val() === auth.uid && !newData.exists()", ".validate": "auth.uid === $iid || newData.val() === data.val()" },
               // Поля, які клієнт може писати сам (claimSlot/звільнення); решта — лише без змін

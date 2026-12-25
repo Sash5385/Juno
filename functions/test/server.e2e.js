@@ -135,6 +135,21 @@ const ev = (params, before, after) => ({ params, data: { before: { val: () => be
   await fns.cascadeQueueInvites.run({});
   check("усі запрошення прострочені — запрошуємо c", (await val(`instructors/${I}/queue/${CK}/entries/c/status`)) === "offered");
 
+  console.log("── режим черги: розсилка / вручну (раніше завжди запрошувало першого)");
+  const openSlot = async (settings) => {
+    await db.ref(`instructors/${I}/admin_settings`).update(settings);
+    await db.ref(`instructors/${I}/queue/${CK}/entries`).set({ a: { uid: "a", status: "waiting", addedAt: 1 }, b: { uid: "b", status: "waiting", addedAt: 2 } });
+    const v = (blocked) => ({ val: () => ({ time: "20:00", available: !blocked, adminBlocked: blocked }), exists: () => true });
+    await fns.onAdminSlotOpened.run({ params: { iid: I, date: D, slotId: "slot2000" }, data: { before: v(true), after: v(false) } });
+    const e = await val(`instructors/${I}/queue/${CK}/entries`);
+    return `${e.a.status}/${e.b.status}`;
+  };
+  check("автоматично — лише перший", (await openSlot({ queueAutoFifo: true, queueBroadcast: false, queueManual: false })) === "offered/waiting");
+  check("розсилка — усі", (await openSlot({ queueAutoFifo: false, queueBroadcast: true })) === "offered/offered");
+  check("вручну — нікого", (await openSlot({ queueAutoFifo: false, queueBroadcast: false, queueManual: true })) === "waiting/waiting");
+  check("«Пропозиція з черги» вимкнена — нікого", (await openSlot({ queueAutoFifo: true, queueManual: false, autoQueueOffer: { enabled: false } })) === "waiting/waiting");
+  await db.ref(`instructors/${I}/admin_settings`).update({ autoQueueOffer: null });
+
   console.log("── відгук лише після візиту (guardStudentReview)");
   const snap = async (p) => db.ref(p).get();
   const pastD = new Date(Date.now() - 2 * 86400000).toLocaleDateString("sv-SE", { timeZone: "Europe/Kyiv" });

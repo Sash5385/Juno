@@ -201,18 +201,53 @@ try {
   assert.equal((await slotAt("slot1100")).bookedBy, win.uid);
   step("правила: чужі записи й слоти недоступні, без входу записів не видно");
 
-  // 4) Клієнт скасовує запис → статус «скасовано», слоти знову вільні
-  await pA.getByText("Закрити", { exact: true }).click();
+  // 4) Обмеження майстра: пауза між записами, дозвіл на перенесення; саме перенесення 10:00 → 12:00
+  const setSt = async (v) => assert.equal((await fetch(`${DB}/instructors/${MID}/admin_settings.json?ns=${NS}`, { method: "PATCH", headers: owner, body: JSON.stringify(v) })).status, 200);
+  const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Kyiv" });
+  await setSt({ minBookingIntervalDays: 1, studentCanReschedule: false, lunchEnabled: false });
+  await fetch(`${DB}/instructors/${MID}/timeslots/${today}.json?ns=${NS}`, { method: "PUT", headers: owner, body: JSON.stringify({ slot0000: { time: "00:00", available: true } }) });
+  await pA.reload();
+  await pA.goto(`${CLIENT}/cabinet/`);
+  if (day.getMonth() !== new Date().getMonth()) await pA.getByRole("button", { name: "›", exact: true }).click();
+  await pA.getByRole("button", { name: new RegExp(`^${day.getDate()} \\S+: (вільно|мало вільних)$`) }).click();
+  await pA.getByRole("button", { name: /^12:00/ }).click();
+  await pA.getByText(/Між записами має бути щонайменше 1 день/).waitFor({ timeout: 5000 });
+  assert.equal(await pA.getByRole("button", { name: /Записатись .* о 12:00/ }).count(), 0, "пауза між записами не діє");
+  step("пауза між записами: другий запис того ж дня не пропонується");
+  await pA.getByRole("button", { name: /Мої записи/ }).click();
+  await pA.getByRole("button", { name: "Скасувати", exact: true }).waitFor();
+  await until(async () => (await pA.getByRole("button", { name: "Перенести", exact: true }).count()) === 0, "перенесення вимкнено — кнопки немає"); // налаштування дочитуються після відкриття
+  await setSt({ studentCanReschedule: true, studentCanCancel: false });
+  await pA.reload();
+  await pA.getByRole("button", { name: /Мої записи/ }).click();
+  await pA.getByRole("button", { name: "Перенести", exact: true }).click();
+  const dlg = pA.locator(".dialog");
+  await dlg.locator(".cal-day.today").click();
+  await dlg.getByText("На цю дату немає слотів").waitFor({ timeout: 8000 }); // 00:00 сьогодні вже минуло
+  if (day.getMonth() !== new Date().getMonth()) await dlg.getByRole("button", { name: "Наступний місяць" }).click();
+  await dlg.locator(".cal-day:not(.empty)").nth(day.getDate() - 1).click();
+  await dlg.getByRole("button", { name: "12:00", exact: true }).click();
+  await dlg.getByRole("button", { name: /Перенести/ }).click();
+  await pA.getByText("Запис перенесено").waitFor({ timeout: 10000 });
+  const [bA2] = await activeAt("12:00");
+  assert.equal(bA2?.uid, A.uid); assert.equal(bA2.rescheduledFrom, `${DATE} 10:00`); assert.equal(bA2.price, 500);
+  assert.equal((await dbGet(`instructors/${MID}/bookings/${A.uid}/${bA.id}/cancelledBy`)).val, "reschedule");
+  await until(async () => (await slotAt("slot1000")).available && (await slotAt("slot1200")).bookedBy === A.uid, "старі слоти вільні, нові зайняті");
+  await setSt({ studentCanCancel: true, minBookingIntervalDays: 0 });
+  await pA.reload();
+  step("перенесення: власний дозвіл, минулий час сховано, 10:00 → 12:00 зі збереженням ціни");
+
+  // 5) Клієнт скасовує запис → статус «скасовано», слоти знову вільні
   await pA.getByRole("button", { name: /Мої записи/ }).click();
   await pA.getByRole("button", { name: "Скасувати", exact: true }).click();
   await pA.getByRole("button", { name: "Так", exact: true }).click();
-  await until(async () => (await dbGet(`instructors/${MID}/bookings/${A.uid}/${bA.id}/status`)).val === "cancelled", "скасування запису");
-  await until(async () => { const [s1, s2] = [await slotAt("slot1000"), await slotAt("slot1030")]; return s1.available && s2.available && !s1.bookedBy && !s2.bookedBy; }, "звільнення слотів 10:00–11:00");
-  step("скасування → статус cancelled, слоти 10:00–11:00 вільні");
+  await until(async () => (await dbGet(`instructors/${MID}/bookings/${A.uid}/${bA2.id}/status`)).val === "cancelled", "скасування запису");
+  await until(async () => { const [s1, s2] = [await slotAt("slot1200"), await slotAt("slot1230")]; return s1.available && s2.available && !s1.bookedBy && !s2.bookedBy; }, "звільнення слотів 12:00–13:00");
+  step("скасування → статус cancelled, слоти 12:00–13:00 вільні");
   await masterSees(pM, "Ірина Клієнтка", false);
   step("скасований запис зник з розкладу майстра");
 
-  // 5) Підписка на календар: секрет посилання зберігається в базі, кнопки підписки з'являються; відкликання його видаляє
+  // 6) Підписка на календар: секрет посилання зберігається в базі, кнопки підписки з'являються; відкликання його видаляє
   await pA.getByRole("button", { name: "Профіль", exact: true }).click();
   const calSec = pA.locator(".profile-section", { hasText: "Календар" });
   await calSec.getByRole("button", { name: /Синхронізувати з календарем/ }).click();

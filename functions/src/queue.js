@@ -144,7 +144,7 @@ exports.cascadeQueueInvites = onSchedule({ schedule: "every 10 minutes", region:
     }
 });
 
-// Адмін відкрив заблокований слот → запрошуємо першого в черзі (календар власника і календарі майстрів салону)
+// Адмін відкрив заблокований слот → запрошуємо з черги (календар власника і календарі майстрів салону)
 async function inviteFirstOnOpen(iid, master, date, slotId, before, after) {
   if (!before || !after) return;
   // Тригер тільки: adminBlocked true → false, available → true
@@ -159,17 +159,8 @@ async function inviteFirstOnOpen(iid, master, date, slotId, before, after) {
   }
 
   const slotKey = queueKeyOf(iid, master, date, time);
-  const qSnap = await iRef(iid, `queue/${slotKey}/entries`).get();
-  if (!qSnap.exists()) return;
-
-  const entries = Object.entries(qSnap.val())
-    .map(([uid, e]) => ({ uid, ...e }))
-    .filter(e => e.status === "waiting")
-    .sort((a, b) => (a.addedAt || 0) - (b.addedAt || 0));
-
-  if (!entries.length) return;
-  // Ставимо першого як "offered" → onQueueInvite відправить push і зарезервує слот
-  await iRef(iid, `queue/${slotKey}/entries/${entries[0].uid}`).update({ status: "offered" });
+  // Статус «offered» → onQueueInvite відправить push і зарезервує слот; кого запрошувати — за режимом черги
+  await inviteNextInQueue(iid, slotKey);
 }
 
 exports.onAdminSlotOpened = onValueWritten(
