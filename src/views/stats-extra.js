@@ -2,6 +2,16 @@
 // Чисті функції без React — на вході вже зібраний список записів (з _uid/_key), на виході прості об'єкти.
 
 export const isActive = (b) => { const st = b.status || "confirmed"; return st === "confirmed" || st === "pending"; };
+// Години стовпчиків для «День»: щонайменше 8–17, а якщо є раніші чи пізніші записи — ширше
+export function dayHourRange(bookings, dateStr) {
+  let from = 8, to = 17;
+  bookings.forEach((b) => {
+    if (b.date !== dateStr) return;
+    const h = parseInt((b.time || "").split(":")[0], 10);
+    if (h >= 0 && h < 24) { from = Math.min(from, h); to = Math.max(to, h); }
+  });
+  return { from, to };
+}
 const isCounted = (b) => { const st = b.status || "confirmed"; return st === "confirmed" || st === "pending" || st === "cancelled" || st === "noshow"; };
 const durMinOf = (b) => b.durMin || (b.durationHours ? b.durationHours * 60 : 60);
 const startHourOf = (b) => {
@@ -50,13 +60,13 @@ export function utilization(bookings, dates, week) {
 export function cancelStats(periodBookings, incomeOf) {
   const r = { total: 0, active: 0, client: 0, salon: 0, system: 0, noshow: 0, lost: 0 };
   periodBookings.forEach((b) => {
-    if (!isCounted(b)) return;
+    if (!isCounted(b) || b.cancelledBy === "reschedule") return; // перенесення — не скасування: новий запис рахується окремо
     r.total++;
     const st = b.status || "confirmed";
     if (st === "noshow") { r.noshow++; r.lost += incomeOf(b); return; }
     if (st !== "cancelled") { r.active++; return; }
     r.lost += incomeOf(b);
-    if (!b.cancelledBy) r.client++;
+    if (!b.cancelledBy || b.cancelledBy === "student") r.client++;
     else if (b.cancelledBy === "admin") r.salon++;
     else r.system++;
   });

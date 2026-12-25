@@ -730,7 +730,7 @@ function NewBookingModal({ data, onClose, onConfirm, settings, bookings = [] }) 
     onConfirm({
       id:`b-${Date.now()}`,
       day:dateOffset, date:dateStr, startMin:timeVal, durMin:dur,
-      name:finalName, phone:finalPhone, serviceId:selSvc.id,
+      name:finalName, phone:finalPhone, serviceId:selSvc.id, serviceName:selSvc.name || "",
       type:selSvc.type||"private", status:"confirmed",
       hoursDone:0, categoryId:null, isVipOnly:false,
       userId: (!isNewStudent && selStudent?.id) ? selStudent.id : null,

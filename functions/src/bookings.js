@@ -172,7 +172,8 @@ exports.onBookingChanged = onValueWritten(
     }
 
     // Адмін підтвердив
-    if (after.status === "confirmed" && before.status !== "confirmed") {
+    // (зняли помилкову «неявку» на візиті, що вже минув, — це не підтвердження, клієнту не пишемо)
+    if (after.status === "confirmed" && before.status !== "confirmed" && before.status !== "noshow") {
       console.log(`onBookingChanged: admin confirmed iid=${iid} uid=${uid}`);
       const vars = (L) => ({ "ім'я": nameFor(L), "дата": fmtDateLong(L, date), "час": time, "послуга": after.serviceName || after.service || "", "ціна": after.price != null ? String(after.price) : "" });
       const usedTpl = await sendActiveTemplates(iid, uid, "auto_confirm", vars).catch(() => false);
@@ -238,6 +239,8 @@ exports.onBookingChanged = onValueWritten(
     if (rescheduled) {
       const blockUpd = await buildRescheduleSlotUpdates(iid, before, after);
       if (Object.keys(blockUpd).length) await iRef(iid).update(blockUpd).catch(() => {});
+      // Новий час — нові нагадування: позначки «вже надіслано» і «буду» стосувались старого часу
+      await iRef(iid).update({ [`sentReminders/${uid}/${bookingId}`]: null, [`bookings/${uid}/${bookingId}/studentConfirmed`]: null }).catch(() => {});
       const oldDate = before.date || "—";
       const oldTime = before.time || "—";
       const body = `Новий час: ${date} о ${time} (було ${oldDate} о ${oldTime})`;

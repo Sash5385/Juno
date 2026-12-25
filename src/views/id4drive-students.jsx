@@ -250,9 +250,9 @@ function StudentDetailSheet({ settings, s, st, onClose, onUpdate, onDelete, onBl
     if (history !== null) return;
     setHistoryLoading(true);
     getUserBookings(s.id).then(data => {
-      const today = new Date(new Date().toDateString());
+      const today = ymd0(new Date());
       const list = Object.entries(data).map(([id, b]) => ({ id, ...b }))
-        .filter(b => b.date && new Date(b.date) < today)
+        .filter(b => b.date && b.date < today)
         .sort((a, b) => b.date.localeCompare(a.date) || (b.time||'').localeCompare(a.time||''));
       setHistory(list);
     }).catch(() => setHistory([]))
@@ -801,20 +801,11 @@ export default function StudentsView({ studentJump, onStudentJumpHandled, bookin
       // прибираємо його з активних черг, щоб він не отримав слот в обхід.
       const today = new Date(); today.setHours(0,0,0,0);
       const todayStr = `${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,'0')}-${String(today.getDate()).padStart(2,'0')}`;
-      (bookings||[]).filter(b => b.userId === id && b.status !== "cancelled" && b.date >= todayStr).forEach(b => {
-        if (b.date && b.startMin !== undefined) {
-          const durMin = b.durMin || 60;
-          const upd = {};
-          for (let i = 0; i < durMin; i += 30) {
-            const sm = b.startMin + i;
-            const hh = String(Math.floor(sm/60)).padStart(2,'0'), mm = String(sm%60).padStart(2,'0');
-            // Слоти лежать у календарі того майстра, до якого запис (салон: timeslots_m/{masterId})
-            const root = b.masterId && b.masterId !== getCurrentIid() ? `timeslots_m/${b.masterId}` : "timeslots";
-            const path = `${root}/${b.date}/slot${hh}${mm}`;
-            upd[`${path}/available`] = true; upd[`${path}/time`] = `${hh}:${mm}`; upd[`${path}/phantom`] = null;
-          }
-          update(iRef('/'), upd).catch(()=>{});
-        }
+      const nowMin = new Date().getHours() * 60 + new Date().getMinutes();
+      // Сьогоднішні візити, що вже почались, і неявки лишаємо в історії. Слоти звільняє сервер (onBookingChanged):
+      // він не відкриє час групи, у якій лишились інші учасники.
+      (bookings||[]).filter(b => b.userId === id && b.status !== "cancelled" && b.status !== "noshow"
+        && (b.date > todayStr || (b.date === todayStr && (b.startMin ?? 1440) > nowMin))).forEach(b => {
         const ks = [...new Set([b._fbKey, b.id].filter(Boolean))];
         const ps = ks.map(k => update(iRef( `bookings/${id}/${k}`),
           { status:"cancelled", cancelledAt:Date.now(), cancelledBy:"admin" }));

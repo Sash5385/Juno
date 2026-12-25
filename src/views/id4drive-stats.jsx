@@ -11,7 +11,7 @@ import { ThemeContext } from "../theme.js";
 import { UICss, Card, ScrollChips, Hint } from "../ui";
 import { computeBookingPrice } from "../pricing.js";
 import { hasOwnSchedule } from "../masterSettings";
-import { periodDates, utilization, cancelStats, sources, clientStats, serviceStats, heatmap, quietestSlot, attendance, cohorts, courseStats, packageStats } from "./stats-extra";
+import { dayHourRange, periodDates, utilization, cancelStats, sources, clientStats, serviceStats, heatmap, quietestSlot, attendance, cohorts, courseStats, packageStats } from "./stats-extra";
 // Зміна показника: синій ▲ / помаранчевий ▼ — розрізняються й без кольору (стрілка) і при дальтонізмі
 const TREND_UP = "#6aa8ff", TREND_DN = "#f0a35e";
 import { normDirection } from "../terms";
@@ -178,8 +178,9 @@ function computeDayData(bookings, offsetDays = 0, svcs) {
   const d = new Date();
   d.setDate(d.getDate() + offsetDays);
   const dateStr = getDateStr(d);
-  const buckets = Array.from({length: 10}, (_, i) => {
-    const h = 8 + i;
+  const { from, to } = dayHourRange(bookings, dateStr);
+  const buckets = Array.from({length: to - from + 1}, (_, i) => {
+    const h = from + i;
     return { key: `${dateStr}_${h}`, label: `${String(h).padStart(2,'0')}:00` };
   });
   return aggregateBuckets(buckets, bookings, b => {
@@ -252,15 +253,16 @@ function computeTopStudents(bookings, sortBy = 'paid', svcs) {
   const map = {};
   bookings.filter(b => b.status === "confirmed" || b.status === "pending").forEach(b => {
     const name = b.studentName || b.name || "Без імені";
-    if (!map[name]) {
-      map[name] = {
+    const key = b._uid || b.userId || name; // тезки — різні клієнти
+    if (!map[key]) {
+      map[key] = {
         name, paid: 0, hours: 0,
         type: bkType(b),
         hue: Math.abs((name.charCodeAt(0)||0)*53 + (name.charCodeAt(1)||0)*17) % 360,
       };
     }
-    map[name].paid  += bkIncome(b, svcs);
-    map[name].hours += (b.durMin || (b.durationHours ? b.durationHours*60 : 60)) / 60;
+    map[key].paid  += bkIncome(b, svcs);
+    map[key].hours += (b.durMin || (b.durationHours ? b.durationHours*60 : 60)) / 60;
   });
   return Object.values(map)
     .sort((a, b) => sortBy === 'lessons' ? b.hours - a.hours : b.paid - a.paid)

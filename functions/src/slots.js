@@ -339,6 +339,11 @@ exports.flushRescheduleQueue = onSchedule(
         }
       }
       await Promise.all(tasks.map(async ({ uid, bookingId, body, entry }) => {
+        // Поки чекали хвилину, запис уже скасували — про перенесення не пишемо
+        if ((await iRef(iid, `bookings/${uid}/${bookingId}/status`).get().catch(() => null))?.val() === "cancelled") {
+          await iRef(iid, `rescheduleQueue/${uid}/${bookingId}`).remove();
+          return;
+        }
         const tTitle = (L) => t(L, "🔄 Запис перенесено");
         // Є дані перенесення — збираємо текст мовою клієнта; старі записи черги (лише body) йдуть українською
         const tBody = entry.date ? (L) => t(L, "Новий час: {date} о {time} (було {oldDate} о {oldTime})", {

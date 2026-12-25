@@ -150,6 +150,22 @@ const ev = (params, before, after) => ({ params, data: { before: { val: () => be
   check("«Пропозиція з черги» вимкнена — нікого", (await openSlot({ queueAutoFifo: true, queueManual: false, autoQueueOffer: { enabled: false } })) === "waiting/waiting");
   await db.ref(`instructors/${I}/admin_settings`).update({ autoQueueOffer: null });
 
+  console.log("── перенесення майстром і зняття неявки");
+  const P1 = { uid: "mv", bookingId: "m1", iid: I }, base = { date: D, time: "10:00", durationHours: 1, status: "confirmed", studentName: "М", createdBy: "admin" };
+  await db.ref(`instructors/${I}/bookings/mv/m1`).set({ ...base, time: "17:00", studentConfirmed: true });
+  await db.ref(`instructors/${I}/sentReminders/mv/m1`).set({ r24: true });
+  const trig = (b, a) => fns.onBookingChanged.run({ params: P1, data: { before: { val: () => b, exists: () => !!b }, after: { val: () => a, exists: () => !!a } } });
+  await trig({ ...base, studentConfirmed: true }, { ...base, time: "17:00", studentConfirmed: true });
+  check("перенесено — нагадування прийде знову, «буду» знято", !(await val(`instructors/${I}/sentReminders/mv/m1`)) && !(await val(`instructors/${I}/bookings/mv/m1/studentConfirmed`)));
+  await db.ref(`instructors/${I}/bookings/mv/m1/status`).set("cancelled");
+  await db.ref(`instructors/${I}/rescheduleQueue/mv/m1/sendAfter`).set(1);
+  await fns.flushRescheduleQueue.run({});
+  check("скасований за хвилину запис: про перенесення не пишемо", !(await val(`instructors/${I}/rescheduleQueue/mv/m1`)) && !(await val(`instructors/${I}/notifications/mv`)), JSON.stringify(await val(`instructors/${I}/notifications/mv`)));
+  await trig({ ...base, status: "noshow" }, base);
+  check("зняття неявки не шле «Запис підтверджено»", !(await val(`instructors/${I}/notifications/mv`)));
+  await trig({ ...base, status: "pending" }, base);
+  check("звичайне підтвердження — пише", !!(await val(`instructors/${I}/notifications/mv`)));
+
   console.log("── відгук лише після візиту (guardStudentReview)");
   const snap = async (p) => db.ref(p).get();
   const pastD = new Date(Date.now() - 2 * 86400000).toLocaleDateString("sv-SE", { timeZone: "Europe/Kyiv" });

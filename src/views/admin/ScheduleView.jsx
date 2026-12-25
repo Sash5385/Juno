@@ -1050,6 +1050,10 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
       startMin, durMin, durationHours: durMin / 60,
       studentName: src.name, name: src.name, phone: src.phone || "",
       ...(src.serviceId && { serviceId: src.serviceId }),
+      ...(src.serviceName && { serviceName: src.serviceName }),
+      // Допуслуги входять у тривалість, а перерва тримає час після запису — без них копія мала іншу ціну й відкриту перерву
+      ...(src.addons?.length && { addons: src.addons, addonsPrice: src.addonsPrice || 0 }),
+      ...(bufferOf(src) > 0 && { bufferMin: bufferOf(src) }),
       serviceType: src.type, type: src.type,
       status: "confirmed", hours: 0,
       createdAt: Date.now(), createdBy: "admin",
@@ -1057,7 +1061,7 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
       ...newBookingMasterFields(),
     };
     update(iRef( `bookings/${src.userId}/${id}`), fbData).catch(()=>{});
-    blockSlotRange(dateStr, startMin, durMin, { bookingStart: true }).catch(() => {});
+    blockSlotRange(dateStr, startMin, durMin, { bookingStart: true, bufferMin: bufferOf(src) }).catch(() => {});
     copyRecentRef.current.push({ dateStr, startMin, durMin, t: Date.now() });
     navigator.vibrate?.(40);
     copyPastedAtRef.current = Date.now();
@@ -3458,6 +3462,9 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
             startMin: b.startMin, durMin: b.durMin, durationHours: b.durMin / 60,
             studentName: b.name, name: b.name, phone: b.phone,
             serviceId: b.serviceId, serviceType: b.type, type: b.type,
+            ...(b.serviceName && { serviceName: b.serviceName }),
+            ...(b.debtAmount > 0 && { debtAmount: b.debtAmount }),
+            ...(b.tag && { tag: b.tag, tagManual: true }),
             status: b.status, hours: b.hoursDone || 0,
             createdAt: Date.now(), createdBy: "admin",
             ...newBookingMasterFields(),
