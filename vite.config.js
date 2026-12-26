@@ -63,9 +63,9 @@ function versionGuard() {
         'setTimeout(done,2500);' +
         'if("serviceWorker"in navigator){' +
         'navigator.serviceWorker.getRegistrations().then(function(rs){' +
-        'return Promise.all(rs.map(function(r){return r.unregister()}))})' +
+        'return Promise.all(rs.filter(function(r){return new URL(r.scope).pathname.indexOf('+JSON.stringify(base)+')===0}).map(function(r){return r.unregister()}))})' +
         '.then(function(){return window.caches?caches.keys().then(function(ks){' +
-        'return Promise.all(ks.map(function(x){return caches.delete(x)}))}):null})' +
+        'return Promise.all(ks.filter(function(x){return x.indexOf('+JSON.stringify(base)+')>=0}).map(function(x){return caches.delete(x)}))}):null})' +
         '.then(done).catch(done)}else{done()}' +
         '}else if("serviceWorker"in navigator){' +
         // Версія збігається, але SW міг зачерствіти на старій сесії (PWA роками

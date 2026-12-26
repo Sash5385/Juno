@@ -75,9 +75,10 @@ exports.submitFeedback = onRequest({ region: "europe-west1", cors: true, invoker
       phone: String(caller.phone_number || who.phone || "").slice(0, 30),
       version: String(b.version || "").slice(0, 20),
     });
-    res.status(200).json({ ok: true });
+    // Відповідь — після сповіщення: коли відповідь надіслано, сервер може зупинити функцію
     const owner = await admin.auth().getUserByEmail(VENDOR_EMAIL).catch(() => null);
     if (owner) await pushAdmin(owner.uid, `📨 ${FEEDBACK_KINDS[kind]} (${app === "client" ? "клієнт" : "майстер"})`, message.slice(0, 120), {}).catch(() => {});
+    res.status(200).json({ ok: true });
   } catch (e) {
     console.error("submitFeedback error:", e);
     if (!res.headersSent) res.status(500).json({ ok: false });
@@ -150,14 +151,14 @@ exports.reportError = onRequest({ region: "europe-west1", cors: true, invoker: "
         ? { ...cur, count: (cur.count || 1) + 1, last: now, version, url, ua }
         : { app, message, stack, url, version, ua, count: 1, first: now, last: now };
     });
-    res.status(200).json({ ok: true });
-    if (!isNew) return;
+    if (!isNew) { res.status(200).json({ ok: true }); return; }
     await db.ref("system/errorLogMeta/daily").transaction(cur => (cur && cur.d === day ? { d: day, n: (cur.n || 0) + 1 } : { d: day, n: 1 }));
     console.error(`clientError [${app} ${version}] ${message}\n${stack}`);
     const push = await db.ref("system/errorLogMeta/lastPush").transaction(cur => (cur && now - cur < 600000 ? undefined : now));
-    if (!push.committed) return;
+    if (!push.committed) { res.status(200).json({ ok: true }); return; }
     const owner = await admin.auth().getUserByEmail(VENDOR_EMAIL).catch(() => null);
     if (owner) await pushAdmin(owner.uid, `🐞 Нова помилка (${app === "client" ? "клієнт" : "адмінка"} ${version})`, message.slice(0, 120), {}).catch(() => {});
+    res.status(200).json({ ok: true });
   } catch (e) {
     console.error("reportError error:", e);
     if (!res.headersSent) res.status(500).json({ ok: false });
@@ -185,6 +186,11 @@ exports.cleanupErrorLog = onSchedule({ schedule: "every 24 hours", region: "euro
   for (const [k, v] of Object.entries(pkRate)) if (!v || (v.w || 0) < now - 3600000) upd[`system/passkeyRate/${k}`] = null;
   const tgRate = (await db.ref("system/tgLoginRate").get()).val() || {};
   for (const [k, v] of Object.entries(tgRate)) if (!v || (v.w || 0) < now - 3600000) upd[`system/tgLoginRate/${k}`] = null;
+  // Невикористані коди Telegram (прив'язка кабінету, вхід) — живуть хвилини
+  for (const node of ["tg_codes", "tg_login_wait", "tg_logins"]) {
+    const all = (await db.ref(node).get()).val() || {};
+    for (const [k, v] of Object.entries(all)) if (!((v?.at || 0) > now - 3600000)) upd[`${node}/${k}`] = null;
+  }
   // Невикористані челенджі passkey (живуть 5 хв) — щоб запити без входу не роздували базу
   try {
     const oldCh = (await db.ref("passkey_challenges").orderByChild("at").endAt(now - 3600000).limitToFirst(5000).get()).val() || {};
@@ -252,7 +258,7 @@ const BACKUP_KEYS = [
   "bookings", "bookings_archive", "bookings_by_phone", "users", "admin_settings", "admin_data",
   "dayNotes", "studentColors", "license", "reviews", "activeStudents",
   // салон: склад, графіки/ціни майстрів, публічний список майстрів, клієнти майстрів; шаблони пушів майстра
-  "staff", "master_settings", "masters", "masterClients", "pushTemplates", "groupSeats",
+  "staff", "master_settings", "masters", "masterClients", "pushTemplates", "groupSeats", "queue",
 ];
 // Глобальні вузли (поза instructors): салони, слаги сторінок запису, індекси — окремим файлом _global.json
 const BACKUP_GLOBAL_KEYS = ["salons", "slugs", "staff_index", "instructor_index"];

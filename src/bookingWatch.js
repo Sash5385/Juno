@@ -7,10 +7,14 @@ import { watchAction } from "./watchdog.js";
 
 // writes — обіцянка(и) запису; uid/keys — де лежить запис (bookings/{uid}/{key}, ключів може бути два: _fbKey і id);
 // check(запис або null) → true або рядок «що не так». Перевіряємо після завершення всіх записів (після відповіді сервера).
+const live = new Map(); // запис → сторож останньої дії: нова дія з тим самим записом скасовує попередню перевірку (інакше «перенесли, потім скасували» — хибна тривога)
 export function watchBooking(kind, name, writes, uid, keys, check, details = "") {
   const ks = [...new Set((keys || []).filter(Boolean))];
   if (!uid || !ks.length) return;
   const w = watchAction(name, details, `${kind}:${uid}/${ks[0]}`);
+  const lk = `${uid}/${ks[0]}`;
+  live.get(lk)?.cancel?.();
+  live.set(lk, w);
   Promise.allSettled([].concat(writes)).then((rs) => {
     // Підписка лише для читання — записи відхиляються свідомо, про це вже каже банер
     if (rs.some((r) => r.status === "rejected" && r.reason?.code === "license_readonly")) { w.cancel(); return; }

@@ -7,7 +7,7 @@ import { money } from "../currency";
 // чипи → велика кнопка. Розміри/кольори/шрифти взяті 1-в-1 з макета.
 const GL = "blur(16px)";
 const FILTERS = [
-  { id: "all", label: "Активні" },
+  { id: "all", label: "Усі" },
   { id: "off", label: "Вимкнені" },
   { id: "arch", label: "Архів" },
 ];
@@ -20,7 +20,7 @@ export default function ServicesFog({ services, colorOf, fmt, capOf, isProtected
 
   const base = services.filter(s => (filter === "arch" ? s.archived : filter === "off" ? !s.active && !s.archived : !s.archived));
   const shown = base.filter(s => !type || (type === "group" ? capOf(s) > 1 : s.type === type && capOf(s) <= 1));
-  const activeCount = services.filter(s => s.active && !s.archived).length;
+  const allCount = services.filter(s => !s.archived).length;
   const archCount = services.filter(s => s.archived).length;
   const offCount = services.filter(s => !s.active && !s.archived).length;
   const stop = e => e.stopPropagation();
@@ -36,7 +36,7 @@ export default function ServicesFog({ services, colorOf, fmt, capOf, isProtected
           return (
             <button key={f.id} onClick={() => setFilter(f.id)} style={{ flex: 1, textAlign: "center", fontSize: 12, fontWeight: 600, padding: "9px 0", borderRadius: 8, border: "none", cursor: "pointer", fontFamily: "inherit",
               background: on ? SURF_HI : "transparent", color: on ? TEXT : DIM, boxShadow: on ? "0 2px 8px rgba(0,0,0,.12)" : "none" }}>
-              {`${f.label} · ${f.id === "arch" ? archCount : f.id === "off" ? offCount : activeCount}`}
+              {`${f.label} · ${f.id === "arch" ? archCount : f.id === "off" ? offCount : allCount}`}
             </button>
           );
         })}
@@ -44,7 +44,8 @@ export default function ServicesFog({ services, colorOf, fmt, capOf, isProtected
 
       {/* сітка скляних карток 2×N */}
       <div className="svc-fog-grid" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 7 }}>
-        {shown.map((svc, idx) => {
+        {shown.map((svc) => {
+          const idx = services.indexOf(svc); // місце в повному списку: архівні в сітці не показані, але порядок спільний
           const c = colorOf(svc);
           const dimmed = !svc.active || svc.archived;
           return (

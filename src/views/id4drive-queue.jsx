@@ -165,6 +165,8 @@ export default function QueueView({ settings }) {
   }, [active]);
 
   const setSt = (id, p) => update(iRef(`queue/${id}`), p);
+  const inviteOk = async (key) => slotFree(key) !== false
+    || confirm({ title:"Цей час зайнятий", text:"Клієнт отримає запрошення, але записатись не зможе, доки час не звільниться.", okLabel:"Усе одно запросити" });
   const invite   = id => setSt(id, { status:"offered", offeredAt: Date.now() });
   // Повторне запрошення: сервер реагує на перехід у «offered», тож спершу повертаємо «waiting»
   const reinvite = async id => { await setSt(id, { status:"waiting" }); await setSt(id, { status:"offered", offeredAt: Date.now() }); };
@@ -176,12 +178,13 @@ export default function QueueView({ settings }) {
   };
   const archiveAllExpired = () => expired.forEach(q => archive(q.id));
 
-  const queueMode = settings?.queueAutoFifo ? "fifo" : settings?.queueBroadcast ? "broadcast" : "manual";
+  // «Пропозиція з черги» вимкнена — сервер сам нікого не кличе (queueCore.queueModeOf)
+  const queueMode = settings?.autoQueueOffer?.enabled === false ? "manual" : settings?.queueAutoFifo ? "fifo" : settings?.queueBroadcast ? "broadcast" : "manual";
   const modeLabel = queueMode === "fifo" ? "Автоматично — першому в черзі" : queueMode === "broadcast" ? "Розсилка — усім одразу" : "Вручну — ви обираєте кого запросити";
   const waiting = active.filter(q => q.status === "waiting").length;
   const offered = active.filter(q => q.status === "offered").length;
   const card = { borderRadius:16, padding:"11px 13px", background:SURFACE, border:`1px solid ${BORDER}`, backdropFilter:"blur(16px)", WebkitBackdropFilter:"blur(16px)" };
-  const svcLabelOf = q => { const sv = svcMap[q.svcId]; const h = q.durationHours; return sv?.name || (q.studentType ? (q.studentType === "school" ? "Стандарт" : "Індивідуальний") + (h ? ` ${durHoursText(h)}` : "") : (h ? durHoursText(h) : "")); };
+  const svcLabelOf = q => { const h = q.durationHours; const name = svcMap[q.serviceId || q.svcId]?.name || q.serviceName; return [name, h ? durHoursText(h) : ""].filter(Boolean).join(" · "); };
 
   return (
     <>
@@ -239,7 +242,7 @@ export default function QueueView({ settings }) {
               <div style={{fontSize:11.5,color:FAINT,marginBottom:2}}>{`У черзі: ${g.items.length}`}</div>
               {g.items.map((q, idx) => (
                 <QueueRow key={q.id} item={q} pos={idx + 1} first={idx === 0} now={now} svcLabel={svcLabelOf(q)}
-                  onInvite={()=>invite(q.id)} onReinvite={()=>reinvite(q.id)} onCancelInvite={()=>cancelInvite(q.id)}
+                  onInvite={async()=>{ if (await inviteOk(g.key)) invite(q.id); }} onReinvite={async()=>{ if (await inviteOk(g.key)) reinvite(q.id); }} onCancelInvite={()=>cancelInvite(q.id)}
                   onBooked={()=>booked(q.id)} onDelete={()=>del(q)}/>
               ))}
             </div>

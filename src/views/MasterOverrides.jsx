@@ -60,7 +60,7 @@ export default function MasterOverrides({ mid }) {
       {own && <WeekScheduleEditor weekSchedule={week} updDay={(i, p) => saveWeek(week.map((d, k) => (k === i ? { ...d, ...p } : d)))} setWeek={saveWeek} />}
 
       <div style={{ ...head, marginTop: 12 }}>Послуги та ціни</div>
-      <Hint style={{marginTop: -4}}>Порожнє — ціна салону; впишіть число, щоб задати свою ціну</Hint>
+      <Hint style={{marginTop: -4}}>Поки не змінено — діє ціна салону. «Скинути» повертає її</Hint>
       {services.length === 0 && <div style={{ color: DIM, fontSize: 13 }}>Послуг ще немає.</div>}
       {services.map((s) => {
         const o = ms.svc?.[s.id];
@@ -76,8 +76,8 @@ export default function MasterOverrides({ mid }) {
               <Toggle on={active} onChange={(v) => setSvc(s, { active: v })} />
             </div>
             <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
-              <NumInput value={price} onChange={(v) => setSvc(s, { price: v })} min={0} max={100000} step={50} suffix={" " + cur()} />
-              <NumInput value={dur} onChange={(v) => setSvc(s, { duration: v })} min={5} max={1440} step={15} suffix=" хвилин" />
+              <NumInput value={price} onChange={(v) => setSvc(s, { price: v })} min={0} max={1000000} step={50} input suffix={" " + cur()} />
+              <NumInput value={dur} onChange={(v) => setSvc(s, { duration: v })} min={5} max={1440} step={15} input suffix=" хвилин" />
               {o && <button onClick={() => write({ [`svc/${s.id}`]: null })} style={{ marginLeft: "auto", background: "none", border: "none", color: DIM, fontSize: 12, cursor: "pointer" }}>Скинути</button>}
             </div>
           </div>

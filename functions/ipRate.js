@@ -24,6 +24,11 @@ async function hit(db, path, max, windowMs, gapMs = 0) {
 // true — запит у межах ліміту
 async function ipAllowed(db, req, node, max, windowMs, gapMs = 0) {
   const { first, last } = ipsOf(req);
+  // Хто вже вичерпав свій ліміт, спільного лічильника (на Hosting — один на багатьох людей) не збільшує
+  if (first !== last) {
+    const own = (await db.ref(`system/${node}/${hash(first)}`).get()).val();
+    if (own && Date.now() - (own.w || 0) <= windowMs && (own.n || 0) >= max) return false;
+  }
   // Спершу ширший ліміт: підроблені адреси не плодять лічильників понад нього
   if (!(await hit(db, `system/${node}/last_${hash(last)}`, max * LAST_FACTOR, windowMs))) return false;
   return hit(db, `system/${node}/${hash(first)}`, max, windowMs, gapMs);

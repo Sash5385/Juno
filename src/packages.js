@@ -39,18 +39,19 @@ export function normPackages(raw) {
     .sort((a, b) => (a.expiresAt || Infinity) - (b.expiresAt || Infinity) || a.createdAt - b.createdAt);
 }
 
-const dayOf = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+// Останній день дії — за поясом салону (tz), як рахує сервер; без tz — за годинником пристрою
+const dayOf = (ms, tz) => new Date(ms).toLocaleDateString("sv-SE", tz ? { timeZone: tz } : undefined);
 
 // Чи можна списати запис на послугу serviceId у день dateStr (YYYY-MM-DD): є залишок, термін не минув (рахуємо
 // за датою запису), послуга входить у пакет (порожній список — будь-яка)
-export function packageUsable(pkg, serviceId, dateStr) {
+export function packageUsable(pkg, serviceId, dateStr, tz) {
   if (!pkg || pkg.left <= 0) return false;
-  if (pkg.expiresAt && dateStr && dateStr > dayOf(pkg.expiresAt)) return false;
+  if (pkg.expiresAt && dateStr && dateStr > dayOf(pkg.expiresAt, tz)) return false;
   return !pkg.serviceIds.length || pkg.serviceIds.includes(serviceId);
 }
 
 // Перший придатний пакет (найближчий за терміном) або null
-export const pickPackage = (packages, serviceId, dateStr) => packages.find((p) => packageUsable(p, serviceId, dateStr)) || null;
+export const pickPackage = (packages, serviceId, dateStr, tz) => packages.find((p) => packageUsable(p, serviceId, dateStr, tz)) || null;
 
 // Новий пакет клієнта із шаблону (для запису в БД)
 export function buildClientPackage(tpl, now = Date.now()) {

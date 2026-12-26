@@ -21,7 +21,7 @@ const ymdOf = (d) => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0"
 const fmtWhen = (ts, time) => {
   if (!ts) return time || "";
   const d = new Date(ts), now = new Date(), y = new Date(now); y.setDate(now.getDate() - 1);
-  if (ymdOf(d) === ymdOf(now)) return time || d.toLocaleTimeString("uk", {hour:"2-digit", minute:"2-digit"});
+  if (ymdOf(d) === ymdOf(now)) return d.toLocaleTimeString("uk", {hour:"2-digit", minute:"2-digit"});
   if (ymdOf(d) === ymdOf(y)) return "вчора";
   const dm = `${String(d.getDate()).padStart(2,"0")}.${String(d.getMonth()+1).padStart(2,"0")}`;
   return d.getFullYear() === now.getFullYear() ? dm : `${dm}.${String(d.getFullYear()).slice(2)}`;
@@ -118,7 +118,7 @@ function Conversation({ contact, messages, onSend, isBroadcast, unreadForStudent
           // Прочитано клієнтом: останні unreadForStudent повідомлень майстра — ще ні (✓), решта — так (✓✓)
           let ticks = "";
           if (isMe && !isBroadcast && !m.broadcast) {
-            const after = arr.slice(i + 1).filter(x => x.from === "admin" && !x.broadcast).length;
+            const after = arr.slice(i + 1).filter(x => x.from === "admin").length; // розсилки теж збільшують unreadForStudent
             ticks = after < unreadForStudent ? " ✓" : " ✓✓";
           }
           return [sep, (
@@ -127,7 +127,7 @@ function Conversation({ contact, messages, onSend, isBroadcast, unreadForStudent
                 {isMe && m.senderName && !m.broadcast && <div style={{fontSize:11,fontWeight:700,color:"rgba(255,255,255,0.75)",marginBottom:2}}>{m.senderName}</div>}
                 <div style={{fontSize:13,color:isMe?"#fff":TEXT,lineHeight:1.4,wordBreak:"break-word"}}>{m.text}</div>
                 <div style={{fontSize:11,color:isMe?"rgba(255,255,255,0.75)":FAINT,marginTop:3,textAlign:"right",whiteSpace:"nowrap"}}>
-                  {m.time}{ticks && <span aria-label={ticks.length > 2 ? "Прочитано" : "Надіслано"} style={{marginLeft:3,color:ticks.length > 2 ? "#93c5fd" : "rgba(255,255,255,0.6)",fontWeight:700}}>{ticks.trim()}</span>}
+                  {m.ts ? new Date(m.ts).toLocaleTimeString("uk", {hour:"2-digit", minute:"2-digit"}) : m.time}{ticks && <span aria-label={ticks.length > 2 ? "Прочитано" : "Надіслано"} style={{marginLeft:3,color:ticks.length > 2 ? "#93c5fd" : "rgba(255,255,255,0.6)",fontWeight:700}}>{ticks.trim()}</span>}
                 </div>
               </div>
             </div>
@@ -323,7 +323,12 @@ export default function ChatsView({ bookings = [], onViewStudent, navTo } = {}) 
           return { id:uid, name:p.name||"", phone:p.phone||"", hue:hueForUid(uid), online:false, lastMsg:"", lastTime:"", lastTs:0 };
         })
         .filter(c => c.name || c.phone);
-      setContacts(list);
+      // users змінюється постійно (токени, анкети): останнє повідомлення вже відомих чатів зберігаємо —
+      // підписки на повідомлення вдруге не спрацюють, і чати «зникали» б зі списку
+      setContacts(prev => {
+        const was = new Map(prev.map(c => [c.id, c]));
+        return list.map(c => { const o = was.get(c.id); return o ? { ...c, lastMsg:o.lastMsg, lastTime:o.lastTime, lastTs:o.lastTs, lastFrom:o.lastFrom } : c; });
+      });
       const pu = pendingUidRef.current;
       if (pu && list.some(c => c.id === pu)) { pendingUidRef.current = null; setTimeout(() => toggleRef.current?.(pu), 0); }
       setLoading(false);
@@ -354,7 +359,7 @@ export default function ChatsView({ bookings = [], onViewStudent, navTo } = {}) 
         setMessages(prev => ({...prev, [c.id]: msgs}));
         if (msgs.length > 0) {
           const last = msgs[msgs.length-1];
-          setContacts(cs => cs.map(ct => ct.id===c.id
+          setContacts(cs => cs.map(ct => ct.id===c.id && (last.ts||0) >= (ct.lastTs||0)
             ? {...ct, lastMsg:last.text, lastTime:last.time, lastTs:last.ts||0, lastFrom:last.from||""}
             : ct));
         }
@@ -479,14 +484,17 @@ export default function ChatsView({ bookings = [], onViewStudent, navTo } = {}) 
   };
 
   // Видалити переписку «Салон» з клієнтом — лише з меню діалогу і з підтвердженням (клієнт лишається в списку клієнтів)
-  const handleDelete = async (id, name) => {
+  const handleDelete = async (id, name, tk = "") => {
     if (isMaster) return;
     if (!(await confirm({ title: `Видалити переписку з ${name || "клієнтом"}?`, text: "Усі повідомлення цього чату буде видалено без можливості відновлення.", okLabel: "Видалити", danger: true }))) return;
     closeChat();
-    setContacts(cs => cs.map(c => c.id===id ? {...c, lastMsg:"", lastTime:"", lastTs:0, lastFrom:""} : c));
-    setMessages(prev => ({...prev, [id]: []}));
-    remove(iRef( `chats/${id}`)).catch(()=>{});
-    remove(iRef( `chatMeta/${id}`)).catch(()=>{});
+    // Видаляємо саме відкритий тред; рядок клієнта показує останнє повідомлення з решти
+    const failed = () => showErr("Не вдалося видалити. Перевірте з'єднання.");
+    try { await remove(iRef(chatPath(id, tk))); } catch { failed(); return; }
+    remove(iRef(metaPath(id, tk))).catch(()=>{});
+    if (tk) setThreadMsgs(prev => ({...prev, [tKey(id, tk)]: []})); else setMessages(prev => ({...prev, [id]: []}));
+    const rest = threadsOf(id).filter(t => t !== tk).map(t => (t ? threadMsgs[tKey(id, t)] : messages[id]) || []).map(m => m[m.length-1]).filter(Boolean).sort((a,b)=>(b.ts||0)-(a.ts||0))[0];
+    setContacts(cs => cs.map(c => c.id===id ? {...c, lastMsg:rest?.text||"", lastTime:rest?.time||"", lastTs:rest?.ts||0, lastFrom:rest?.from||""} : c));
   };
 
   // Активні чати — з непрочитаними та/або нещодавнім листуванням — зверху списку.
@@ -641,7 +649,7 @@ export default function ChatsView({ bookings = [], onViewStudent, navTo } = {}) 
                     {menuOpen && <>
                       <div onClick={()=>setMenuOpen(false)} style={{position:"fixed",inset:0,zIndex:1}}/>
                       <div role="menu" style={{position:"absolute",right:0,top:"calc(100% + 6px)",zIndex:2,minWidth:200,borderRadius:12,border:`1px solid ${BORDER}`,background:BG_DEEP,boxShadow:"0 10px 30px rgba(0,0,0,.5)",padding:4}}>
-                        <button role="menuitem" onClick={()=>{setMenuOpen(false);handleDelete(c.id, c.name);}} style={{width:"100%",minHeight:40,textAlign:"left",padding:"0 12px",border:"none",borderRadius:9,background:"transparent",color:"#f87171",fontFamily:"inherit",fontSize:13,fontWeight:700,cursor:"pointer"}}>Видалити переписку</button>
+                        <button role="menuitem" onClick={()=>{setMenuOpen(false);handleDelete(c.id, c.name, tk);}} style={{width:"100%",minHeight:40,textAlign:"left",padding:"0 12px",border:"none",borderRadius:9,background:"transparent",color:"#f87171",fontFamily:"inherit",fontSize:13,fontWeight:700,cursor:"pointer"}}>Видалити переписку</button>
                       </div>
                     </>}
                   </div>

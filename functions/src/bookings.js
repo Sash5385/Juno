@@ -2,11 +2,23 @@
 // Частина Cloud Functions (точка входу — functions/index.js).
 const { db, fmtDateLong, iRef, isLicenseReadonly, onValueWritten, syncRemindIdx, t } = require("./base");
 const { buildAdminLink, buildNewBookingBody, buildRescheduleBody, pushAdmin, pushBookingStaff, pushStudent, saveNotification, sendActiveTemplates } = require("./notify");
-const { inviteNextInQueue, queueKeyOf } = require("./queueCore");
+const { inviteForFreed } = require("./queueCore");
 const { buildRescheduleSlotUpdates, buildSlotUpdates, ensureGroupSeat, freeBookingSlots } = require("./slotOps");
 const { consumePackage, releasePackage } = require("./packages");
 const { PRICE_AUDIT_ONLY, auditBookingPrice, isRealReschedule, rejectStudentBookingReason, unverifiedPhone } = require("./bookingRules");
 const { dueKey, movePaidPrepay, prepayFieldsFor } = require("./prepay");
+
+// Перенесення запису за пакетом, яке сервер відхилив: старий запис знято як перенесений, тож повертаємо його візит у пакет.
+// Викликають обидві події (відмова новому і зняття старого) — спрацьовує та, що друга.
+async function returnMovedPackage(iid, uid, rejected, oldBooking = null) {
+  const from = rejected ? rejected.rescheduledFrom : `${oldBooking.date} ${oldBooking.time}`;
+  const all = (await iRef(iid, `bookings/${uid}`).get()).val() || {};
+  const news = Object.values(all).filter((x) => x && x.rescheduledFrom === from);
+  if (!news.length || news.some((x) => x.cancelledBy !== "system")) return;
+  for (const [id, x] of Object.entries(all)) {
+    if (x && x.packageId && `${x.date} ${x.time}` === from && x.status === "cancelled" && x.cancelledBy === "reschedule") await releasePackage(iid, uid, id, x);
+  }
+}
 
 exports.onBookingChanged = onValueWritten(
   { ref: "instructors/{iid}/bookings/{uid}/{bookingId}", region: "europe-west1" },
@@ -40,10 +52,14 @@ exports.onBookingChanged = onValueWritten(
 
     // Новий запис (before = null) — блокуємо слоти
     if (before === null && after) {
+      // Іде відновлення з копії (scripts/restore-backup.js) — це не нові записи: не перевіряємо й нікого не сповіщаємо
+      if (Number((await db.ref(`system/restoring/${iid}`).get()).val()) > Date.now()) return;
+      const fromClient = after.createdBy !== "admin" && after.status !== "personal" && uid !== "admin";
+      const realMove = fromClient && !!after.rescheduledFrom && await isRealReschedule(iid, uid, bookingId, after);
       // Режим читання (підписку не оплачено): клієнти не можуть записуватись. Клієнт
       // це вже не дозволяє, але застарілий кеш/прямий запит теж відсікаємо тут:
       // скасовуємо запис і повертаємо слоти. Записи адміна, особисті події та перенесення (старий запис уже скасовано) не чіпаємо.
-      if (after.createdBy !== "admin" && after.status !== "personal" && uid !== "admin" && !(after.rescheduledFrom && await isRealReschedule(iid, uid, bookingId, after))) {
+      if (fromClient && !realMove) {
         const lic = (await iRef(iid, "license").get().catch(() => null))?.val();
         if (isLicenseReadonly(lic)) {
           console.warn(`onBookingChanged: booking rejected, license readonly iid=${iid} uid=${uid}`);
@@ -59,16 +75,19 @@ exports.onBookingChanged = onValueWritten(
       // завелика тривалість або чужий/закритий майстром слот → скасовуємо без звільнення чужих слотів і без push.
       // Груповий запис теж перевіряємо (раніше groupKey обходив усі перевірки), але без «чужого слота»: слоти групи займає її перший учасник
       if (after.createdBy !== "admin" && after.status !== "personal" && uid !== "admin") {
-        const reason = await rejectStudentBookingReason(iid, uid, after, { group: !!after.groupKey });
+        const reason = await rejectStudentBookingReason(iid, uid, after, { group: !!after.groupKey, reschedule: realMove });
         if (reason) {
           console.warn(`onBookingChanged: booking rejected (${reason}) iid=${iid} uid=${uid} id=${bookingId}`);
           await iRef(iid, `bookings/${uid}/${bookingId}`).update({ status: "cancelled", cancelledBy: "system" }).catch(() => {});
           // Слот, який клієнт сам зайняв під цей запис (bookedBy = він), повертаємо; чужі слоти freeBookingSlots не чіпає
           if (reason !== "slot-taken" && reason !== "slot-blocked") await freeBookingSlots(iid, uid, bookingId, after).catch(() => {});
-          if (reason === "rate-limit") {
-            await pushStudent(iid, uid, (L) => t(L, "⚠️ Забагато заявок"), (L) => t(L, "Дочекайтесь підтвердження попередніх записів або напишіть майстру."), {
-              url: "https://aldemi.com.ua/junoclient/cabinet/bookings",
-            }).catch(() => {});
+          if (realMove) await returnMovedPackage(iid, uid, after).catch(() => {});
+          // Застосунок уже показав клієнту «записано» — кажемо, що запису немає
+          const say = reason === "rate-limit" ? [(L) => t(L, "⚠️ Забагато заявок"), (L) => t(L, "Дочекайтесь підтвердження попередніх записів або напишіть майстру.")]
+            : ["slot-taken", "slot-blocked", "past-date", "no-phone"].includes(reason) ? [(L) => t(L, "⚠️ Запис недоступний"), (L) => t(L, "{date} о {time} — цей час уже недоступний. Оберіть інший.", { date: fmtDateLong(L, date), time })] : null;
+          if (say) {
+            await pushStudent(iid, uid, say[0], say[1], { url: "https://aldemi.com.ua/junoclient/cabinet/bookings" }).catch(() => {});
+            await saveNotification(iid, uid, say[0], say[1], "booking_cancelled").catch(() => {});
           }
           return;
         }
@@ -82,7 +101,7 @@ exports.onBookingChanged = onValueWritten(
           // Занижена ціна (підробка або похибка) — майстер має знати одразу, ціну він вирішить сам
           else if (mism.got < mism.expected) {
             await iRef(iid, `bookings/${uid}/${bookingId}`).update({ priceExpected: mism.expected }).catch(() => {});
-            await pushAdmin(iid, "⚠️ Ціна запису нижча за розрахункову", `${after.studentName || "Клієнт"} · ${after.date || ""} о ${after.time || ""}: ${mism.got} замість ${mism.expected}`).catch(() => {});
+            await pushAdmin(iid, (L) => t(L, "⚠️ Ціна запису нижча за розрахункову"), (L) => t(L, "{name} · {date} о {time}: {got} замість {expected}", { name: nameFor(L), date: fmtDateLong(L, date), time, got: mism.got, expected: mism.expected })).catch(() => {});
           }
         }
       }
@@ -158,10 +177,7 @@ exports.onBookingChanged = onValueWritten(
       await pushStudent(iid, uid, tTitle, tBody, { url: "https://aldemi.com.ua/junoclient/cabinet/bookings" }).catch(() => {});
       await saveNotification(iid, uid, tTitle, tBody, "booking_cancelled").catch(() => {});
       await pushBookingStaff(iid, before, (L) => t(L, "⌛ Запис знято: без передоплати"), (L) => t(L, "{name} · {date} о {time}", { name: nameFor(L), date: fmtDateLong(L, date), time }), { url: adminLink() }).catch(() => {});
-      if (freed && date !== "—" && time !== "—") {
-        const freedDurationHours = before.durationHours || (before.durMin ? before.durMin / 60 : 1);
-        await inviteNextInQueue(iid, queueKeyOf(iid, before.masterId, date, time), [], freedDurationHours).catch(() => {});
-      }
+      if (freed) await inviteForFreed(iid, before).catch((e) => console.error("inviteForFreed", e?.message || e));
       return;
     }
 
@@ -171,10 +187,7 @@ exports.onBookingChanged = onValueWritten(
       const freed = await freeBookingSlots(iid, uid, bookingId, before);
       await releasePackage(iid, uid, bookingId, before);
       await pushBookingStaff(iid, before, (L) => t(L, "❌ Запис скасовано"), (L) => t(L, "{name} · {date} о {time}", { name: nameFor(L), date: fmtDateLong(L, date), time }), { url: adminLink() });
-      if (freed && date !== "—" && time !== "—") {
-        const freedDurationHours = before.durationHours || (before.durMin ? before.durMin / 60 : 1);
-        await inviteNextInQueue(iid, queueKeyOf(iid, before.masterId, date, time), [], freedDurationHours).catch(() => {});
-      }
+      if (freed) await inviteForFreed(iid, before).catch((e) => console.error("inviteForFreed", e?.message || e));
       return;
     }
 
@@ -218,10 +231,7 @@ exports.onBookingChanged = onValueWritten(
         });
         await saveNotification(iid, uid, tTitle, tBody, "booking_cancelled");
       }
-      if (freed && date !== "—" && time !== "—") {
-        const freedDurationHours = before.durationHours || (before.durMin ? before.durMin / 60 : 1);
-        await inviteNextInQueue(iid, queueKeyOf(iid, before.masterId, date, time), [], freedDurationHours).catch(() => {});
-      }
+      if (freed) await inviteForFreed(iid, before).catch((e) => console.error("inviteForFreed", e?.message || e));
       return;
     }
 
@@ -229,7 +239,10 @@ exports.onBookingChanged = onValueWritten(
     // і сам звільняє старі слоти. Якщо правила БД його не пустили (слоти заброньовано до появи bookedBy) —
     // звільняємо тут. Слоти, зайняті вже кимось іншим (bookedBy), buildSlotUpdates не чіпає.
     if (after.cancelledBy === "reschedule" && before.cancelledBy !== "reschedule") {
-      await freeBookingSlots(iid, uid, bookingId, before);
+      const freed = await freeBookingSlots(iid, uid, bookingId, before);
+      // Новий запис сервер відхилив — візит з пакета не має згоріти разом зі старим
+      if (before.packageId) await returnMovedPackage(iid, uid, null, before).catch(() => {});
+      if (freed) await inviteForFreed(iid, before, [uid]).catch((e) => console.error("inviteForFreed", e?.message || e));
       return;
     }
 
@@ -244,16 +257,21 @@ exports.onBookingChanged = onValueWritten(
     const rescheduled = after.status !== "cancelled" &&
       (after.date !== before.date || after.time !== before.time);
     if (rescheduled) {
-      const blockUpd = await buildRescheduleSlotUpdates(iid, before, after);
+      const blockUpd = await buildRescheduleSlotUpdates(iid, before, after, uid, bookingId);
       if (Object.keys(blockUpd).length) await iRef(iid).update(blockUpd).catch(() => {});
       // Новий час — нові нагадування: позначки «вже надіслано» і «буду» стосувались старого часу
       await iRef(iid).update({ [`sentReminders/${uid}/${bookingId}`]: null, [`bookings/${uid}/${bookingId}/studentConfirmed`]: null }).catch(() => {});
-      const oldDate = before.date || "—";
-      const oldTime = before.time || "—";
+      // Перенесли двічі за хвилину: клієнт знає лише перший час — його й пишемо; повернули назад — писати нема про що
+      const qRef = iRef(iid, `rescheduleQueue/${uid}/${bookingId}`);
+      const queued = (await qRef.get().catch(() => null))?.val();
+      const oldDate = queued?.oldDate || before.date || "—";
+      const oldTime = queued?.oldTime || before.time || "—";
+      await inviteForFreed(iid, before, [uid]).catch((e) => console.error("inviteForFreed", e?.message || e));
+      if (queued && oldDate === date && oldTime === time) { await qRef.remove().catch(() => {}); return; }
       const body = `Новий час: ${date} о ${time} (було ${oldDate} о ${oldTime})`;
       console.log(`onBookingChanged: rescheduled iid=${iid} uid=${uid} bookingId=${bookingId} — queuing notif`);
       // date/time/oldDate/oldTime — щоб flushRescheduleQueue зібрав текст мовою клієнта (body — запасний, українською)
-      await iRef(iid, `rescheduleQueue/${uid}/${bookingId}`).set({
+      await qRef.set({
         uid, body, date, time, oldDate, oldTime, sendAfter: Date.now() + 60000,
       }).catch(() => {});
       return;

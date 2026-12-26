@@ -10,8 +10,8 @@ import { createT } from "../lang";
 import { ThemeContext } from "../theme.js";
 import { UICss, Card, ScrollChips, Hint } from "../ui";
 import { computeBookingPrice } from "../pricing.js";
-import { hasOwnSchedule } from "../masterSettings";
-import { dayHourRange, periodDates, utilization, cancelStats, sources, clientStats, serviceStats, heatmap, quietestSlot, attendance, cohorts, courseStats, packageStats } from "./stats-extra";
+import { hasOwnSchedule, mergeMasterServices } from "../masterSettings";
+import { onePerGroup, dayHourRange, periodDates, utilization, cancelStats, sources, clientStats, serviceStats, heatmap, quietestSlot, attendance, cohorts, courseStats, packageStats } from "./stats-extra";
 // Зміна показника: синій ▲ / помаранчевий ▼ — розрізняються й без кольору (стрілка) і при дальтонізмі
 const TREND_UP = "#6aa8ff", TREND_DN = "#f0a35e";
 import { normDirection } from "../terms";
@@ -20,7 +20,7 @@ import { useToast } from "../Toast";
 import { useConfirm } from "../ConfirmModal";
 
 const UK_MONTHS     = ["Січень","Лютий","Березень","Квітень","Травень","Червень","Липень","Серпень","Вересень","Жовтень","Листопад","Грудень"];
-const UK_WEEK_LABELS= ["Пн","Вт","Ср","Чт","Пт","Сб"];
+const UK_WEEK_LABELS= ["Пн","Вт","Ср","Чт","Пт","Сб","Нд"];
 
 // ─── HELPERS ────────────────────────────────────────────────────
 const fmtK = n => money(String(Math.round(n || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, " "), ' '); // повна сума з розділювачем тисяч («96 400 ₴»), як у розкладі
@@ -42,7 +42,7 @@ function IncomeBars({ data, title, todayKey, c, detail }) {
       <div style={{display:"flex",justifyContent:"space-between",alignItems:"baseline",marginBottom:8,gap:8}}>
         <div style={{fontSize:11,color:c.DIM,letterSpacing:1,textTransform:"uppercase",fontWeight:700}}>{title}</div>
         <div style={{fontSize:12,fontWeight:800,color:c.GOLD,whiteSpace:"nowrap"}}>
-          {sel ? <><span>{sel.label}</span> · <span>{sel.income ? fmtK(sel.income) : "—"}</span></> : `максимум: ${fmtK(max)}`}
+          {sel ? <><span>{sel.label}</span> · <span>{sel.income ? fmtK(sel.income) : "—"}</span></> : data.some(x => x.income > 0) ? `максимум: ${fmtK(max)}` : "—"}
         </div>
       </div>
       <div style={{display:"flex",alignItems:"flex-end",gap:data.length > 20 ? 2 : 4,height:72}}>
@@ -127,47 +127,23 @@ function getDateStr(d) {
 
 function bkType(b) { return b.serviceType || b.type || "private"; }
 // Дохід із запису — та сама ціна, що в розкладі (src/pricing.js)
-const bkIncome = computeBookingPrice;
-
-// Сусідні (без розриву в часі) записи одного клієнта в один день адмінка
-// показує ОДНІЄЮ карткою в розкладі — тут так само рахуємо їх ОДНИМ записом,
-// а не по кожному окремому Firebase-запису (інакше 2-годинний запис,
-// збережений як два сусідні 1-годинні записи, рахувався як "2 записи").
-function markMergedContinuations(bookings) {
-  const byGroup = {};
-  bookings.forEach(b => {
-    const st = b.status || "confirmed";
-    if ((st !== "confirmed" && st !== "pending") || !b.date || b.startMin == null || !b.durMin) return;
-    (byGroup[`${b.date}_${b._uid}`] ||= []).push(b);
-  });
-  const continuations = new Set();
-  Object.values(byGroup).forEach(list => {
-    list.sort((a, b) => a.startMin - b.startMin);
-    for (let i = 1; i < list.length; i++) {
-      if (list[i].startMin === list[i-1].startMin + list[i-1].durMin) continuations.add(list[i]._key);
-    }
-  });
-  return continuations;
-}
+// svcs — функція «запис → послуги його майстра» (власні ціни майстра салону)
+const bkIncome = (b, svcs) => computeBookingPrice(b, typeof svcs === "function" ? svcs(b) : svcs);
 
 function aggregateBuckets(buckets, bookings, getKey, svcs) {
   const map = {};
   buckets.forEach(b => { map[b.key] = { ...b, income:0, lessons:0, hours:0, school:0, private:0, noshow:0, cancel:0 }; });
-  const continuations = markMergedContinuations(bookings);
+  const hoursOf = new Set(onePerGroup(bookings.filter(b => !b.status || b.status === "confirmed" || b.status === "pending"))); // година групи — одна на всіх
   bookings.forEach(b => {
     const k = getKey(b);
     if (!map[k]) return;
     const st = b.status || "confirmed";
     if (st === "confirmed" || st === "pending") {
       map[k].income += bkIncome(b, svcs);
-      // Годин рахуємо по КОЖНОМУ запису (не по злитих записах) — запис може
-      // тривати 2-3 години і складатись з кількох сусідніх записів.
-      map[k].hours += (b.durMin || (b.durationHours ? b.durationHours*60 : 60)) / 60;
-      if (!continuations.has(b._key)) {
-        map[k].lessons += 1;
-        if (bkType(b) === "school") map[k].school++;
-        else map[k].private++;
-      }
+      if (hoursOf.has(b)) map[k].hours += (b.durMin || (b.durationHours ? b.durationHours*60 : 60)) / 60;
+      map[k].lessons += 1; // кожен запис — окрема картка в розкладі
+      if (bkType(b) === "school") map[k].school++;
+      else map[k].private++;
     } else if (st === "noshow")    { map[k].noshow++; }
     else if (st === "cancelled")  { map[k].cancel++; }
   });
@@ -389,6 +365,8 @@ export default function StatsView({ onViewStudent, direction } = {}) {
   }, []);
 
   useEffect(() => onValue(iRef("admin_settings/weekSchedule"), snap => setWeekSchedule(Array.isArray(snap.val()) ? snap.val() : null), () => {}), []);
+  const [dateOver, setDateOver] = useState([]); // винятки на дати (відпустка, інші години)
+  useEffect(() => onValue(iRef("admin_settings/dateOverrides"), snap => setDateOver(Object.values(snap.val() || {})), () => {}), []);
   useEffect(() => onValue(iRef("master_settings"), snap => setMasterSet(snap.val() || {}), () => {}), []);
   useEffect(() => onValue(iRef("users"), snap => setUsers(snap.val() || {}), () => {}), []);
   useEffect(() => { get(iRef("admin_settings/profile/slug")).then(sn => setSlug(sn.val() || "")).catch(() => {}); }, []);
@@ -404,21 +382,26 @@ export default function StatsView({ onViewStudent, direction } = {}) {
 
   // Салон: фільтр по майстру (записи без masterId — власника)
   const ownerUid = (staff.find(m => m.owner) || {}).id || auth.currentUser?.uid || "";
+  const svcsOf = b => mergeMasterServices(services, masterSet[masterOf(b, ownerUid)]);
   const bookings = masterFilter ? bookingsRaw.filter(b => masterOf(b, ownerUid) === masterFilter) : bookingsRaw;
-  const periodData = (list) => period === "week"   ? computeWeekData(list, 0, services)
-                 : period === "year"   ? computeYearData(list, 0, services)
-                 : period === "day"    ? computeDayData(list, 0, services)
-                 : period === "custom" ? computeSelectedDaysData(list, selectedDays, services)
-                 :                       computeMonthData(list, 0, services);
-  const perMaster = staff.length > 1 ? staff.map(m => ({ m, ...periodSum(periodData(bookingsRaw.filter(b => masterOf(b, ownerUid) === m.id))) })) : [];
+  const periodData = (list) => period === "week"   ? computeWeekData(list, 0, svcsOf)
+                 : period === "year"   ? computeYearData(list, 0, svcsOf)
+                 : period === "day"    ? computeDayData(list, 0, svcsOf)
+                 : period === "custom" ? computeSelectedDaysData(list, selectedDays, svcsOf)
+                 :                       computeMonthData(list, 0, svcsOf);
+  // Записи тих, кого вже прибрали зі складу, — окремим рядком: інакше сума майстрів менша за загальний дохід
+  const staffIds = new Set(staff.map(m => m.id));
+  const midOf    = b => { const id = masterOf(b, ownerUid); return staffIds.has(id) ? id : "__former"; };
+  const statRows = staff.length > 1 && bookingsRaw.some(b => midOf(b) === "__former") ? [...staff, { id:"__former", name:"Колишні майстри", color:"#94a3b8" }] : staff;
+  const perMaster = staff.length > 1 ? statRows.map(m => ({ m, ...periodSum(periodData(bookingsRaw.filter(b => midOf(b) === m.id))) })).filter(r => r.m.id !== "__former" || r.lessons || r.noshow) : [];
 
   const data     = periodData(bookings);
 
   const prevData = period === "custom" ? data
-                 : period === "week"   ? computeWeekData(bookings, -1, services)
-                 : period === "year"   ? computeYearData(bookings, -1, services)
-                 : period === "day"    ? computeDayData(bookings, -1, services)
-                 :                       computeMonthData(bookings, -1, services);
+                 : period === "week"   ? computeWeekData(bookings, -1, svcsOf)
+                 : period === "year"   ? computeYearData(bookings, -1, svcsOf)
+                 : period === "day"    ? computeDayData(bookings, -1, svcsOf)
+                 :                       computeMonthData(bookings, -1, svcsOf);
 
   const cur  = periodSum(data);
   const prev = periodSum(prevData);
@@ -433,21 +416,22 @@ export default function StatsView({ onViewStudent, direction } = {}) {
   // Поточний — дохід за вже минулі/сьогоднішні дні місяця (реально відбулось).
   // Прогнозований — + вже заброньовані майбутні записи цього місяця (не
   // статистична екстраполяція, а реальні записи, що йдуть наперед).
-  const curMonthCurrent = bookings
+  // Ціль — одна на салон, тож і дохід рахуємо по всіх майстрах, незалежно від фільтра.
+  const curMonthCurrent = bookingsRaw
     .filter(b => (b.status === "confirmed" || b.status === "pending") && (b.date||"").startsWith(curMonthStr) && (b.date||"") <= todayStr)
-    .reduce((s, b) => s + bkIncome(b, services), 0);
-  const curMonthForecast = bookings
+    .reduce((s, b) => s + bkIncome(b, svcsOf), 0);
+  const curMonthForecast = bookingsRaw
     .filter(b => (b.status === "confirmed" || b.status === "pending") && (b.date||"").startsWith(curMonthStr))
-    .reduce((s, b) => s + bkIncome(b, services), 0);
+    .reduce((s, b) => s + bkIncome(b, svcsOf), 0);
 
   const periodBookings = filterByPeriod(bookings, data, period);
-  const topStudents  = computeTopStudents(periodBookings, topBy, services);
-  const popularSlots = computePopularSlots(periodBookings, services);
+  const topStudents  = computeTopStudents(periodBookings, topBy, svcsOf);
+  const popularSlots = computePopularSlots(periodBookings, svcsOf);
   const byPeriodLabel= period === "day" ? "По годинах" : period === "year" ? "По місяцях" : "По днях";
 
   // ── Вкладки статистики (етап 1): додаткові показники ──
   const secEff   = sec === "masters" && staff.length <= 1 ? "overview" : sec;
-  const incomeOf = b => bkIncome(b, services);
+  const incomeOf = b => bkIncome(b, svcsOf);
   const pDates   = periodDates(data, period);
   const cancels  = cancelStats(periodBookings, incomeOf);
   const prevCancels = period === "custom" ? null : cancelStats(filterByPeriod(bookings, prevData, period), incomeOf);
@@ -456,7 +440,10 @@ export default function StatsView({ onViewStudent, direction } = {}) {
   const dir      = normDirection(direction);
   const sleepDays = dir === "education" ? 14 : dir === "consult" ? 30 : 60;
   const clients  = clientStats(bookings, periodBookings, todayStr, sleepDays);
-  const sleepList = dir === "consult" ? clients.sleeping.filter(c => c.visits >= 2) : clients.sleeping;
+  // «Давно не були» — за записами всього салону: хто вчора був в іншого майстра, той не «сплячий»
+  const seenHere = masterFilter ? new Set(bookings.map(b => b._uid)) : null;
+  const sleeping = seenHere ? clientStats(bookingsRaw, periodBookings, todayStr, sleepDays).sleeping.filter(c => seenHere.has(c.uid)) : clients.sleeping;
+  const sleepList = dir === "consult" ? sleeping.filter(c => c.visits >= 2) : sleeping;
   const showName = (n) => dir === "consult" ? String(n || "").split(/\s+/).filter(Boolean).map(w => w[0].toUpperCase() + ".").join("") || "—" : n;
   const att      = attendance(periodBookings, todayStr);
   const coh      = dir === "education" ? cohorts(bookings, todayStr) : null;
@@ -467,25 +454,27 @@ export default function StatsView({ onViewStudent, direction } = {}) {
   const prevAvg  = prev.lessons ? Math.round(prev.income / prev.lessons) : 0;
   const weekOf   = (mid) => hasOwnSchedule(masterSet[mid]) ? masterSet[mid].weekSchedule : weekSchedule;
   const prevPeriodData = (list) => period === "custom" ? null
-                 : period === "week"   ? computeWeekData(list, -1, services)
-                 : period === "year"   ? computeYearData(list, -1, services)
-                 : period === "day"    ? computeDayData(list, -1, services)
-                 :                       computeMonthData(list, -1, services);
+                 : period === "week"   ? computeWeekData(list, -1, svcsOf)
+                 : period === "year"   ? computeYearData(list, -1, svcsOf)
+                 : period === "day"    ? computeDayData(list, -1, svcsOf)
+                 :                       computeMonthData(list, -1, svcsOf);
   const masterRows = perMaster.map(r => {
-    const list = bookingsRaw.filter(b => masterOf(b, ownerUid) === r.m.id);
+    const list = bookingsRaw.filter(b => midOf(b) === r.m.id);
     const c = cancelStats(filterByPeriod(list, data, period), incomeOf);
     const pv = prevPeriodData(list);
-    return { ...r, avg: r.lessons ? Math.round(r.income / r.lessons) : 0, load: utilization(list, pDates, weekOf(r.m.id)),
+    return { ...r, avg: r.lessons ? Math.round(r.income / r.lessons) : 0, load: r.m.id === "__former" ? null : utilization(list, pDates, weekOf(r.m.id), dateOver),
       lost: c.cancelled + c.noshow, trend: pv ? trendPct(r.income, periodSum(pv).income) : null };
   }).sort((a, b) => b.income - a.income);
   const maxMasterIncome = Math.max(1, ...masterRows.map(r => r.income));
-  const loadOne  = staff.length > 1 && !masterFilter ? null : utilization(bookings, pDates, masterFilter ? weekOf(masterFilter) : weekSchedule);
-  const onDays   = (weekSchedule || []).filter(d => d && d.enabled && d.start != null && d.end != null);
-  const hmFrom   = onDays.length ? Math.floor(Math.min(...onDays.map(d => d.start))) : 8;
-  const hmTo     = onDays.length ? Math.ceil(Math.max(...onDays.map(d => d.end))) : 20;
-  const hm       = heatmap(periodBookings, hmFrom, Math.min(hmTo, hmFrom + 14));
+  const loadOne  = staff.length > 1 && !masterFilter ? null : utilization(bookings, pDates, masterFilter ? weekOf(masterFilter) : weekSchedule, dateOver);
+  const onDays   = ((masterFilter ? weekOf(masterFilter) : weekSchedule) || []).filter(d => d && d.enabled && d.start != null && d.end != null);
+  // Межі — графік, розширений фактичними записами (власний графік майстра, запис поза годинами)
+  const bkHours  = periodBookings.filter(b => (b.status || "confirmed") === "confirmed" || b.status === "pending").map(b => { const h = parseInt(b.time || "", 10); return Number.isFinite(h) ? [h, Math.min(24, Math.ceil(h + (b.durMin || 60) / 60))] : null; }).filter(Boolean);
+  const hmFrom   = Math.min(onDays.length ? Math.floor(Math.min(...onDays.map(d => d.start))) : 8, ...bkHours.map(x => x[0]));
+  const hmTo     = Math.max(onDays.length ? Math.ceil(Math.max(...onDays.map(d => d.end))) : 20, ...bkHours.map(x => x[1]));
+  const hm       = heatmap(periodBookings, hmFrom, hmTo);
   const hmHasData = hm.grid.some(row => row.some(v => v > 0));
-  const quiet    = period !== "day" && hmHasData ? quietestSlot(hm, masterFilter ? weekOf(masterFilter) : weekSchedule) : null;
+  const quiet    = period !== "day" && hmHasData ? quietestSlot(hm, masterFilter ? weekOf(masterFilter) : weekSchedule, pDates) : null;
   const DOW      = ["Пн","Вт","Ср","Чт","Пт","Сб","Нд"];
   const DOW_LONG = ["понеділок","вівторок","середу","четвер","пʼятницю","суботу","неділю"];
   const secTitle = { fontSize:11, color:DIM, letterSpacing:1, textTransform:"uppercase", fontWeight:700 };
@@ -499,7 +488,7 @@ export default function StatsView({ onViewStudent, direction } = {}) {
 
   // Календар завжди на екрані (замість модалки/полів дат) — швидкий вибір
   // місяця (тап на назву місяця), тижня чи конкретного дня (тап на день).
-  const calMonthData = computeCalendarMonthData(bookings, calViewY, calViewM, services);
+  const calMonthData = computeCalendarMonthData(bookings, calViewY, calViewM, svcsOf);
   const calFirstDow  = (new Date(calViewY, calViewM, 1).getDay() + 6) % 7;
   const calDaysInMonth = new Date(calViewY, calViewM + 1, 0).getDate();
   const calMonthLabel = new Date(calViewY, calViewM, 1).toLocaleDateString("uk-UA", { month: "long", year: "numeric" }).replace(/\s*р\.?$/i, "");
@@ -643,12 +632,14 @@ export default function StatsView({ onViewStudent, direction } = {}) {
     } catch { toast("Не вдалося надіслати", true); }
   };
   // CSV за обраний період (Excel: «;» і BOM, щоб кирилиця відкрилась правильно)
+  const csvRows = periodBookings.filter(b => b._uid !== "personal" && b.type !== "personal" && b.type !== "block");
   const exportCsv = () => {
     const STATUS = { confirmed: "підтверджено", pending: "очікує", cancelled: "скасовано", done: "відбувся", noshow: "не прийшов" };
     const mName = (b) => (staff.find(m => m.id === masterOf(b, ownerUid)) || {}).name || "";
-    const esc = (v) => { const t = String(v ?? ""); return /[";\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
+    // Текст, що починається з = + - @, Excel виконав би як формулу (ім'я вводить клієнт)
+    const esc = (v) => { const s = String(v ?? ""); const t = typeof v === "string" && /^[=+\-@\t]/.test(s) ? "'" + s : s; return /[";\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
     const head = ["Дата", "Час", "Клієнт", "Телефон", "Послуга", ...(staff.length > 1 ? ["Майстер"] : []), "Сума", "Статус"];
-    const rows = [...periodBookings].sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`)).map(b => [
+    const rows = csvRows.sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`)).map(b => [
       b.date, b.time, b.studentName || b.name || "", b.phone || "", (services.find(x => x.id === b.serviceId) || {}).name || b.serviceName || "", ...(staff.length > 1 ? [mName(b)] : []),
       b.status === "cancelled" || b.status === "noshow" ? 0 : incomeOf(b), STATUS[b.status] || b.status || "",
     ]);
@@ -735,7 +726,7 @@ export default function StatsView({ onViewStudent, direction } = {}) {
             {(() => {
               const kAvg   = {label:"Сер. чек", value:fmtK(avgCheck), trend:trendPct(avgCheck, prevAvg), good:true};
               const kNew   = {label:"Нові", value:clients.fresh, sub:`з ${clients.total} клієнтів`};
-              const kCanc  = {label:"Скасовано", value:`${cancels.pct}%`, trend:prevCancels ? cancels.pct - prevCancels.pct : null, good:false, pp:true};
+              const kCanc  = {label:"Скасовано", value:`${cancels.pct}%`, trend:prevCancels && prevCancels.total ? cancels.pct - prevCancels.pct : null, good:false, pp:true};
               const noshowPct = cancels.total ? Math.round((cancels.noshow / cancels.total) * 100) : 0;
               const prevNoshowPct = prevCancels && prevCancels.total ? Math.round((prevCancels.noshow / prevCancels.total) * 100) : null;
               if (dir === "education") return [
@@ -985,7 +976,7 @@ export default function StatsView({ onViewStudent, direction } = {}) {
           const rest = all.slice(4).reduce((t, r) => t + r.n, 0);
           if (rest) rows.push({ name: "Інші", n: rest, c: FAINT });
           let acc = 0;
-          const pcts = rows.map((r, i) => { const p = i === rows.length - 1 ? 100 - acc : Math.round((r.n / total) * 100); acc += p; return p; });
+          const pcts = rows.map((r, i) => { const p = i === rows.length - 1 ? Math.max(0, 100 - acc) : Math.round((r.n / total) * 100); acc += p; return p; });
           return (
             <Card className="fu" style={{padding:"12px 13px"}}>
               <div style={{...secTitle,marginBottom:8}}>Розподіл за послугами</div>
@@ -1018,7 +1009,7 @@ export default function StatsView({ onViewStudent, direction } = {}) {
                 const mid = bySalon ? masterOf(b, ownerUid) : "_";
                 if (!map.has(mid)) { const m = bySalon ? staff.find(x => x.id === mid) : null; map.set(mid, { id: mid, name: bySalon ? (m?.name || "Майстер") : "", color: m?.color, n: 0, mins: 0, sum: 0, svcMap: {}, rows: [] }); }
                 const g = map.get(mid);
-                const price = bkIncome(b, services);
+                const price = bkIncome(b, svcsOf);
                 const dur = b.durMin || (b.durationHours ? b.durationHours * 60 : 60);
                 const st = b.startMin != null ? b.startMin : (b.time ? (+b.time.slice(0, 2)) * 60 + (+b.time.slice(3, 5)) : 0);
                 const svc = (services || []).find(x => x.id === b.serviceId)?.name || b.serviceName || (bkType(b) === "school" ? "Стандарт" : "Індивідуальний");
@@ -1186,7 +1177,7 @@ export default function StatsView({ onViewStudent, direction } = {}) {
                   <div style={{fontSize:11,color:DIM}}>{`${c.days} дн. тому · записів ${c.visits} · ${fmtDate(c.last)}`}</div>
                 </div>
                 {!String(c.uid).startsWith("guest_") && (Date.now() - remindedAt(c.uid) < REMIND_GAP
-                  ? <span style={{flexShrink:0,fontSize:11,color:GREEN,fontWeight:700}}>{`нагадано ${fmtDate(new Date(remindedAt(c.uid)).toISOString().slice(0,10))}`}</span>
+                  ? <span style={{flexShrink:0,fontSize:11,color:GREEN,fontWeight:700}}>{`нагадано ${fmtDate(getDateStr(new Date(remindedAt(c.uid))))}`}</span>
                   : <button onClick={()=>remind(c)} style={{flexShrink:0,minHeight:36,padding:"0 12px",borderRadius:10,border:`1px solid ${GOLD}66`,background:`${GOLD}1f`,color:`color-mix(in srgb,${GOLD} 60%,#fff)`,fontFamily:"inherit",fontSize:12,fontWeight:800,cursor:"pointer"}}>Нагадати</button>)}
                 {onViewStudent && (
                   <button onClick={()=>onViewStudent(c.uid)} style={{flexShrink:0,minHeight:36,padding:"0 12px",borderRadius:10,border:`1px solid ${BLUE}66`,background:`${BLUE}1f`,color:`color-mix(in srgb,${BLUE} 60%,#fff)`,fontFamily:"inherit",fontSize:12,fontWeight:800,cursor:"pointer"}}>Відкрити</button>
@@ -1295,7 +1286,7 @@ export default function StatsView({ onViewStudent, direction } = {}) {
                     fontSize:11, fontWeight:800, color:"#fff", boxShadow:`0 2px 8px hsla(${s.hue},50%,30%,.5)`,
                   }}>{s.name.split(" ").map(w=>w[0]).join("")}</div>
                   <div style={{flex:1,minWidth:0}}>
-                    <div style={{fontSize:12,fontWeight:700,color:TEXT,marginBottom:4,overflowWrap:"anywhere"}}>{s.name}</div>
+                    <div data-notrans="1" style={{fontSize:12,fontWeight:700,color:TEXT,marginBottom:4,overflowWrap:"anywhere"}}>{showName(s.name)}</div>
                     <div style={{height:4,background:BG_DEEP,borderRadius:3,boxShadow:SI,overflow:"hidden"}}>
                       <div style={{
                         height:"100%", width:`${(barVal/maxH)*100}%`, borderRadius:3,
@@ -1346,7 +1337,7 @@ export default function StatsView({ onViewStudent, direction } = {}) {
           </Card>
         )}
 
-        {periodBookings.length > 0 && (
+        {csvRows.length > 0 && (
           <button onClick={exportCsv} style={{minHeight:40,borderRadius:12,border:`1px solid ${BORDER}`,background:SURFACE,color:TEXT,fontFamily:"inherit",fontSize:12.5,fontWeight:700,cursor:"pointer",display:"flex",alignItems:"center",justifyContent:"center",gap:7}}>
             <MetalIcon name="download" size={18}/>Вивантажити записи за період (CSV)
           </button>

@@ -41,6 +41,15 @@ export function blockRangeUpdates(day, prefix, startMin, durMin, opts = {}) {
     if (bookingStart) upd[`${prefix}${id}/bookingStart`] = i === 0
     if (extra) for (const [k, v] of Object.entries(extra)) upd[`${prefix}${id}/${k}`] = v
   }
+  // Справжні слоти всередині запису, що не збіглись із кроком (запис 10:15–11:15, слот 11:00), теж займаємо
+  for (const [id, node] of Object.entries(day || {})) {
+    const mm = /^slot(\d{2})(\d{2})$/.exec(id)
+    if (!mm || `${prefix}${id}/available` in upd || !slotExists(node) || node.available === false || node.adminBlocked) continue
+    const min = Number(mm[1]) * 60 + Number(mm[2])
+    if (min < startMin || min >= startMin + durMin + buffer) continue
+    upd[`${prefix}${id}/available`] = false
+    if (bookingStart) upd[`${prefix}${id}/bookingStart`] = false
+  }
   return upd
 }
 

@@ -33,6 +33,7 @@ export async function startLicensePayment(provider, order) {
     document.body.removeChild(form);
   } else {
     const { pageUrl } = await postPlan(import.meta.env.BASE_URL + "api/monobank-invoice", order);
-    window.open(pageUrl, "_blank");
+    // Safari може не відкрити нове вікно після запиту — тоді переходимо в цьому ж (після оплати банк поверне назад)
+    if (!window.open(pageUrl, "_blank")) window.location.href = pageUrl;
   }
 }

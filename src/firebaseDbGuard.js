@@ -2,7 +2,7 @@
 // імпорт "firebase/database" на цей модуль: він реекспортує все з
 // @firebase/database, але set/update/remove/push/runTransaction по
 // instructors/{iid}/… відхиляє, поки ліцензія в режимі readonly. Виняток —
-// license та fcmTokens (оплата, push-токени). Це захист клієнта; сервер додатково
+// license, fcmTokens і staffTokens (оплата, push-токени) та вихід майстра із салону. Це захист клієнта; сервер додатково
 // відкидає нові записи клієнтів (onBookingChanged) — див. functions/index.js.
 import {
   set as realSet, update as realUpdate, remove as realRemove,
@@ -20,13 +20,15 @@ let demoMod = null;
 let demoP = null;
 const demo = () => (demoP ||= import("./demo/demoDb.js").then((m) => (demoMod = m)));
 
-const ALLOWED = ["license", "fcmTokens"];
+const ALLOWED = ["license", "fcmTokens", "staffTokens"];
 let readOnly = false;
 let guardIid = null;
+let guardSelf = null; // рядок staff/{uid} самого майстра: вийти із салону можна й без підписки
 
-export function setLicenseReadOnly(flag, iid) {
+export function setLicenseReadOnly(flag, iid, selfUid) {
   readOnly = !!flag;
   guardIid = iid || null;
+  guardSelf = selfUid ? `staff/${selfUid}` : null;
 }
 
 function pathOf(r) {
@@ -38,6 +40,7 @@ function pathBlocked(full) {
   const prefix = `instructors/${guardIid}`;
   if (full !== prefix && !full.startsWith(prefix + "/")) return false;
   const rel = full.slice(prefix.length + 1);
+  if (guardSelf && rel === guardSelf) return false;
   return !ALLOWED.some(a => rel === a || rel.startsWith(a + "/"));
 }
 

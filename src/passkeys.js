@@ -83,7 +83,10 @@ export async function ensureFreshAuth(askPassword) {
     } else if (pid === "google.com") {
       await reauthenticateWithPopup(u, new GoogleAuthProvider());
     } else if (pid === "custom") {
+      // Вхід через Telegram або гостем: підтвердити особу можна лише наявним ключем цього ж акаунта
+      if (u.isAnonymous || !(await listPasskeys().catch(() => [])).length) throw fail("reauth_manual");
       await loginWithPasskey();
+      if (auth.currentUser?.uid !== u.uid) throw fail("denied");
     } else throw fail("reauth_manual");
   } catch (e) {
     if (e.code === "cancelled" || e.code === "reauth_manual") throw e;

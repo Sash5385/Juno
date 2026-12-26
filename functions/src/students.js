@@ -2,6 +2,7 @@
 // Частина Cloud Functions (точка входу — functions/index.js).
 const { admin, bookingRange, iRef, localDateKey, localToMs, onValueCreated, onValueWritten, t, tzOf } = require("./base");
 const { buildAdminLink, pushAdmin, sendActiveTemplates } = require("./notify");
+const { seatKeyOf } = require("./slotOps");
 
 // Нормалізує телефон до самих цифр для порівняння (+380 67 123-45-67 -> 380671234567)
 function normPhone(p) {
@@ -32,7 +33,7 @@ async function movedBookings(iid, oldKey, uid) {
     patch[`sentReminders/${oldKey}/${id}`] = null; // картка сповіщень не отримувала — клієнту нагадуємо з нуля
     patch[`rescheduleQueue/${oldKey}/${id}`] = null;
     if (b.groupKey) {
-      const seat = `groupSeats/${b.date}/${String(b.time || "").replace(":", "")}/seats/${id}`;
+      const seat = `groupSeats/${b.date}/${seatKeyOf(iid, b)}/seats/${id}`;
       if ((await iRef(iid, seat).get()).exists()) patch[seat] = uid;
     }
     if (b.masterId && b.masterId !== iid) patch[`masterClients/${b.masterId}/${uid}`] = true;

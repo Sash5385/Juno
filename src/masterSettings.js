@@ -24,7 +24,8 @@ export function mergeMasterServices(services, ms) {
     const o = ov[s.id];
     if (!o) return s;
     const next = { ...s };
-    if (num(o.price) != null) next.price = o.price;
+    // Власна ціна майстра не змінюється разом із запланованою ціною салону
+    if (num(o.price) != null) { next.price = o.price; delete next.nextPrice; delete next.nextPriceFrom; }
     if (num(o.duration) != null) next.duration = o.duration;
     if (o.active === false) next.active = false;
     return next;

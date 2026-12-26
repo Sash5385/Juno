@@ -1,5 +1,7 @@
 import { useState, useRef, useContext, useEffect } from "react";
 import { hoursText, hoursAcc, unabbrev } from "../units.js";
+import { effectivePrice } from "../pricing.js";
+import { useToast } from "../Toast";
 import { MetalIcon } from "../MetalIcon";
 import { get, set, push, update, increment } from "firebase/database";
 import { getRetry } from "../getRetry";
@@ -107,6 +109,11 @@ const VY = {
   t12:"🎉 {ім'я}, вітаємо з днем народження! Бажаємо радості й гарного настрою. Чекаємо на Вас!",
   t8:"Добрий день! Для Вас діє спеціальна пропозиція: {послуга} за {ціна} ₴. Діє лише цього тижня!",
 };
+// Нагадування за 12 чи 48 годин: «завтра»/«сьогодні» було б неправдою — текст із датою
+const REM_DATE = "🔔 Нагадуємо: Ваш запис {дата} о {час}. Майстер: {майстер}";
+const REM_HOURS = [48,24,12,3,2,1];
+const remBody = h => h === 24 ? VY.t1 : h <= 3 ? VY.t2 : REM_DATE;
+const isStdRem = b => b === VY.t1 || b === VY.t2 || b === REM_DATE;
 const TY = Object.fromEntries(Object.keys(VY).map(id => [id, (INIT_TEMPLATES.find(t => t.id === id) || {}).body]));
 // Звертання лише «на Ви»: стандартні тексти за замовчуванням ввічливі; старі «на ти» (незмінені майстром) переводимо при завантаженні
 INIT_TEMPLATES.forEach(t => { if (VY[t.id]) t.body = VY[t.id]; });
@@ -121,7 +128,7 @@ const STD_INFO = {
   t3: { emoji:"✅", title:"Підтвердження запису",  hint:"Коли ви підтвердили запис клієнта",  color:GREEN  },
   t4: { emoji:"❌", title:"Скасування запису",      hint:"Коли запис скасовано",            color:RED    },
   t5: { emoji:"👋", title:"Вітання нового клієнта",    hint:"Після реєстрації клієнта в застосунку", color:TEAL },
-  t6: { emoji:"⏳", title:"Вільний слот із черги",  hint:"Звільнився слот, а хтось чекає в черзі", color:PURPLE },
+  t6: { emoji:"⏳", title:"Звільнився час",  hint:"Звільнився час — сповіщення всім клієнтам", color:PURPLE },
   t7: { emoji:"⭐", title:"Прохання про відгук",    hint:"Надсилаєте вручну — оберіть кому",   color:BLUE   },
   t9: { emoji:"🔄", title:"Запис перенесено",       hint:"Коли запис перенесли на інший час", color:BLUE },
   t10:{ emoji:"💛", title:"Дякуємо за перший візит", hint:"Через годину після першого візиту", color:GOLD },
@@ -195,7 +202,8 @@ async function nextBookingVars(uid, past = false) {
       const svc = (Array.isArray(svcs) ? svcs : Object.values(svcs || {})).find(x => x && x.id === next.serviceId);
       if (svc) {
         if (!vars["послуга"] && svc.name) vars["послуга"] = svc.name;
-        if (!vars["ціна"] && svc.price != null) vars["ціна"] = String(svc.price);
+        const pr = effectivePrice(svc, next.date);
+        if (!vars["ціна"] && pr != null) vars["ціна"] = String(pr);
       }
     }
     return vars;
@@ -225,6 +233,7 @@ function SendModal({ tpl, onClose }) {
   const [preview,   setPreview]   = useState(trBody(tpl.body));
   const [sending,   setSending]   = useState(false);
   const [sent,      setSent]      = useState(false);
+  const [toast, toastNode] = useToast();
   const [instructorName, setInstructorName] = useState("");
   const ch = chOf(tpl.channel);
 
@@ -258,7 +267,7 @@ function SendModal({ tpl, onClose }) {
     setSending(true);
     const time = new Date().toLocaleTimeString("uk",{hour:"2-digit",minute:"2-digit"});
     const ts   = Date.now();
-    await Promise.all(selected.map(async uid => {
+    const res = await Promise.allSettled(selected.map(async uid => {
       const student = students.find(s=>s.uid===uid);
       const vars = { "ім'я": student?.name || "Клієнт", "майстер": instructorName, "інструктор": instructorName,
         "дата": "", "час": "", "послуга": "", "ціна": "", // немає запису — речення з цими даними прибираємо, а не шлемо «{дата}»
@@ -267,12 +276,18 @@ function SendModal({ tpl, onClose }) {
       if (tpl.channel === "push") {
         // Лише push, без запису в чат — onTemplatePush на бекенді відправить
         // і одразу приберe тимчасовий вузол.
-        return push(iRef(`templatePush/${uid}`),{title:tpl.title||"Повідомлення",body:text,ts}).catch(()=>{});
+        return push(iRef(`templatePush/${uid}`),{title:tpl.title||"Повідомлення",body:text,ts});
       }
-      return push(iRef(`chats/${uid}`),{from:"admin",text,time,ts}).catch(()=>{})
+      return push(iRef(`chats/${uid}`),{from:"admin",text,time,ts})
         .then(() => update(iRef(`chatMeta/${uid}`),{unreadForStudent:increment(1),lastMsg:text,lastTs:ts}).catch(()=>{}));
     }));
     setSending(false);
+    const bad = selected.filter((_, i) => res[i].status === "rejected");
+    if (bad.length) { // лишаємо вибраними тих, кому не дійшло, — можна надіслати ще раз
+      setSelected(bad);
+      toast(bad.length === selected.length ? "Не вдалося надіслати. Перевірте з'єднання." : `Надіслано ${selected.length - bad.length} з ${selected.length}. Решту можна надіслати ще раз.`, true);
+      return;
+    }
     setSent(true);
     setTimeout(onClose, 1200);
   };
@@ -286,6 +301,7 @@ function SendModal({ tpl, onClose }) {
           {sent ? <span style={IL}><MetalIcon name={CAT_ICON.confirm} color={GREEN} square size={16}/>Надіслано!</span> : sending ? "Надсилаємо…" : <span style={IL}><MetalIcon name={CH_ICON[ch.id]} color={ch.color} square size={16}/>{`Надіслати${selected.length>0?` (${selected.length})`:""}`}</span>}
         </Btn>
       </>}>
+      {toastNode}
       <div style={{fontSize:12,color:DIM,marginTop:-12,marginBottom:18}}>«{tpl.title}»</div>
 
       {/* students */}
@@ -505,7 +521,7 @@ function TemplateCard({ tpl, onEdit, onSend, onToggle, onDelete }) {
 }
 
 // ─── ПРОСТИЙ РЕДАКТОР: лише години (де треба), текст, вставка змінних, перегляд ───
-function SimpleEditModal({ tpl, stdBody, onSave, onClose }) {
+function SimpleEditModal({ tpl, stdBody, usedHours = [], onSave, onClose }) {
   const { DIM, SURF_HI, SURFACE, BG_DEEP, BLUE, TEXT, FAINT } = useContext(ThemeContext);
   const [body, setBody] = useState(tpl.body || "");
   const [hours, setHours] = useState(tpl.reminderHours ?? 24);
@@ -543,9 +559,9 @@ function SimpleEditModal({ tpl, stdBody, onSave, onClose }) {
           <div style={{marginBottom:14}}>
             <div style={label}>ЗА СКІЛЬКИ ГОДИН ДО ЗАПИСУ</div>
             <div style={{display:"flex",gap:6}}>
-              {[48,24,12,3,2,1].map(h=>(
-                <button key={h} onClick={()=>setHours(h)} style={{
-                  padding:"10px 14px",borderRadius:14,border:"none",cursor:"pointer",fontFamily:"inherit",flex:1,
+              {REM_HOURS.map(h=>(
+                <button key={h} disabled={usedHours.includes(h)} title={usedHours.includes(h) ? "Уже є інше нагадування" : undefined} onClick={()=>{ setHours(h); if (isStdRem(body)) setBody(remBody(h)); }} style={{
+                  padding:"10px 14px",borderRadius:14,border:"none",cursor:usedHours.includes(h)?"default":"pointer",opacity:usedHours.includes(h)?0.4:1,fontFamily:"inherit",flex:1,
                   background:hours===h?`linear-gradient(135deg,${BLUE}33,${BLUE}14)`:`linear-gradient(135deg,${SURF_HI},${SURFACE})`,
                   color:hours===h?BLUE:DIM,fontSize:12,fontWeight:700,
                   borderLeft:hours===h?`3px solid ${BLUE}`:"3px solid transparent"
@@ -643,6 +659,7 @@ export default function TemplatesView() {
   const [advOpen, setAdvOpen] = useState(false);
   const [showInfo, setShowInfo] = useState(false);
   const [, setMasterName] = useState("");
+  const [toast, toastNode] = useToast();
   const saveTimer = useRef(null);
 
   useEffect(() => {
@@ -681,7 +698,7 @@ export default function TemplatesView() {
     if (!loaded) return;
     clearTimeout(saveTimer.current);
     saveTimer.current = setTimeout(() => {
-      set(iRef( 'admin_data/templates'), templates).catch(() => {});
+      set(iRef( 'admin_data/templates'), templates).catch(() => toast("Не вдалося зберегти. Перевірте з'єднання.", true));
     }, 800);
   }, [templates, loaded]);
 
@@ -710,13 +727,16 @@ export default function TemplatesView() {
   };
   const snip = tpl => renderSample(tpl.body);
   const reminders = list.filter(isRem).sort((a, b) => (b.reminderHours ?? 24) - (a.reminderHours ?? 24));
-  const addReminder = () => setTemplates(ts => [...ts, { id:"rm"+Date.now().toString(36), catId:"reminder", title:"Нагадування", channel:"chat", trigger:"auto_reminder", reminderHours:1, active:true, body: stdBody("t2") }]);
+  const usedHours = reminders.map(r => r.reminderHours ?? 24);
+  const freeHour = [2,24,1,3,12,48].find(h => !usedHours.includes(h)) ?? 1; // два нагадування на ті самі години надійшли б одночасно
+  const addReminder = () => setTemplates(ts => [...ts, { id:"rm"+Date.now().toString(36), catId:"reminder", title:"Нагадування", channel:"chat", trigger:"auto_reminder", reminderHours:freeHour, active:true, body: remBody(freeHour) }]);
   const hrsLabel = h => `За ${hoursText(h)} до запису`;
 
 
   return (
     <>
       <UICss/>
+      {toastNode}
       <style>{css}</style>
       <div style={{display:"flex",flexDirection:"column",gap:8,fontFamily:"ui-sans-serif,-apple-system,system-ui,sans-serif",color:TEXT}}>
 
@@ -814,7 +834,7 @@ export default function TemplatesView() {
       </div>
 
       {editTpl !== null && <EditModal tpl={editTpl||null} onSave={onSave} onClose={()=>setEditTpl(null)}/>}
-      {simpleTpl && <SimpleEditModal tpl={simpleTpl} stdBody={stdBody} onSave={onSimpleSave} onClose={()=>setSimpleTpl(null)}/>}
+      {simpleTpl && <SimpleEditModal tpl={simpleTpl} stdBody={stdBody} usedHours={reminders.filter(r => r.id !== simpleTpl.id).map(r => r.reminderHours ?? 24)} onSave={onSimpleSave} onClose={()=>setSimpleTpl(null)}/>}
       {sendTpl && <SendModal tpl={sendTpl} onClose={()=>setSendTpl(null)}/>}
     </>
   );

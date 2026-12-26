@@ -84,11 +84,16 @@ async function isRealReschedule(iid, uid, bookingId, b) {
   const [d, tm] = String(b.rescheduledFrom || "").split(" ");
   if (!d || !tm) return false;
   const snap = await iRef(iid, `bookings/${uid}`).orderByChild("date").equalTo(d).get().catch(() => null);
-  return Object.entries(snap?.val() || {}).some(([id, o]) => id !== bookingId && o && o.time === tm);
+  // Старий запис має бути чинним або щойно знятим саме через перенесення, і кожен дає лише одне перенесення
+  const olds = Object.entries(snap?.val() || {}).filter(([id, o]) => id !== bookingId && o && o.time === tm && (o.status !== "cancelled" || o.cancelledBy === "reschedule"));
+  if (!olds.length) return false;
+  const used = (await iRef(iid, `bookings/${uid}`).get().catch(() => null))?.val() || {};
+  return Object.entries(used).filter(([id, o]) => id !== bookingId && o && o.rescheduledFrom === b.rescheduledFrom && o.cancelledBy !== "system").length < olds.length;
 }
 
 // Перевірка нового запису клієнта на сервері; повертає причину відмови або null
-async function rejectStudentBookingReason(iid, uid, b, { group = false } = {}) {
+// reschedule — справжнє перенесення: не новий запис, тож ліміти кількості не діють (інакше клієнт лишився б без обох записів)
+async function rejectStudentBookingReason(iid, uid, b, { group = false, reschedule = false } = {}) {
   if (typeof b.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(b.date)) return "bad-date";
   if (typeof b.time !== "string" || !/^\d{1,2}:\d{2}$/.test(b.time)) return "bad-time";
   const [h, m] = b.time.split(":").map(Number);
@@ -98,14 +103,15 @@ async function rejectStudentBookingReason(iid, uid, b, { group = false } = {}) {
   // Клієнт у чорному списку майстра (users/{uid}/blocked) — застосунок не пускає, а прямий запит відсікаємо тут
   const blocked = (await iRef(iid, `users/${uid}/blocked`).get().catch(() => null))?.val();
   if (blocked === true) return "blocked";
-  if ((await hitRate(iid, uid, "bk", 24 * 3600000)) > BOOKINGS_PER_DAY) return "rate-limit";
+  if (!reschedule && (await hitRate(iid, uid, "bk", 24 * 3600000)) > BOOKINGS_PER_DAY) return "rate-limit";
   const guest = await guestKindOf(uid);
   if (guest) {
     const digits = String(b.phone || "").replace(/\D/g, "");
     if (digits.length < 9) return "no-phone"; // номер обов'язковий
-    if ((await hitRate(iid, `ph_${digits.slice(-12)}`, "bk", 24 * 3600000)) > GUEST_PER_PHONE_DAY) return "rate-limit";
-    if (guest === "anon" && (await hitRate(iid, uid, "anon", 24 * 3600000)) > ANON_PER_DAY) return "rate-limit";
-    if ((await hitRate(iid, "_guests", "bk", 3600000)) > GUESTS_PER_HOUR) return "rate-limit";
+    if (reschedule) { /* ліміти — лише для нових записів */ }
+    else if ((await hitRate(iid, `ph_${digits.slice(-12)}`, "bk", 24 * 3600000)) > GUEST_PER_PHONE_DAY) return "rate-limit";
+    else if (guest === "anon" && (await hitRate(iid, uid, "anon", 24 * 3600000)) > ANON_PER_DAY) return "rate-limit";
+    else if ((await hitRate(iid, "_guests", "bk", 3600000)) > GUESTS_PER_HOUR) return "rate-limit";
   }
   const today = localDateKey(Date.now(), await tzOf(iid));
   if (b.date < today) return "past-date";

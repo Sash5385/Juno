@@ -41,6 +41,20 @@ function mergePlan(cur, bak, base, out = { upd: {}, added: 0, conflicts: 0 }) {
   return out;
 }
 
+// Прибирає з плану записи, які вже лежать в архіві; повертає скільки
+function dropArchived(upd, archive) {
+  let n = 0;
+  for (const p of Object.keys(upd)) {
+    const [node, uid, id] = p.split("/");
+    if (node !== "bookings") continue;
+    if (id) { if (archive[uid]?.[id]) { delete upd[p]; n++; } continue; }
+    const strip = (list, u) => Object.fromEntries(Object.entries(list || {}).filter(([k]) => { const dup = !!archive[u]?.[k]; if (dup) n++; return !dup; }));
+    upd[p] = uid ? strip(upd[p], uid) : Object.fromEntries(Object.entries(upd[p] || {}).map(([u, l]) => [u, strip(l, u)]));
+    if (!Object.keys(upd[p]).length) delete upd[p];
+  }
+  return n;
+}
+
 // План відновлення: keys — шляхи всередині копії (bookings, bookings/<uid>, users/<uid>/name …)
 function planRestore(current, backup, keys, mode) {
   const upd = {}, report = [];
@@ -106,6 +120,9 @@ async function main() {
 
   // 3. План
   const { upd, report } = planRestore(current, backup, keys, a.mode);
+  // Записи, які після копії пішли в архів, у bookings не повертаємо (інакше вони вважались би новими)
+  const skipped = a.global || a.mode === "replace" ? 0 : dropArchived(upd, (await db.ref(root + "bookings_archive").get()).val() || {});
+  if (skipped) console.log(` • записів уже в архіві — не повертаємо: ${skipped}`);
   for (const r of report) console.log(` • ${r.key}: ${r.note}${r.conflicts ? ` (відрізняються й лишаться як зараз: ${r.conflicts})` : ""}${r.now !== undefined ? ` [зараз ${r.now} → у копії ${r.backup}]` : ""}`);
   const paths = Object.keys(upd);
   if (!paths.length) { console.log("Змін немає."); process.exit(0); }
@@ -124,7 +141,9 @@ async function main() {
   fs.writeFileSync(undoFile, JSON.stringify({ iid: a.global ? undefined : target, savedAt: Date.now(), trigger: "restore-undo", data: undo }));
   console.log(`Відкат збережено: ${undoFile}`);
 
-  // 6. Запис частинами
+  // 6. Запис частинами. Мітка для сервера: записи з копії — не нові (без перевірок, скасувань і сповіщень клієнтам).
+  // Не знімаємо її одразу: тригери бази спрацьовують із запізненням, мітка сама втрачає чинність за 15 хв.
+  if (!a.global && paths.some((p) => p === "bookings" || p.startsWith("bookings/"))) await db.ref(`system/restoring/${target}`).set(Date.now() + 15 * 60000);
   for (let i = 0; i < paths.length; i += CHUNK) {
     const part = {};
     for (const p of paths.slice(i, i + CHUNK)) part[root + p] = upd[p];
@@ -135,4 +154,4 @@ async function main() {
 }
 
 if (require.main === module) main().catch((e) => { console.error("Помилка:", e?.message || e); process.exit(1); });
-module.exports = { planRestore, mergePlan, getAt, parseArgs };
+module.exports = { dropArchived, planRestore, mergePlan, getAt, parseArgs };

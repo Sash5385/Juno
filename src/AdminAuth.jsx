@@ -21,7 +21,8 @@ import { LEGAL_READY } from "./legal.js";
 import LangSwitch from "./i18n/LangSwitch";
 // Кнопка мови в стилі «Змінити роль»
 const LG_LANG = { minHeight: 32, borderRadius: 999, padding: "5px 12px", fontSize: 13, fontWeight: 700, color: "#f1f2f4", background: "rgba(255,255,255,.12)", border: "1px solid rgba(255,255,255,.22)", backdropFilter: "blur(8px)", WebkitBackdropFilter: "blur(8px)" };
-import { tariffPrice } from "./pricing.js";
+import { splitPhone } from "./phoneCountries";
+import { tariffPrice, computeBookingPrice } from "./pricing.js";
 
 // Відповідь на звернення із застосунку (одна): людина побачить її у профілі й отримає push
 function MessageReply({ m, toast }) {
@@ -89,7 +90,7 @@ export function useAdminAuth() {
     if (DEMO) return; // демо-режим (?demo=1): без входу й без Firebase Auth
     // Fallback: if Firebase Auth doesn't resolve within 6s (IndexedDB blocked, slow network),
     // treat as logged-out so the login screen appears instead of blank white screen.
-    const fallback = setTimeout(() => setUser(prev => prev === undefined ? null : prev), 3000);
+    const fallback = setTimeout(() => setUser(prev => prev === undefined ? null : prev), 6000);
     const unsub = onAuthStateChanged(auth, u => {
       clearTimeout(fallback);
       setUser(u || null);
@@ -216,7 +217,9 @@ export function LoginScreen() {
       await sendPasswordResetEmail(auth, email.trim());
       setInfo("Лист для відновлення пароля надіслано на вашу пошту");
     } catch (e) {
-      setError(e.code === 'auth/invalid-email' ? "Некоректний email" : "Не вдалося надіслати лист. Перевірте email");
+      setError(e.code === 'auth/invalid-email' ? "Некоректний email"
+        : e.code === 'auth/network-request-failed' ? "Помилка мережі — перевірте з'єднання"
+        : e.code === 'auth/too-many-requests' ? "Забагато спроб — спробуйте пізніше" : "Не вдалося надіслати лист. Перевірте email");
     }
   };
 
@@ -381,15 +384,16 @@ export function InstructorSetupScreen({ onDone }) {
 
   const handleNameChange = (v) => {
     setName(v);
-    if (!slug || slug === toSlug(name)) setSlug(toSlug(v));
+    if (!slug || slug === toSlug(name).slice(0, 60)) setSlug(toSlug(v).slice(0, 60)); // межа правил бази — 60
   };
 
   const handleSlugChange = (v) => {
-    setSlug(v.toLowerCase().replace(/[^a-z0-9-]/g, '').replace(/-+/g, '-'));
+    setSlug(v.toLowerCase().replace(/[^a-z0-9-]/g, '').replace(/-+/g, '-').slice(0, 60));
     setSlugError('');
   };
 
-  const canSave = name.trim() && phone.trim() && slug.length >= 3;
+  const phoneFull = (() => { const p = splitPhone(phone); return p.national.length >= p.country.min; })();
+  const canSave = name.trim() && phoneFull && slug.length >= 3;
 
   const save = async () => {
     if (!canSave) return;
@@ -441,7 +445,7 @@ export function InstructorSetupScreen({ onDone }) {
       await set(ref(db, `instructor_index/${iid}`), {
         name: profile.name, phone: profile.phone, slug, createdAt: Date.now(),
       });
-      onDone(profile);
+      onDone(profile, accountType);
     } catch {
       setError("Помилка збереження. Перевірте з'єднання.");
     } finally {
@@ -538,7 +542,8 @@ const payPrice = (p) => (Number.isFinite(p.price) ? p.price : p.periodMs > 40 * 
 const payLabel = (p) => `${validTier(p.tier) ? `${PLAN_INFO[p.tier].label}${p.tgbot ? " + бот" : ""} · ` : ""}${p.periodMs > 40 * DAY_MS ? "Рік" : "Місяць"} · ${payPrice(p)}₴`;
 
 function bookingStatusLabel(b) {
-  if (b.cancelledBy) return { text: "скасовано", color: ACCENT };
+  if (b.cancelledBy || b.status === "cancelled") return { text: "скасовано", color: ACCENT };
+  if (b.status === "noshow") return { text: "неявка", color: ACCENT };
   if (b.status === "confirmed") return { text: "підтверджено", color: "#4caf6b" };
   if (b.status === "pending")   return { text: "очікує", color: "#e8c547" };
   if (b.status === "completed") return { text: "завершено", color: DIM };
@@ -551,6 +556,8 @@ const isCancelled = (b) => b.status === "cancelled" || !!b.cancelledBy;
 
 // Ціна запису: збережена (price) або оцінка за тарифом послуги (estimated=true)
 function bookingPrice(b, services) {
+  // Ручна ціна майстра й записи за пакетом — як у статистиці майстра
+  if (b.manualPrice != null || (b.packageId && !b.packageError)) return { value: computeBookingPrice(b, services), estimated: false };
   if (b.price != null && b.price !== "") return { value: Number(b.price) || 0, estimated: false };
   const svc = services.find(x => x.id === b.serviceId);
   if (!svc || !svc.duration) return { value: null, estimated: false };
@@ -612,7 +619,7 @@ function InstructorDetail({ loading, data, iid, onStudentDeleted }) {
 
   const rows = list.map(b => ({ b, price: bookingPrice(b, services), cancelled: isCancelled(b) }));
   const active = rows.filter(r => !r.cancelled);
-  const sum = (arr) => arr.reduce((t, r) => t + (r.price.value || 0), 0);
+  const sum = (arr) => arr.reduce((t, r) => t + (r.b.status === "noshow" ? 0 : r.price.value || 0), 0); // неявка — не дохід
   const monthRows = active.filter(r => (r.b.date || "").startsWith(month));
 
   // Клієнти — з записів (ім'я/телефон/uid у записах є завжди)
@@ -621,7 +628,7 @@ function InstructorDetail({ loading, data, iid, onStudentDeleted }) {
     const key = r.b.uid || r.b.phone || r.b.studentName;
     if (!key) return;
     const st = studentMap[key] || (studentMap[key] = { key, uid: r.b.uid && r.b.uid !== "personal" ? r.b.uid : null, name: r.b.studentName || "Клієнт", phone: r.b.phone || "", count: 0, cancelled: 0, sum: 0, last: "" });
-    if (r.cancelled) st.cancelled++; else { st.count++; st.sum += r.price.value || 0; }
+    if (r.cancelled) st.cancelled++; else { st.count++; st.sum += r.b.status === "noshow" ? 0 : r.price.value || 0; }
     if ((r.b.date || "") > st.last) st.last = r.b.date || "";
     if (!st.phone && r.b.phone) st.phone = r.b.phone;
   });
@@ -815,16 +822,19 @@ export function SuperAdminScreen() {
     return () => unsubs.forEach(u => u());
   }, [index]);
 
+  const licErr = () => toast("Не вдалося змінити підписку", true);
   const extend = async (iid, plan = "month") => {
     setBusyIid(iid);
     const now = Date.now();
     const lic = licenses[iid];
-    const base = lic?.status === "active" && lic.expiresAt > now ? lic.expiresAt : now;
+    // Залишок не згорає: ні пробні дні, ні оплачений строк призупиненої підписки
+    const until = lic?.status === "trial" ? lic.trialEndsAt : lic?.expiresAt;
+    const base = until > now ? until : now;
     await update(ref(db, `instructors/${iid}/license`), {
       status: "active", provider: "manual", lastPaymentAt: now,
       plan: plan === "year" ? "yearly" : "monthly",
       expiresAt: base + (plan === "year" ? LICENSE_YEAR_PERIOD_MS : LICENSE_PERIOD_MS),
-    }).catch(() => {});
+    }).catch(licErr);
     setBusyIid(null);
   };
 
@@ -835,14 +845,14 @@ export function SuperAdminScreen() {
     if (!lic || !lic[field]) return;
     if (!(await confirm({ title: "Зменшити термін підписки на місяць?", okLabel: "Зменшити", danger: true }))) return;
     setBusyIid(iid);
-    await update(ref(db, `instructors/${iid}/license`), { [field]: lic[field] - LICENSE_PERIOD_MS }).catch(() => {});
+    await update(ref(db, `instructors/${iid}/license`), { [field]: lic[field] - LICENSE_PERIOD_MS }).catch(licErr);
     setBusyIid(null);
   };
 
   const suspend = async (iid) => {
     if (!(await confirm({ title: "Призупинити підписку?", text: "Майстер перейде в режим читання одразу.", okLabel: "Призупинити", danger: true }))) return;
     setBusyIid(iid);
-    await update(ref(db, `instructors/${iid}/license`), { status: "suspended" }).catch(() => {});
+    await update(ref(db, `instructors/${iid}/license`), { status: "suspended" }).catch(licErr);
     setBusyIid(null);
   };
 
@@ -867,7 +877,7 @@ export function SuperAdminScreen() {
       list.sort((a, b) => `${b.date || ""}${b.time || ""}`.localeCompare(`${a.date || ""}${a.time || ""}`));
       return { list, services };
     } catch {
-      return { list: [], services: [] };
+      return null; // не прочитали — не «немає записів»
     }
   };
 
@@ -877,20 +887,24 @@ export function SuperAdminScreen() {
     if (bookingsCache[iid]) return;
     setLoadingBookingsIid(iid);
     const res = await fetchInstructorBookings(iid);
-    setBookingsCache(prev => ({ ...prev, [iid]: res }));
-    setLoadingBookingsIid(null);
+    if (res) setBookingsCache(prev => ({ ...prev, [iid]: res }));
+    else { toast("Не вдалося завантажити записи", true); setExpandedIid(cur => cur === iid ? null : cur); }
+    setLoadingBookingsIid(cur => cur === iid ? null : cur);
   };
 
   // Статистика по всіх майстрах: вантажимо записи тих, кого ще нема в кеші (по 5 паралельно)
   const [statsLoading, setStatsLoading] = useState(false);
   const loadAllStats = async () => {
     setStatsLoading(true);
+    let failed = false;
     const missing = Object.keys(index || {}).filter(id => !bookingsCache[id]);
     for (let i = 0; i < missing.length; i += 5) {
       const chunk = missing.slice(i, i + 5);
       const results = await Promise.all(chunk.map(id => fetchInstructorBookings(id)));
-      setBookingsCache(prev => { const n = { ...prev }; chunk.forEach((id, k) => { n[id] = results[k]; }); return n; });
+      failed ||= results.some(r => !r);
+      setBookingsCache(prev => { const n = { ...prev }; chunk.forEach((id, k) => { if (results[k]) n[id] = results[k]; }); return n; });
     }
+    if (failed) toast("Не вдалося завантажити записи", true);
     setStatsLoading(false);
   };
 

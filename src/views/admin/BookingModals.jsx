@@ -4,11 +4,15 @@ import { durText, durClock, durShort, minutesText } from "../../units.js";
 import PhoneField from "../../PhoneField.jsx";
 import { MetalIcon } from "../../MetalIcon";
 import { update, onValue, off } from "firebase/database";
-import { iRef, auth, getActiveMaster } from "../../firebase";
+import { iRef, auth, getActiveMaster, getCurrentIid } from "../../firebase";
 import { normStaff } from "../../workspace";
 import { normPackages, pickPackage } from "../../packages";
 import { isGroupService, capacityOf, groupKeyOf } from "../../groups";
-import { normAddons, bufferOf, bookingAddonTotals, pickAddons, addonsTotals, addonsSnapshot, addonsLabel } from "../../addons";
+import { normAddons, bufferOf, bookingAddonTotals, pickAddons, addonsTotals, addonsSnapshot, addonsLabel, rangeSurcharge } from "../../addons";
+import { effectivePrice, tariffPrice } from "../../pricing.js";
+import { termsOf } from "../../clientTerms.js";
+import { splitPhone } from "../../phoneCountries";
+import { normTz } from "../../tz";
 import { ThemeContext, GREEN, BLUE, PURPLE, GOLD, RED } from "../../theme.js";
 import { useBackClose } from "../../ui";
 import FogScope from "../../FogScope";
@@ -20,6 +24,12 @@ import { knownTag, _DLABELS, _DLABELS_FULL, _MLABELS, getDayInfo, fmtTime, color
 
 const BookingModalFog = (p) => <FogScope><BookingModal {...p}/></FogScope>;
 const NewBookingModalFog = (p) => <FogScope><NewBookingModal {...p}/></FogScope>;
+
+// Черга: у майстра салону ключ із префіксом «{майстер}~» (як у клієнті й functions/src/queueCore.js)
+const queuePre = (b) => (b.masterId && b.masterId !== getCurrentIid() ? `${b.masterId}~` : "");
+const digitsOf = (p) => String(p || "").replace(/\D/g, "");
+// Номер повний (для своєї країни), а не перша цифра
+const phoneOk = (p) => { const s = splitPhone(p); return s.national.length >= s.country.min; };
 
 // Вибір тривалості: пігулки + «−/+» (крок 15 хв) для довільного значення
 function DurPicker({ value, onChange, dark, min = 15, max = 480 }) {
@@ -59,7 +69,7 @@ function BookingModal({ booking, onClose, onAction, settings, bookings, onViewSt
   const [editRate, setEditRate] = useState(0);
   const [tagPickerOpen, setTagPickerOpen] = useState(false);
   const [debtInput, setDebtInput] = useState("");
-  useEffect(() => { setDebtInput(booking?.debtAmount ? String(booking.debtAmount) : ""); }, [booking?.id]);
+  useEffect(() => { setDebtInput(booking?.debtAmount ? String(booking.debtAmount) : ""); }, [booking?.id, booking?.debtAmount]);
   useEffect(() => {
     if (!booking) return;
     setClosing(false);
@@ -71,7 +81,7 @@ function BookingModal({ booking, onClose, onAction, settings, bookings, onViewSt
     })();
     const hh = String(Math.floor(booking.startMin/60)).padStart(2,'0');
     const mm = String(booking.startMin%60).padStart(2,'0');
-    const slotKey = `${dateStr}_${hh}:${mm}`;
+    const slotKey = `${queuePre(booking)}${dateStr}_${hh}:${mm}`;
     const r = iRef( `queue/${slotKey}/entries`);
     const unsub = onValue(r, snap => {
       if (!snap.exists()) { setQueueEntries([]); return; }
@@ -157,10 +167,10 @@ function BookingModal({ booking, onClose, onAction, settings, bookings, onViewSt
   const nextStart = sameDayBookings
     .filter(x => x.startMin > booking.startMin)
     .reduce((min, x) => Math.min(min, x.startMin), Infinity);
-  const maxDurMin = nextStart === Infinity ? 360 : Math.max(15, nextStart - booking.startMin);
+  const maxDurMin = nextStart === Infinity ? Math.max(480, booking.durMin) : Math.max(15, nextStart - booking.startMin);
   // Конфлікт нової тривалості: перетин з наступним записом або вихід за робочі години
   const _wantDur = parseInt(draftDur, 10) || booking.durMin;
-  const durConflict = !editOpen ? null
+  const durConflict = !editOpen || _wantDur <= booking.durMin ? null // лише ціна чи коротша тривалість — час не перевіряємо
     : (nextStart !== Infinity && booking.startMin + _wantDur > nextStart) ? "Час зайнятий"
     : (settings.workEnd != null && booking.startMin + _wantDur > settings.workEnd * 60 && _wantDur > booking.durMin) ? "Поза робочим часом"
     : null;
@@ -174,18 +184,22 @@ function BookingModal({ booking, onClose, onAction, settings, bookings, onViewSt
     setEditRate(booking.durMin > 0 ? ownPrice / booking.durMin : 0);
     setEditOpen(true);
   };
+  const priceFor = (d) => computeBookingPrice({ ...booking, ...(d === booking.durMin ? {} : termsOf(booking.userId)), manualPrice: null, durMin: d }, settings.services);
   const onDurChange = (v) => {
     setDraftDur(v);
     const n = parseInt(v, 10);
-    if (!isNaN(n) && editRate) setDraftPrice(String(Math.round(editRate * n)));
+    if (isNaN(n)) return;
+    // Ручну ціну множимо пропорційно; звичайну рахуємо за тарифом (допуслуги й надбавка від тривалості не залежать)
+    if (booking.manualPrice == null) setDraftPrice(String(priceFor(n)));
+    else if (editRate) setDraftPrice(String(Math.round(editRate * n)));
   };
   const saveEdit = () => {
     if (durConflict) return;
     const p = Math.max(0, parseInt(draftPrice, 10) || 0);
-    const d = Math.min(maxDurMin, Math.max(15, parseInt(draftDur, 10) || booking.durMin));
+    const d = _wantDur <= booking.durMin ? Math.max(Math.min(15, booking.durMin), _wantDur) : Math.min(maxDurMin, _wantDur);
     // Ручну ціну фіксуємо лише якщо майстер справді змінив суму; збіглася з розрахунковою (тариф, надбавка, знижка) — лишаємо авто,
     // щоб ціна далі сама відстежувала знижку/зміну тарифу.
-    const autoP = computeBookingPrice({ ...booking, manualPrice: null, durMin: d }, settings.services);
+    const autoP = priceFor(d);
     onAction("editBooking", { ...booking, manualPrice: (p === autoP && d === booking.durMin) ? null : p, durMin: d, durationHours: d / 60 });
     setEditOpen(false);
   };
@@ -296,6 +310,12 @@ function BookingModal({ booking, onClose, onAction, settings, bookings, onViewSt
           </div>
 
           {/* Ціна/час — синя колірна картка (редагувати + дата/час/ціна разом) */}
+          {booking.note && booking.type !== "personal" && (
+            <div style={{margin:"12px 14px 0",padding:"10px 14px",borderRadius:14,background:`${BLUE}14`,border:`1px solid ${BLUE}4d`}}>
+              <div style={{fontSize:11,fontWeight:700,letterSpacing:.5,color:BLUE,marginBottom:3}}><span style={{display:"inline-flex",alignItems:"center",gap:7}}><MetalIcon name="note" size={18}/>Примітка</span></div>
+              <div data-notrans="" style={{fontSize:13,color:TEXT,lineHeight:1.4,whiteSpace:"pre-wrap",wordBreak:"break-word"}}>{booking.note}</div>
+            </div>
+          )}
           {booking.studentNote && (
             <div style={{
               margin:"12px 14px 0",padding:"10px 14px",borderRadius:14,
@@ -529,7 +549,7 @@ function BookingModal({ booking, onClose, onAction, settings, bookings, onViewSt
                     })();
                     const hh = String(Math.floor(booking.startMin/60)).padStart(2,'0');
                     const mm = String(booking.startMin%60).padStart(2,'0');
-                    const slotKey = `${dateStr}_${hh}:${mm}`;
+                    const slotKey = `${queuePre(booking)}${dateStr}_${hh}:${mm}`;
                     return (
                       <button aria-label="Прибрати з черги" onClick={() => update(iRef(), {
                         [`queue/${slotKey}/entries/${e.uid}`]: null,
@@ -587,7 +607,7 @@ function BookingModal({ booking, onClose, onAction, settings, bookings, onViewSt
   );
 }
 
-function NewBookingModal({ data, onClose, onConfirm, settings, bookings = [] }) {
+function NewBookingModal({ data, onClose, onConfirm, settings, bookings = [], openSlots = {} }) {
   const { BG, BG_DEEP, SURFACE, SURF_HI, SURF_LO, BORDER, TEXT, DIM, FAINT, ACCENT, ACC_HI, SO, SI , GLOW, SHADE, INK } = useContext(ThemeContext);
   const glow=a=>`rgba(${GLOW},${a})`,shade=a=>`rgba(${SHADE},${a})`,ink=a=>`rgba(${INK},${a})`;
   const SURFACE_HI = SURF_HI, SURFACE_LO = SURF_LO, TEXT_DIM = DIM, TEXT_FAINT = FAINT, ACCENT_HI = ACC_HI, SHADOW_OUT = SO, SHADOW_IN = SI;
@@ -626,6 +646,7 @@ function NewBookingModal({ data, onClose, onConfirm, settings, bookings = [] }) 
   const [skipDT,     setSkipDT]     = useState(false); // відкрито з конкретного слота — дата й час уже відомі
   const [dragY,      setDragY]      = useState(0);     // свайп вниз для закриття
   const dragRef = useRef(null);
+  const askPhoneRef = useRef(false); // поле телефону на останньому кроці вже показано — не ховаємо, поки людина вводить номер
   const [staffM,     setStaffM]     = useState([]); // салон: склад майстрів (для рядка «Майстер»)
   useEffect(()=>onValue(iRef("staff"), snap => setStaffM(snap.exists() ? normStaff(snap.val(), auth.currentUser?.uid || "") : []), ()=>{}),[]);
   const activeM = staffM.length>1 ? staffM.find(m=>m.id===getActiveMaster()) : null;
@@ -645,7 +666,8 @@ function NewBookingModal({ data, onClose, onConfirm, settings, bookings = [] }) 
   useEffect(()=>{
     if(data){
       const snapped = timeItems.find(t=>t.value>=(data.startMin??settings.workStart*60));
-      setTimeVal(snapped?.value ?? timeItems[0]?.value ?? null);
+      setTimeVal(data.fromSlot && data.startMin != null ? data.startMin : snapped?.value ?? timeItems[0]?.value ?? null); // зі слота — рівно його час (09:15)
+      askPhoneRef.current = false;
       setDateOffset(Math.max(0, data.day??0));
       setSearch(""); setSelStudent(null); setPhone("");
       setNewName(""); setNewPhone(""); setNote("");
@@ -682,6 +704,7 @@ function NewBookingModal({ data, onClose, onConfirm, settings, bookings = [] }) 
     });
   }, [students, bookings]);
 
+  useBackClose(!!data, () => setClosing(true)); // системна «назад» закриває форму, а не вкладку
   if(!data && !closing) return null;
 
   const isNewStudent = selStudent?.id === "new";
@@ -693,7 +716,7 @@ function NewBookingModal({ data, onClose, onConfirm, settings, bookings = [] }) 
   const totalDur = selSvc ? selSvc.duration + axTotals.minutes : 0;
   // Пакет клієнта, який можна списати на цю послугу в обрану дату
   const pkgDateStr = (() => { const d0 = new Date(); d0.setHours(0,0,0,0); d0.setDate(d0.getDate() + dateOffset); return `${d0.getFullYear()}-${String(d0.getMonth()+1).padStart(2,"0")}-${String(d0.getDate()).padStart(2,"0")}`; })();
-  const availPkg = (selSvc && selStudent && selStudent.id !== "new") ? pickPackage(selStudent.packages || [], selSvc.id, pkgDateStr) : null;
+  const availPkg = (selSvc && selStudent && selStudent.id !== "new") ? pickPackage(selStudent.packages || [], selSvc.id, pkgDateStr, normTz(settings.timeZone)) : null;
   const pkgOn = !!availPkg && usePkg;
   const finalName = isNewStudent ? newName.trim() : selStudent ? selStudent.name : search.trim();
   const finalPhone= isNewStudent ? newPhone.trim() : phone || (selStudent?.phone ?? "");
@@ -702,15 +725,27 @@ function NewBookingModal({ data, onClose, onConfirm, settings, bookings = [] }) 
     const t = new Date(); t.setHours(0,0,0,0); t.setDate(t.getDate() + dateOffset);
     return `${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,'0')}-${String(t.getDate()).padStart(2,'0')}`;
   })();
-  const nbPrice = selSvc ? (durSel == null ? selSvc.price : Math.round(selSvc.price / selSvc.duration * Math.max(0, dur - axTotals.minutes))) : 0;
+  // Ціна як у клієнта на цей самий час: своя ціна або знижка клієнта, надбавка чи фіксована ціна слота, тариф на дату
+  const daySlots = openSlots[nbDateStr] || {};
+  const nbFixed = timeVal != null ? daySlots[fmtTime(timeVal)]?.fixedPrice || null : null;
+  const nbSurcharge = timeVal != null && !nbFixed ? rangeSurcharge(m => daySlots[fmtTime(m)], timeVal, dur) : 0;
+  const nbTerms = selStudent && !isNewStudent ? termsOf(selStudent.id) : {};
+  const nbTotal = !selSvc ? 0 : pkgOn ? axTotals.price : nbFixed ? nbFixed + axTotals.price
+    : tariffPrice({ serviceId: selSvc.id, durMin: dur, addons: addonsSnapshot(chosenAddons), addonsPrice: axTotals.price, ...nbTerms }, settings.services, nbDateStr, nbSurcharge);
+  // Групова послуга: учасники тієї самої групи не роблять час зайнятим, поки є місця
+  const joinable = (x, start) => !!selSvc && isGroupService(selSvc) && !!x.groupKey && x.serviceId === selSvc.id && x.startMin === start
+    && bookings.filter(y => y.groupKey === x.groupKey && y.serviceId === x.serviceId && y.status !== "cancelled").length < capacityOf(selSvc);
   // Перетин з активним записом того дня (скасовані та vip-слоти не рахуємо) або вихід за робочі години
   const durOutside = !!selSvc && timeVal != null && timeVal + dur > settings.workEnd * 60;
   const durBusy = !!selSvc && timeVal != null && bookings.some(x =>
-    x.status !== "cancelled" && x.type !== "vip-slot" && x.startMin != null && x.durMin &&
+    x.status !== "cancelled" && x.type !== "vip-slot" && x.startMin != null && x.durMin && !joinable(x, timeVal) &&
     (x.date || (() => { const t = new Date(); t.setHours(0,0,0,0); t.setDate(t.getDate() + (x.day || 0)); return `${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,'0')}-${String(t.getDate()).padStart(2,'0')}`; })()) === nbDateStr &&
     timeVal < x.startMin + x.durMin && timeVal + dur > x.startMin);
   const readyToConfirm = finalName.length > 1 && !!selSvc && timeVal != null && !durOutside && !durBusy;
-  const canConfirm  = readyToConfirm && !!finalPhone;
+  // Новому клієнту й клієнту без номера потрібен повний телефон
+  const phoneMissing = isNewStudent ? !phoneOk(newPhone) : !selStudent?.phone && !phoneOk(phone);
+  if (phoneMissing && step === 4) askPhoneRef.current = true;
+  const canConfirm  = readyToConfirm && !phoneMissing;
 
   const q        = search.toLowerCase().trim();
   const filtered = q ? sortedStudents.filter(s=>s.name.toLowerCase().includes(q)||s.phone.includes(q)) : sortedStudents;
@@ -733,10 +768,15 @@ function NewBookingModal({ data, onClose, onConfirm, settings, bookings = [] }) 
       name:finalName, phone:finalPhone, serviceId:selSvc.id, serviceName:selSvc.name || "",
       type:selSvc.type||"private", status:"confirmed",
       hoursDone:0, categoryId:null, isVipOnly:false,
-      userId: (!isNewStudent && selStudent?.id) ? selStudent.id : null,
+      // Новий клієнт із номером, який уже є в списку, — той самий клієнт (без дубля картки)
+      userId: (!isNewStudent && selStudent?.id) ? selStudent.id : students.find(s => digitsOf(s.phone) === digitsOf(finalPhone))?.id || null,
+      ...(!pkgOn && nbTotal > 0 && { price: nbTotal }),
+      ...(!pkgOn && nbSurcharge > 0 && { surcharge: nbSurcharge }),
+      ...(!pkgOn && !nbFixed && nbTerms.discount > 0 && { discount: nbTerms.discount }),
       ...(note.trim() && { note:note.trim() }),
       ...(Number(debtAmount) > 0 && { debtAmount: Number(debtAmount) }),
       ...(newTag && { tag: newTag, tagManual: true }),
+      ...(debtTagOn && { tag: "debt", tagManual: true }),
       ...(chosenAddons.length && { addons: addonsSnapshot(chosenAddons), addonsPrice: axTotals.price }),
       ...(bufferOf(selSvc) > 0 && { bufferMin: bufferOf(selSvc) }),
       ...(pkgOn && { packageId: availPkg.id, packageName: availPkg.name }),
@@ -769,9 +809,9 @@ function NewBookingModal({ data, onClose, onConfirm, settings, bookings = [] }) 
   });
   const nowM = (() => { const n = new Date(); return n.getHours()*60 + n.getMinutes(); })();
   const slotState = (ds, m, isToday) => (isToday && m < nowM) ? "past"
-    : (byDate[ds] || []).some(x => m >= x.startMin && m < x.startMin + x.durMin) ? "busy" : "free";
+    : (byDate[ds] || []).some(x => m >= x.startMin && m < x.startMin + x.durMin && !joinable(x, m)) ? "busy" : "free";
   const isClosed = (ds) => {
-    const ov = (settings.dateOverrides || []).find(o => o.date === ds);
+    const ov = (settings.dateOverrides || []).find(o => o?.date === ds);
     if (ov) return ov.type === "closed";
     const dow = (new Date(ds + "T12:00:00").getDay() + 6) % 7;
     const ws = (settings.weekSchedule || [])[dow] || {};
@@ -781,7 +821,7 @@ function NewBookingModal({ data, onClose, onConfirm, settings, bookings = [] }) 
   const lS = (settings.lunchStart ?? 12) * 60, lE = (settings.lunchEnd ?? 13) * 60;
   const weMin = Math.round(settings.workEnd * 60);
   const fitsAt = (tv, d) => tv != null && tv + d <= weMin &&
-    !(byDate[nbDateStr] || []).some(x => tv < x.startMin + x.durMin && tv + d > x.startMin);
+    !(byDate[nbDateStr] || []).some(x => tv < x.startMin + x.durMin && tv + d > x.startMin && !joinable(x, tv));
   const fits = (d) => fitsAt(timeVal, d);
   const selDate = new Date(today0); selDate.setDate(selDate.getDate() + dateOffset);
   const dayLbl = `${_DLABELS_FULL[(selDate.getDay()+6)%7]}, ${selDate.getDate()} ${_MLABELS[selDate.getMonth()]}`;
@@ -970,7 +1010,7 @@ function NewBookingModal({ data, onClose, onConfirm, settings, bookings = [] }) 
                 <span style={{overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{s.name}</span>
                 {!ok && <span style={{fontSize:11,color:RED,fontWeight:600}}>Не вміщається в цей час</span>}
               </span>
-              <span style={{fontSize:12,fontWeight:700,color:on?c:TEXT_FAINT,whiteSpace:"nowrap"}}>{`${money(s.price)} · ${durShort(s.duration)}`}</span>
+              <span style={{fontSize:12,fontWeight:700,color:on?c:TEXT_FAINT,whiteSpace:"nowrap"}}>{`${money(effectivePrice(s, nbDateStr))} · ${durShort(s.duration)}`}</span>
             </button>
           );
         })}
@@ -984,7 +1024,8 @@ function NewBookingModal({ data, onClose, onConfirm, settings, bookings = [] }) 
     if (!selSvc) need.push("послугу");
     const msg = need.length ? `Оберіть ${need.join(", ")}, щоб створити запис`
       : durOutside ? "Запис виходить за робочий час — оберіть раніший час або коротшу послугу"
-      : durBusy ? "Цей час уже зайнятий — оберіть інший" : null;
+      : durBusy ? "Цей час уже зайнятий — оберіть інший"
+      : phoneMissing ? "Введіть повний номер телефону" : null;
     return (
       <div style={{display:"flex",flexDirection:"column",gap:12}}>
         <div>
@@ -1013,8 +1054,7 @@ function NewBookingModal({ data, onClose, onConfirm, settings, bookings = [] }) 
 
         {selSvc && isGroupService(selSvc) && (
           <div style={{padding:"9px 13px",borderRadius:14,background:`${BLUE}14`,border:`1px solid ${BLUE}30`,fontSize:12,color:TEXT_DIM,lineHeight:1.5}}>
-            <MetalIcon name="users" size={18} style={{marginRight:5}}/>Групова послуга, до {capacityOf(selSvc)} місць. Запис приєднається до наявної групи на цей час або створить нову; якщо місць немає — його буде відхилено.
-          </div>
+            <MetalIcon name="users" size={18} style={{marginRight:5}}/>{`Групова послуга, до ${capacityOf(selSvc)} місць. Запис приєднається до наявної групи на цей час або створить нову; якщо місць немає — його буде відхилено.`}</div>
         )}
 
         {selSvc && svcAddons.length > 0 && (
@@ -1051,7 +1091,7 @@ function NewBookingModal({ data, onClose, onConfirm, settings, bookings = [] }) 
           </div>
         )}
 
-        {!finalPhone && finalName.length > 1 && (
+        {askPhoneRef.current && finalName.length > 1 && (
           <div>
             <SL>Телефон клієнта</SL>
             <PhoneField placeholder="+380..." value={isNewStudent ? newPhone : phone} onChange={isNewStudent ? setNewPhone : setPhone} inputStyle={INP}/>
@@ -1063,7 +1103,7 @@ function NewBookingModal({ data, onClose, onConfirm, settings, bookings = [] }) 
         {selSvc && (
           <div style={{display:"flex",alignItems:"center",gap:10,padding:"10px 13px",borderRadius:14,background:`${GOLD}14`,border:`1px solid ${GOLD}30`}}>
             <span style={{display:"inline-flex"}}><MetalIcon name="coin" size={22}/></span>
-            <div style={{fontSize:15,fontWeight:800,color:GOLD}}>{money((pkgOn ? 0 : nbPrice) + axTotals.price)}</div>
+            <div style={{fontSize:15,fontWeight:800,color:GOLD}}>{money(nbTotal)}</div>
             <div style={{fontSize:12,color:TEXT_DIM}}>{`· ${durText(dur)}`}</div>
             {timeVal!=null && <div style={{marginLeft:"auto",fontSize:12,color:TEXT_DIM}}>{`${fmtTime(timeVal)} → ${fmtTime(timeVal + dur)}`}</div>}
           </div>

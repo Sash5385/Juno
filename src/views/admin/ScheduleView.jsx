@@ -3,7 +3,7 @@ import { useState, useRef, useEffect, useLayoutEffect, useMemo, useContext } fro
 import { MetalIcon } from "../../MetalIcon";
 import { createPortal } from "react-dom";
 import { update, get, onValue, off, remove } from "firebase/database";
-import { iRef, slotRoot, newBookingMasterFields } from "../../firebase";
+import { iRef, slotRoot, newBookingMasterFields, getActiveMaster, getCurrentIid, isMasterSession } from "../../firebase";
 import { bufferOf } from "../../addons";
 import { ThemeContext, GOLD } from "../../theme.js";
 import { serviceColorOf } from "../../svcPalette";
@@ -11,6 +11,7 @@ import { contentW } from "../../allCols";
 import { clampDays } from "../../allCols";
 import { useFX } from "../../ui";
 import { useConfirm } from "../../ConfirmModal";
+import { isSalon } from "../../workspace.js";
 import { FOG_STYLE } from "../../uiStyles";
 import { TAG_PRESETS } from "../../tags";
 import { TagIcon } from "../../TagIcon";
@@ -192,6 +193,7 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
   const [freeDragPreview, setFreeDragPreview] = useState(null); // { dateStr, time, newStart }
   const resizeHoldTimerRef = useRef(null);
   const resizeHoldPosRef = useRef(null); // { startY, lastY } — до озброєння resize довгим тапом
+  const pressIdsRef = useRef([]); // записи під пальцем: після жесту (зокрема прокрутки) прибираємо їх з activeDragIds
   const freeResizeRef = useRef(null); // { dateStr, time, startClientY, startDur, maxDur, moved, newDur }
   const [freeResizePreview, setFreeResizePreview] = useState(null); // { dateStr, time, newDur }
   const [openSlots, setOpenSlots] = useState({}); // { "2025-06-01": ["07:00","08:00",...] }
@@ -217,7 +219,11 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
     return () => unsub();
   }, []);
 
+  // Черга майстра салону лежить під ключем «{майстер}~дата_час» (functions/src/queueCore.js queueKeyOf)
+  const queuePre = getActiveMaster() !== getCurrentIid() ? `${getActiveMaster()}~` : "";
+
   useEffect(() => {
+    if (isMasterSession()) return undefined; // нотатки дня — лише власник (правила БД)
     const r = iRef( "dayNotes");
     const unsub = onValue(r, snap => setDayNotes(snap.val() || {}));
     return () => unsub();
@@ -314,7 +320,9 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
           if (!slot.available) return;
           const [h, m] = time.split(":").map(Number);
           const sMin = h * 60 + m;
-          const coveringBk = dayBk.find(b => b.startMin < sMin + (settings.snapMin || 30) && b.startMin + b.durMin > sMin);
+          // Розтягнутий слот (довший за годину) зайнятий, щойно запис потрапив будь-куди всередину
+          const cover = Math.max(settings.snapMin || 30, (slot.durMin || 60) > 60 ? slot.durMin : 0);
+          const coveringBk = dayBk.find(b => b.startMin < sMin + cover && b.startMin + b.durMin > sMin);
           if (coveringBk) {
             const hh = String(h).padStart(2, "0");
             const mm = String(m).padStart(2, "0");
@@ -347,35 +355,42 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
   // Returns {free, blocked} counts, or null if day is skipped
   const computeDayUpdates = (dateStr, existing, force = false, overridesParam) => computeDayUpdatesFor(settings, bookings, dateStr, existing, force, overridesParam);
 
+  // День перед заповненням: закриті майстром години (adminBlocked) лишаємо, решту будуємо заново
+  const rebuildPlan = (dateStr, day, force, overridesParam) => {
+    const keep = Object.fromEntries(Object.entries(day || {}).filter(([, s]) => s?.adminBlocked));
+    const result = computeDayUpdates(dateStr, keep, force, overridesParam);
+    if (!result) return null;
+    const drop = Object.fromEntries(Object.keys(day || {}).filter(id => !keep[id]).map(id => [`${slotRoot()}/${dateStr}/${id}`, null]));
+    return { drop, fill: result.updates };
+  };
+  const rebuildDay = async (dateStr, overridesParam) => {
+    const plan = rebuildPlan(dateStr, (await get(iRef(`${slotRoot()}/${dateStr}`))).val(), true, overridesParam);
+    if (!plan) return;
+    if (Object.keys(plan.drop).length) await update(iRef(), plan.drop);
+    if (Object.keys(plan.fill).length) await update(iRef(), plan.fill);
+  };
+  // Прибираємо лише справді вільні слоти; зайняті записом і закриті майстром (available:false) не чіпаємо
+  const clearFree = async (dateStr) => {
+    const day = (await get(iRef(`${slotRoot()}/${dateStr}`))).val() || {};
+    const upd = {};
+    Object.entries(day).forEach(([slotId, slot]) => { if (slot?.available === true) upd[`${slotRoot()}/${dateStr}/${slotId}`] = null; });
+    if (Object.keys(upd).length) await update(iRef(), upd);
+  };
+
   const generateDaySlots = async (absDay) => {
-    const dateStr = absDayToDateStr(absDay);
     setGenLoadingDays(s => new Set([...s, absDay]));
     try {
-      await remove(iRef( `${slotRoot()}/${dateStr}`));
-      const result = computeDayUpdates(dateStr, {}, true);
-      if (result && Object.keys(result.updates).length) {
-        await update(iRef(), result.updates);
-      }
-    } finally {
+      await rebuildDay(absDayToDateStr(absDay));
+    } catch { showCopyToast("Немає зв'язку. Спробуйте ще раз."); } finally {
       setGenLoadingDays(s => { const ns = new Set(s); ns.delete(absDay); return ns; });
     }
   };
 
   const clearDaySlots = async (absDay) => {
-    const dateStr = absDayToDateStr(absDay);
     setGenLoadingDays(s => new Set([...s, absDay]));
     try {
-      // Прибираємо лише справді вільні (available:true) слоти — те, що
-      // додав автозаповнення. Слоти, зайняті записом чи вручну заблоковані
-      // адміном (available:false), не чіпаємо, щоб не "звільнити" зайнятий час.
-      const snap = await get(iRef( `${slotRoot()}/${dateStr}`));
-      const day = snap.val() || {};
-      const upd = {};
-      Object.entries(day).forEach(([slotId, slot]) => {
-        if (slot?.available === true) upd[`${slotRoot()}/${dateStr}/${slotId}`] = null;
-      });
-      if (Object.keys(upd).length) await update(iRef(), upd);
-    } finally {
+      await clearFree(absDayToDateStr(absDay));
+    } catch { showCopyToast("Немає зв'язку. Спробуйте ще раз."); } finally {
       setGenLoadingDays(s => { const ns = new Set(s); ns.delete(absDay); return ns; });
     }
   };
@@ -394,36 +409,23 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
       await update(iRef(), Object.fromEntries(entries.slice(i, i + CHUNK_SIZE)));
     }
   };
-  // Видалення ЦІЛОГО дня (`${slotRoot()}/{date} = null`) прибирає одразу десятки
-  // дочірніх слот-записів — на кожному з яких висить той самий Cloud Function
-  // тригер. Один multi-path update() з N такими піддеревами зачіпає стільки ж
-  // реальних записів, скільки й генерація, і так само може впертися у
-  // TOO_MANY_TRIGGERS — рахувати треба кількість реальних записів під ключами,
-  // а не кількість самих ключів. Тому видаляємо дні ПО ОДНОМУ послідовно.
-  const clearDaysRange = async (limit) => {
-    for (let d = 0; d <= limit; d++) {
-      await remove(iRef( `${slotRoot()}/${absDayToDateStr(d)}`));
-    }
-  };
-
   const generateAllSlots = async () => {
     setIsGeneratingAll(true);
     try {
       const limit = settings.slotGenDays || 30;
-      const allUpdates = {};
-      // Clear timeslots for all active days first, then write fresh state
-      await clearDaysRange(limit);
-      // Now compute and write fresh slots (pass {} — no existing adminBlocked to preserve)
+      const drop = {}, fill = {};
       // force НЕ передаємо: масова регенерація має поважати weekSchedule.enabled
       // (дні вихідного за тижневим шаблоном лишаються закритими). force=true —
       // тільки для generateDaySlots (явний клік по конкретному дню = ручний override).
-      for (let d = 0; d <= limit; d++) {
-        const dateStr = absDayToDateStr(d);
-        const result = computeDayUpdates(dateStr, {});
-        if (result) Object.assign(allUpdates, result.updates);
-      }
-      if (Object.keys(allUpdates).length) await chunkedUpdate(allUpdates);
-    } finally {
+      const dates = Array.from({ length: limit + 1 }, (_, d) => absDayToDateStr(d));
+      const days = await Promise.all(dates.map(ds => get(iRef(`${slotRoot()}/${ds}`))));
+      dates.forEach((ds, i) => {
+        const plan = rebuildPlan(ds, days[i].val());
+        if (plan) { Object.assign(drop, plan.drop); Object.assign(fill, plan.fill); }
+      });
+      await chunkedUpdate(drop);
+      await chunkedUpdate(fill);
+    } catch { showCopyToast("Немає зв'язку. Спробуйте ще раз."); } finally {
       setIsGeneratingAll(false);
     }
   };
@@ -433,7 +435,7 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
     const limit = settings.slotGenDays || 30;
     for (let d = 0; d <= limit; d++) {
       const dateStr = absDayToDateStr(d);
-      if (openSlots[dateStr] && Object.keys(openSlots[dateStr]).length) return true;
+      if (Object.values(openSlots[dateStr] || {}).some(s => s.available)) return true;
     }
     return false;
   };
@@ -443,71 +445,63 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
     setIsGeneratingAll(true);
     try {
       const limit = settings.slotGenDays || 30;
-      await clearDaysRange(limit);
-    } finally {
+      // Дні по одному: кожен видалений слот запускає серверну функцію, великий пакет база відхиляє (TOO_MANY_TRIGGERS)
+      for (let d = 0; d <= limit; d++) await clearFree(absDayToDateStr(d));
+    } catch { showCopyToast("Немає зв'язку. Спробуйте ще раз."); } finally {
       setIsGeneratingAll(false);
     }
   };
 
   // Клік: вільний ↔ зайнятий (2 стани)
   // Цикл тапів по вільному слоту: вільний (зелений) → заблокований (червоний) → прибрати повністю.
-  const toggleSlotFree = (dateStr, time, slot) => {
-    const slotId = `slot${time.replace(":", "")}`;
+  const slotMinOf = (time) => { const [h, m] = time.split(":").map(Number); return h * 60 + m; };
+  // Час уже під записом чи особистою подією — слот не змінюємо (інакше клієнти побачили б його вільним)
+  const isTakenAt = (dateStr, min) => (bookingsRef.current || []).some(x =>
+    x.status !== "cancelled" && x.type !== "vip-slot" && x.startMin != null && x.durMin &&
+    (x.date || absDayToDateStr(x.day)) === dateStr && x.startMin <= min && x.startMin + x.durMin > min);
+  const refuseTaken = (dateStr, time) => {
+    if (!isTakenAt(dateStr, slotMinOf(time))) return false;
+    navigator.vibrate?.([20, 30, 20]); showCopyToast("Час зайнятий");
+    return true;
+  };
+  const slotRefAt = (dateStr, time) => iRef(`${slotRoot()}/${dateStr}/slot${time.replace(":", "")}`);
+  const toggleSlotFree = (dateStr, time) => {
+    if (refuseTaken(dateStr, time)) return;
+    const slot = openSlots[dateStr]?.[time] || {};
     if (slot.adminBlocked) {
-      update(iRef( `${slotRoot()}/${dateStr}/${slotId}`), { available: true, adminBlocked: false, time }).catch(() => {});
+      update(slotRefAt(dateStr, time), { available: true, adminBlocked: false, time }).catch(() => {});
     } else {
-      update(iRef( `${slotRoot()}/${dateStr}/${slotId}`), { available: false, adminBlocked: true, vipOnly: false, privateOnly: false, surcharge: null, time }).catch(() => {});
+      update(slotRefAt(dateStr, time), { available: false, adminBlocked: true, vipOnly: false, privateOnly: false, surcharge: null, time }).catch(() => {});
     }
   };
 
   // Повне видалення слота — прибирає запис із Firebase, комірка зникає з сітки
   const deleteSlot = (dateStr, time) => {
-    const slotId = `slot${time.replace(":", "")}`;
-    remove(iRef( `${slotRoot()}/${dateStr}/${slotId}`)).catch(() => {});
+    if (refuseTaken(dateStr, time)) return;
+    remove(slotRefAt(dateStr, time)).catch(() => {});
   };
 
-  // Довгий тап: VIP, приватний, надбавка або скидання
+  // Довгий тап: VIP, приватний, надбавка, фіксована ціна або скидання — для часу, обраного в меню (не лише того слота, з якого його відкрили).
+  // Закритий майстром слот лишається закритим; якщо слота на цьому часі немає — створюємо вільний.
   const applySlotOption = (dateStr, time, option) => {
-    const slotId = `slot${time.replace(":", "")}`;
-    const currentSlot = slotOptions?.slot || {};
-    const isClosed = currentSlot.available === false;
-    if (option === "vip") {
-      if (isClosed) {
-        // Закритий VIP — залишаємо закритим, додаємо VIP прапор
-        update(iRef( `${slotRoot()}/${dateStr}/${slotId}`), { vipOnly: true }).catch(() => {});
-      } else {
-        update(iRef( `${slotRoot()}/${dateStr}/${slotId}`), { available: true, adminBlocked: false, vipOnly: true }).catch(() => {});
-      }
-    } else if (option === "private") {
-      if (isClosed) {
-        update(iRef( `${slotRoot()}/${dateStr}/${slotId}`), { privateOnly: true }).catch(() => {});
-      } else {
-        update(iRef( `${slotRoot()}/${dateStr}/${slotId}`), { available: true, adminBlocked: false, privateOnly: true }).catch(() => {});
-      }
-    } else if (option === "reset") {
-      if (isClosed) {
-        update(iRef( `${slotRoot()}/${dateStr}/${slotId}`), { vipOnly: false, privateOnly: false, surcharge: null, fixedPrice: null }).catch(() => {});
-      } else {
-        update(iRef( `${slotRoot()}/${dateStr}/${slotId}`), { available: true, adminBlocked: false, vipOnly: false, privateOnly: false, surcharge: null, fixedPrice: null }).catch(() => {});
-      }
-    } else if (option === "surcharge_remove") {
-      update(iRef( `${slotRoot()}/${dateStr}/${slotId}`), { surcharge: null }).catch(() => {});
-    } else if (option && typeof option === "object" && option.fixedPrice != null) {
-      // Фіксована ціна повністю замінює тарифну — незалежна від VIP/Індивідуальний слот,
-      // тому не чіпаємо ці прапорці, лише available/adminBlocked за тим самим
-      // патерном, що й VIP/Індивідуальний слот.
-      if (isClosed) {
-        update(iRef( `${slotRoot()}/${dateStr}/${slotId}`), { fixedPrice: option.fixedPrice }).catch(() => {});
-      } else {
-        update(iRef( `${slotRoot()}/${dateStr}/${slotId}`), { available: true, adminBlocked: false, fixedPrice: option.fixedPrice }).catch(() => {});
-      }
-    } else if (option === "fixedPrice_remove") {
-      update(iRef( `${slotRoot()}/${dateStr}/${slotId}`), { fixedPrice: null }).catch(() => {});
-    } else {
-      update(iRef( `${slotRoot()}/${dateStr}/${slotId}`), { surcharge: option }).catch(() => {});
-    }
     setSlotOptions(null);
+    if (refuseTaken(dateStr, time)) return;
+    const cur = openSlots[dateStr]?.[time];
+    const open = cur?.available === false ? {} : { available: true, adminBlocked: false };
+    const patch =
+      option === "vip" ? { ...open, vipOnly: true }
+      : option === "private" ? { ...open, privateOnly: true }
+      : option === "reset" ? { ...open, vipOnly: false, privateOnly: false, surcharge: null, fixedPrice: null }
+      : option === "surcharge_remove" ? { surcharge: null }
+      : option === "fixedPrice_remove" ? { fixedPrice: null }
+      // Фіксована ціна повністю замінює тарифну — незалежна від VIP/Індивідуальний слот, їхні прапорці не чіпаємо
+      : option && typeof option === "object" && option.fixedPrice != null ? { ...open, fixedPrice: option.fixedPrice }
+      : { ...open, surcharge: option };
+    if (!cur && (option === "reset" || /_remove$/.test(String(option)))) return; // скидати нічого
+    update(slotRefAt(dateStr, time), { ...patch, time }).catch(() => {});
   };
+  // Меню закрито будь-яким способом — розгорнуті поля ціни й надбавки не переходять на наступний слот
+  useEffect(() => { if (!slotOptions) { setFixedPriceEditing(false); setSurchargeEditing(false); setFixedPriceInput(""); } }, [slotOptions]);
 
   // Скидаємо transform після зміни dayOffset (контент оновився — повертаємо в 0)
   useLayoutEffect(() => {
@@ -549,11 +543,14 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
     }
   };
 
+  const jumpedRef = useRef(null); // { absDay, t } — останній перехід на дату
   // Скролимо до сьогодні при зміні daysShown (включаючи завантаження settings з Firebase)
   useEffect(() => {
     if (!gridRef.current) return;
     const colW = calcRef.current.COL_W || 70;
-    const left = PAST_DAYS * (colW + 4);
+    // Щойно перейшли з push на дату — налаштування, що довантажились пізніше, не повертають до «сьогодні»
+    const j = jumpedRef.current && Date.now() - jumpedRef.current.t < 6000 ? jumpedRef.current.absDay : 0;
+    const left = Math.max(0, PAST_DAYS + j) * (colW + 4);
     gridRef.current.scrollLeft = left;
     if (headersInnerRef.current) headersInnerRef.current.style.transform = `translateX(-${left}px)`;
     computeVRange();
@@ -622,7 +619,9 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
   };
   const handleLockUp = () => clearTimeout(lockHoldTimerRef.current);
 
-  const toggleDayBlocked = (dateStr) => {
+  const toggleDayBlocked = async (dateStr) => {
+    // Вихідні дні (dateOverrides) спільні для салону й належать власнику: майстер їх змінити не може
+    if (isMasterSession()) { showCopyToast("Закрити чи відкрити день може власник салону. Вільний час приберіть одним натисканням."); return; }
     const overrides = settings.dateOverrides || [];
     const existing  = overrides.find(o => o.date === dateStr);
     // Ефективний статус "закрито" має враховувати не лише явний override,
@@ -634,8 +633,13 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
     const ws  = (settings.weekSchedule || [])[dow] || {};
     const templateClosed = ws.enabled === false || (!ws.start && (settings.weekends || []).includes(dow));
     const wasClosed = existing ? existing.type === 'closed' : templateClosed;
+    if (isSalon(settings)) {
+      const ok = await confirmDlg({ title: wasClosed ? "Відкрити день для всіх майстрів?" : "Закрити день для всіх майстрів?",
+        text: "Вихідні дні спільні для салону. Записи, що вже є, лишаються.", okLabel: wasClosed ? "Відкрити день" : "Закрити день", danger: !wasClosed });
+      if (!ok) return;
+    }
     const newOverrides = wasClosed
-      ? (!existing && templateClosed
+      ? (templateClosed
           // Відкриваємо шаблонно-закритий день без override — фіксуємо явний
           // "custom" override, інакше подальша масова регенерація (force=false)
           // знову закриє день за шаблоном.
@@ -645,13 +649,20 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
     setSettings(s => ({ ...s, dateOverrides: newOverrides }));
     if (wasClosed) {
       // Відкриваємо день — перегенеровуємо слоти за поточним розкладом.
-      const result = computeDayUpdates(dateStr, {}, true, newOverrides);
-      if (result && Object.keys(result.updates).length) update(iRef(), result.updates).catch(()=>{});
+      rebuildDay(dateStr, newOverrides).catch(() => {});
     } else {
-      // Закриваємо день — прибираємо вже згенеровані слоти. Інакше стара
-      // сітка (available:true) лишається в Firebase і день і далі показує
-      // "відкриті" слоти та їх видно клієнту, попри позначку "закрито".
-      remove(iRef( `${slotRoot()}/${dateStr}`)).catch(()=>{});
+      // Закриваємо день — прибираємо вільні слоти, інакше клієнт і далі бачив би їх. Зайняті записами лишаються.
+      clearFree(dateStr).catch(() => {});
+      // Салон: день закрито для всіх — прибираємо вільні слоти й в інших майстрів (без автовідкриття цього ніхто не зробить)
+      if (isSalon(settings)) get(iRef("masters")).then(async snap => {
+        const roots = Object.entries(snap.val() || {}).map(([id, m]) => (m?.owner ? "timeslots" : `timeslots_m/${id}`)).filter(r => r !== slotRoot());
+        for (const root of roots) {
+          const day = (await get(iRef(`${root}/${dateStr}`))).val() || {};
+          const upd = {};
+          Object.entries(day).forEach(([id, s]) => { if (s?.available === true) upd[`${root}/${dateStr}/${id}`] = null; });
+          if (Object.keys(upd).length) await update(iRef(), upd);
+        }
+      }).catch(() => {});
     }
   };
 
@@ -682,6 +693,8 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
     const today = new Date(); today.setHours(12, 0, 0, 0);
     const absDay = Math.round((new Date(jumpTarget.date + "T12:00:00") - today) / 86400000);
     el.scrollTo({ left: Math.max(0, (PAST_DAYS + absDay) * (cw + 4)), behavior: "smooth" });
+    jumpedRef.current = { absDay, t: Date.now() };
+    setJumpTarget?.(null); // оброблено: повернення на вкладку знову показує сьогодні
     const match = bookingsRef.current.find(b =>
       b.day === absDay &&
       (!jumpTarget.time || b.time === jumpTarget.time) &&
@@ -691,7 +704,7 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
       setShineId(match.id);
       setTimeout(() => setShineId(id => id === match.id ? null : id), 3000);
     }
-  }, [jumpTarget]);
+  }, [jumpTarget]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const TIME_COL_W = 44;
   const HEADER_H = 42;
@@ -699,12 +712,23 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
   const N_DAYS = PAST_DAYS + 365;
   const COL_W = Math.max(40, Math.floor((windowW - 16 - TIME_COL_W - (settings.daysShown - 1) * 4) / Math.max(1, settings.daysShown)));
   const allDaySchedules = (settings.weekSchedule || []).filter(d => d.start != null);
-  const effectiveWorkStart = allDaySchedules.length
+  const baseWorkStart = allDaySchedules.length
     ? Math.min(settings.workStart, ...allDaySchedules.map(d => d.start))
     : settings.workStart;
-  const effectiveWorkEnd = allDaySchedules.length
+  const baseWorkEnd = allDaySchedules.length
     ? Math.max(settings.workEnd, ...allDaySchedules.map(d => d.end ?? settings.workEnd))
     : settings.workEnd;
+  // Майбутні записи й слоти поза робочими годинами (графік звузили, слот додали раніше) теж показуємо — сітка розширюється до них
+  const [extraStart, extraEnd] = useMemo(() => {
+    const today = absDayToDateStr(0);
+    let lo = Infinity, hi = -Infinity;
+    const add = (s, e) => { lo = Math.min(lo, s); hi = Math.max(hi, e); };
+    bookings.forEach(b => { if (b.status !== "cancelled" && b.startMin >= 0 && b.durMin > 0 && (b.date || absDayToDateStr(b.day)) >= today) add(b.startMin, b.startMin + b.durMin); });
+    Object.entries(openSlots).forEach(([d, m]) => { if (d >= today) Object.entries(m).forEach(([t, s]) => { if (s.available) { const [h, mm] = t.split(":").map(Number); add(h * 60 + mm, h * 60 + mm + Math.min(60, s.durMin || 60)); } }); });
+    return [lo === Infinity ? null : Math.floor(lo / 60), hi === -Infinity ? null : Math.min(24, Math.ceil(hi / 60))];
+  }, [bookings, openSlots]);
+  const effectiveWorkStart = extraStart == null ? baseWorkStart : Math.min(baseWorkStart, extraStart);
+  const effectiveWorkEnd = extraEnd == null ? baseWorkEnd : Math.max(baseWorkEnd, extraEnd);
   // Межі робочого дня в цілих хвилинах (початок/кінець можуть бути будь-якою хвилиною)
   const wsMinAbs = Math.round(effectiveWorkStart * 60), weMinAbs = Math.round(effectiveWorkEnd * 60);
   const totalMin = Math.max(60, weMinAbs - wsMinAbs);
@@ -884,6 +908,7 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
       .filter(x => dragIds.includes(x.id))
       .map(x => ({ id: x.id, startMin: x.startMin, durMin: x.durMin, day: x.day }));
     const dragData = { id:b.id, mergedIds:b._mergedIds||null, mode, isBlock, startClientY:e.clientY, startClientX:e.clientX, startMinutes:b.startMin, startDur:b.durMin, startDay:b.day, origPositions };
+    pressIdsRef.current = dragIds;
     activeDragIds?.current?.add(b.id);
     if (b._mergedIds) b._mergedIds.forEach(id => activeDragIds?.current?.add(id));
 
@@ -1018,7 +1043,7 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
         run:() => { setFan(null); setRatePanel({ b, cx, cy }); } },
       { k:"rate",  icon:<MetalIcon name="star" size={30}/>, label:"Оцінка уроку", on:true, bg:"linear-gradient(145deg,#fbbf24,#d97706)",
         run:() => { setFan(null); setRatePanel({ b, cx, cy }); } },
-      { k:"rev",   icon:<MetalIcon name="mega" size={30}/>, label:"Попросити відгук", on:canReview, bg:"linear-gradient(145deg,#fb923c,#c2410c)",
+      { k:"rev",   icon:<MetalIcon name="mega" size={30}/>, label:"Попросити відгук", on:canReview && !String(b.userId || "").startsWith("guest_"), bg:"linear-gradient(145deg,#fb923c,#c2410c)",
         run:() => { done(); requestReview(b); } },
     ];
   };
@@ -1060,7 +1085,9 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
       // Салон: копія — у календар того ж майстра (без masterId запис потрапляв до власника і «зникав»)
       ...newBookingMasterFields(),
     };
-    update(iRef( `bookings/${src.userId}/${id}`), fbData).catch(()=>{});
+    const pCopy = update(iRef( `bookings/${src.userId}/${id}`), fbData);
+    pCopy.catch(()=>{});
+    watchBooking("create", "Збереження запису", pCopy, src.userId, [id], isAtCheck(dateStr, fmtTime(startMin)), `${dateStr} ${fmtTime(startMin)}`);
     blockSlotRange(dateStr, startMin, durMin, { bookingStart: true, bufferMin: bufferOf(src) }).catch(() => {});
     copyRecentRef.current.push({ dateStr, startMin, durMin, t: Date.now() });
     navigator.vibrate?.(40);
@@ -1243,6 +1270,7 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
               setHoldId(null);
               const bk = (bookingsRef.current || []).find(x => x.id === pd.id);
               if (bk && !pd.isBlock) {
+                (pressIdsRef.current || []).forEach(id => activeDragIds?.current?.delete(id)); // це дія, а не перетягування — статус має записатись
                 navigator.vibrate?.(dxTotal < 0 ? [20, 30, 20] : 40);
                 handleActionRef.current?.(dxTotal < 0 ? "cancel" : "confirm", bk);
               }
@@ -1331,11 +1359,11 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
             let d = snap(drag.startDur + deltaMin);
             const nextStart = bs.filter(x=>!allDragIds.has(x.id)&&x.day===b.day&&x.startMin>b.startMin)
               .reduce((mn,x)=>Math.min(mn,x.startMin), workEndMin);
-            d = Math.min(Math.max(30, d), nextStart - b.startMin); // мінімум 30 хв, але ніколи не наїжджаємо на наступний запис
+            d = Math.min(Math.max(Math.min(30, drag.startDur), d), nextStart - b.startMin); // мінімум 30 хв, але ніколи не наїжджаємо на наступний запис
             return {...b, durMin:d};
           } else if (drag.mode === "top") {
             let s = snap(drag.startMinutes + deltaMin);
-            const maxS = drag.startMinutes + drag.startDur - 30;
+            const maxS = drag.startMinutes + drag.startDur - Math.min(30, drag.startDur);
             const floorStart = bs.filter(x=>!allDragIds.has(x.id)&&x.day===b.day&&x.startMin+x.durMin<=drag.startMinutes)
               .reduce((mx,x)=>Math.max(mx,x.startMin+x.durMin), workStartMin);
             s = Math.max(floorStart, Math.min(maxS, s));
@@ -1350,7 +1378,8 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
       const wasDragging = !!dragRef.current;
       const draggedMeta = dragRef.current;
       const endedId = draggedMeta?.id ?? pendingDragRef.current?.id;
-      const endedMergedIds = draggedMeta?.mergedIds ?? pendingDragRef.current?.mergedIds ?? null;
+      const releaseIds = pressIdsRef.current;
+      pressIdsRef.current = [];
 
       // Особиста подія: drag "move" лише пересуває картку локально (React
       // state) — Firebase досі показує СТАРИЙ час заблокованим, а НОВИЙ час
@@ -1368,7 +1397,7 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
             const oldUpd = {};
             for (let i = 0; i < draggedMeta.startDur; i += 30) {
               const m = draggedMeta.startMinutes + i;
-              oldUpd[`timeslots/${dStr}/slot${String(Math.floor(m / 60)).padStart(2, "0")}${String(m % 60).padStart(2, "0")}`] = null;
+              oldUpd[`${slotRoot()}/${dStr}/slot${String(Math.floor(m / 60)).padStart(2, "0")}${String(m % 60).padStart(2, "0")}`] = null;
             }
             Promise.resolve(Object.keys(oldUpd).length ? update(iRef("/"), oldUpd) : null)
               .then(() => blockPersonalSlots(dStr, fb.startMin, fb.durMin)).catch(() => {});
@@ -1384,8 +1413,8 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
             if (!startChanged) {
               const keep = (bookingsRef.current || [])
                 .filter(x => x.id !== fb.id && x.status !== "cancelled" && x.type !== "vip-slot" && (x.date || absDayToDateStr(x.day)) === dStr)
-                .map(x => [x.startMin, x.startMin + x.durMin]);
-              resyncDurSlots(dStr, fb.startMin, draggedMeta.startDur, fb.durMin, keep).catch(() => {});
+                .map(x => [x.startMin, x.startMin + x.durMin + bufferOf(x)]);
+              resyncDurSlots(dStr, fb.startMin, draggedMeta.startDur, fb.durMin, keep, bufferOf(fb)).catch(() => {});
             }
           }
         }
@@ -1468,9 +1497,9 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
         setTimeout(() => { dragEndedRef.current = false; }, 400);
       }
       // Remove from activeDragIds after save debounce window, then flush any deferred slot snap
-      if (endedId) setTimeout(() => {
-        activeDragIds?.current?.delete(endedId);
-        endedMergedIds?.forEach(id => activeDragIds?.current?.delete(id));
+      if (releaseIds.length) setTimeout(() => {
+        // Той самий запис уже знову під пальцем — прибере його власний жест
+        releaseIds.forEach(id => { if (!pressIdsRef.current.includes(id)) activeDragIds?.current?.delete(id); });
         if (pendingSlotSnapRef.current && activeDragIds?.current?.size === 0) {
           const { slots, viewing } = pendingSlotSnapRef.current;
           setOpenSlots(slots);
@@ -1593,7 +1622,7 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
       const { PX_PER_MIN, snapMin, workStartMin, workEndMin } = calcRef.current;
       const deltaMin = dy / PX_PER_MIN;
       let ns = Math.round((fd.startMin + deltaMin) / snapMin) * snapMin;
-      ns = Math.max(workStartMin, Math.min(ns, workEndMin - 60));
+      ns = Math.max(workStartMin, Math.min(ns, workEndMin - (fd.durMin || 60)));
       fd.newStart = ns;
       setFreeDragPreview({ dateStr: fd.dateStr, time: fd.time, newStart: ns });
     };
@@ -1617,7 +1646,7 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
       const durMin = fd.durMin || 60;
       const newEnd = fd.newStart + durMin;
       const bks = bookingsRef.current || [];
-      const occupiedByBooking = bks.some(b => b.date === fd.dateStr && b.startMin < newEnd && b.startMin + b.durMin > fd.newStart);
+      const occupiedByBooking = bks.some(b => b.date === fd.dateStr && b.status !== "cancelled" && b.startMin < newEnd && b.startMin + b.durMin > fd.newStart);
       if (occupiedByBooking) { navigator.vibrate?.([10,10,10]); return; }
       // Не даємо перетягнути вільний слот на/через обідню перерву того дня.
       const lunch = lunchForDate(fd.dateStr);
@@ -1650,15 +1679,19 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
       updates[`${slotRoot()}/${fd.dateStr}/${newSlotId}/available`] = true;
       updates[`${slotRoot()}/${fd.dateStr}/${newSlotId}/time`] = newTime;
       updates[`${slotRoot()}/${fd.dateStr}/${newSlotId}/durMin`] = durMin;
-      absorbedTimes.forEach(t => { updates[`${slotRoot()}/${fd.dateStr}/slot${t.replace(":", "")}`] = null; });
+      absorbedTimes.forEach(t => { if (t !== newTime) updates[`${slotRoot()}/${fd.dateStr}/slot${t.replace(":", "")}`] = null; });
       update(iRef(), updates).catch(() => {});
       navigator.vibrate?.(20);
     };
+    // Жест перервала система (дзвінок, шторка) — нічого не міняємо
+    const onCancel = () => { freeDragRef.current = null; setFreeDragPreview(null); };
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onCancel);
     return () => {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onCancel);
     };
   }, []);
 
@@ -1709,6 +1742,8 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
       const [hh, mm] = fr.time.split(":").map(Number);
       const startMin = hh * 60 + mm;
       const newEnd = startMin + fr.newDur;
+      // Розтягнути на час запису не можна: клієнт такий слот усе одно не забронює
+      if (fr.newDur > fr.startDur && (bookingsRef.current || []).some(b => b.date === fr.dateStr && b.status !== "cancelled" && b.startMin < newEnd && b.startMin + b.durMin > startMin)) { navigator.vibrate?.([10,10,10]); return; }
       // Не даємо розтягнути вільний слот через обідню перерву того дня.
       const lunch = lunchForDate(fr.dateStr);
       if (lunch.enabled && startMin < lunch.end && newEnd > lunch.start) { navigator.vibrate?.([10,10,10]); return; }
@@ -1745,11 +1780,15 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
       update(iRef(), updates).catch(() => {});
       navigator.vibrate?.(20);
     };
+    // Жест перервала система (дзвінок, шторка) — нічого не міняємо
+    const onCancel = () => { freeResizeRef.current = null; setFreeResizePreview(null); };
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onCancel);
     return () => {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onCancel);
     };
   }, []);
 
@@ -1804,6 +1843,7 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
         .then(ok => { if (ok) handleActionRef.current?.("cancel", { ...b, _cancelOk: true }); });
       return;
     }
+    if (action === "confirm" && b.type === "personal") return; // особиста подія без підтвердження (інакше не спрацює її нагадування)
     if (action === "confirm") { setBookings(bs=>bs.map(x=>x.id===b.id?{...x,status:"confirmed"}:x)); return; }
     if (action === "cancel") {
       // Звільняємо timeslots одразу (миттєвий відгук і запис без акаунта, де
@@ -1823,7 +1863,7 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
         }
         if (mb.startMin !== undefined && mb.durMin && !mb.groupKey) {
           try {
-            await restoreSlotRange(mb.date || absDayToDateStr(mb.day), mb.startMin, mb.durMin + bufferOf(mb));
+            await restoreSlotRange(mb.date || absDayToDateStr(mb.day), mb.startMin, mb.durMin + bufferOf(mb), mb.type === "personal" ? { personal: null } : undefined);
           } catch { /* ignore */ }
         }
       };
@@ -1850,7 +1890,7 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
     if (action === "attended") { setBookings(bs=>bs.map(x=>x.id===b.id?{...x,status:"confirmed"}:x)); return; }
     if (action === "delete")  setBookings(bs=>bs.filter(x=>x.id!==b.id));
     if (action === "repeat")  setBookings(bs=>[...bs,{...b, id:`b-${Date.now()}`, day:b.day+7, status:"confirmed"}]);
-    if (action === "chat")     { navTo?.("chats"); return; }
+    if (action === "chat")     { window.__openChatUid = b.userId; navTo?.("chats"); return; }
     if (action === "call")     window.location.href=`tel:${b.phone}`;
     if (action === "sms")      window.location.href=`sms:${b.phone}`;
     if (action === "viber")    window.location.href=`viber://chat?number=%2B${b.phone.replace(/\D/g,"")}`;
@@ -1893,8 +1933,8 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
           const dStr = old.date || absDayToDateStr(old.day);
           const keep = (bookingsRef.current || [])
             .filter(x => x.id !== b.id && x.status !== "cancelled" && x.type !== "vip-slot" && (x.date || absDayToDateStr(x.day)) === dStr)
-            .map(x => [x.startMin, x.startMin + x.durMin]);
-          resyncDurSlots(dStr, old.startMin, old.durMin, b.durMin, keep).catch(() => {});
+            .map(x => [x.startMin, x.startMin + x.durMin + bufferOf(x)]);
+          resyncDurSlots(dStr, old.startMin, old.durMin, b.durMin, keep, bufferOf(old)).catch(() => {});
         }
       return;
     }
@@ -1923,7 +1963,7 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
 
   const savePersonalEventEdit = () => {
     const ev = personalEventView;
-    if (!ev || !peEditTitle.trim()) return;
+    if (!ev || !peEditTitle.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(peEditDate || "")) return;
     const [nh, nm] = peEditTime.split(":").map(Number);
     const newStartMin = nh * 60 + nm;
     const oldDate = ev.date || absDayToDateStr(ev.day);
@@ -1947,7 +1987,7 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
     const key = ev._fbKey || ev.id;
     update(iRef( `bookings/personal/${key}`), patch).catch(() => {});
     const today = new Date(); today.setHours(0, 0, 0, 0);
-    const d = new Date(peEditDate); d.setHours(0, 0, 0, 0);
+    const d = new Date(peEditDate + "T00:00:00"); d.setHours(0, 0, 0, 0);
     const newDay = Math.round((d - today) / 86400000);
     setBookings(bs => bs.map(x => x.id === ev.id ? { ...x, ...patch, day: newDay } : x));
     setPersonalEventView(null);
@@ -2188,14 +2228,14 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
             // нових bookings-подій: вільний слот тоді хибно лишався "накритим"
             // записом, що вже фактично посунувся на інший відносний день.
             const colBookings = (bookingsByDate.get(dateStrCol) || EMPTY_LIST).filter(b => b.status !== "cancelled");
-            const slotCovered = (mn) => colBookings.some(b => b.startMin < mn + 60 && b.startMin + b.durMin > mn);
+            const slotCovered = (mn, dur = 60) => colBookings.some(b => b.startMin < mn + (dur || 60) && b.startMin + b.durMin > mn);
             const isOpenCol = Object.entries(openSlots[dateStrCol] || {}).some(([t, s]) => {
               if (!s.available) return false;
               const [hh, mm] = t.split(":").map(Number);
-              return !slotCovered(hh * 60 + mm);
+              return !slotCovered(hh * 60 + mm, s.durMin);
             });
             const _dow = (new Date(dateStrCol + "T12:00:00").getDay() + 6) % 7;
-            const _ov  = (settings.dateOverrides || []).find(o => o.date === dateStrCol);
+            const _ov  = (settings.dateOverrides || []).find(o => o?.date === dateStrCol);
             const _ws  = (settings.weekSchedule  || [])[_dow] || {};
             const colLunch = {
               enabled: _ov?.lunchEnabled ?? _ws.lunchEnabled ?? settings.lunchEnabled ?? true,
@@ -2205,7 +2245,7 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
             const isToday = absDay === 0;
             const isPastDay = absDay < 0;
             const isLoadingCol = genLoadingDays.has(absDay);
-            const hasAnySlotsCol = !!(openSlots[dateStrCol] && Object.keys(openSlots[dateStrCol]).length);
+            const hasFreeCol = Object.values(openSlots[dateStrCol] || {}).some(s => s.available);
             // Ефективний статус дня: явний dateOverride головніший за тижневий
             // шаблон (той самий критерій, що й у computeDayUpdates/toggleDayBlocked).
             // Раніше isClosedDay дивився лише на override, тому шаблонно-закритий
@@ -2240,7 +2280,7 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
                   dayClickTimerRef.current = setTimeout(()=>{
                     dayLastClickRef.current = null;
                     if (isClosedDay) return;
-                    hasAnySlotsCol ? clearDaySlots(absDay) : generateDaySlots(absDay);
+                    hasFreeCol ? clearDaySlots(absDay) : generateDaySlots(absDay);
                   }, 300);
                 }}
                 onPointerDown={e=>{ if(scheduleLocked) return; clearTimeout(dayLongPressRef.current); dayLongFiredRef.current=false; dayLongPressRef.current=setTimeout(()=>{ dayLongFiredRef.current=true; navigator.vibrate?.(30); setDayNotesModal({ dateStr: dateStrCol, dayLabel: day.fullLabel, dayNum: day.num, dayMonth: day.monthFull }); }, 600); }}
@@ -2424,7 +2464,7 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
                 const startMin = h * 60 + m;
                 if (startMin < wsMinAbs || startMin >= weMinAbs) return null;
                 // Вільний/доступний слот, накритий записом (хоча б частково), не показуємо.
-                if (slot.available && slotCovered(startMin)) return null;
+                if (slot.available && slotCovered(startMin, slot.durMin)) return null;
                 // Якщо після цього слота більше немає документів (наприклад, усі поглинуті
                 // розтягуванням) — межею є кінець робочого дня, а не штучні +60 хв.
                 const nextMin = sortedMins.find(t => t > startMin) ?? (weMinAbs);
@@ -2469,8 +2509,9 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
                     const mm2 = String(t % 60).padStart(2, "0");
                     const s2 = daySlots[`${hh2}:${mm2}`];
                     const s2Free = s2 && s2.available && !s2.vipOnly && !s2.privateOnly && !s2.adminBlocked && !s2.surcharge && !s2.fixedPrice;
-                    if (!s2Free || slotCovered(t)) { resizeLimitMin = t; break; }
+                    if (!s2Free || slotCovered(t, s2.durMin)) { resizeLimitMin = t; break; }
                   }
+                  colBookings.forEach(b => { if (b.startMin > startMin) resizeLimitMin = Math.min(resizeLimitMin, b.startMin); });
                 }
                 const maxDurMin = Math.max(settings.snapMin || 30, Math.min(resizeLimitMin - startMin, weMinAbs - startMin));
                 const isBeingResized = freeResizePreview && freeResizePreview.dateStr===dateStrCol && freeResizePreview.time===time;
@@ -2837,7 +2878,7 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
                 const isVipSlot = b.type === "vip-slot";
                 const isPersonal = b.type === "personal";
                 const slotTimeStr = String(Math.floor(b.startMin/60)).padStart(2,'0')+':'+String(b.startMin%60).padStart(2,'0');
-                const queueCount = b.date ? (queueMap[`${b.date}_${slotTimeStr}`] || 0) : 0;
+                const queueCount = b.date ? (queueMap[`${queuePre}${b.date}_${slotTimeStr}`] || 0) : 0;
                 const isPast = absDay < 0 || (absDay === 0 && b.startMin + b.durMin <= nowMin);
                 const isLockedPast = settings.lockPastBookings && !isBlock && !isVipSlot && !isPersonal && isPast;
                 const isDimmed = !isBlock && !isVipSlot && !isPersonal && (b.status==="noshow" || isCancelling || isLockedPast);
@@ -2976,7 +3017,7 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
                           setCancellingSet(s=>{ const ns=new Set(s); ns.delete(b.id); return ns; });
                           return;
                         }
-                        if(!dragRef.current && settings.slotPeek && (height < 56 || COL_W < 58) && !e.shiftKey){ const r = e.currentTarget.getBoundingClientRect(); setPeek({ b: origB, price, x: r.left + r.width / 2, y: r.bottom, top: r.top }); return; }
+                        if(!dragRef.current && settings.slotPeek && !gi?.rep && (height < 56 || COL_W < 58) && !e.shiftKey){ const r = e.currentTarget.getBoundingClientRect(); setPeek({ b: origB, price, x: r.left + r.width / 2, y: r.bottom, top: r.top }); return; }
                         if(!dragRef.current){ setLocalSelectedBooking(origB); onSlotClick?.(origB); }
                       }}
                       style={isVipSlot ? {
@@ -3289,7 +3330,7 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
                           // справжні повертаються як були) — раніше ВСІ позиції, включно
                           // з проміжними phantom, ставали окремими 30-хв слотами.
                           if (b.startMin !== undefined && b.durMin && !b.groupKey) {
-                            restoreSlotRange(b.date || absDayToDateStr(b.day), b.startMin, b.durMin + bufferOf(b)).catch(()=>{});
+                            restoreSlotRange(b.date || absDayToDateStr(b.day), b.startMin, b.durMin + bufferOf(b), b.type === "personal" ? { personal: null } : undefined).catch(()=>{});
                           }
                           // Починаємо 2с відлік — затемнення → видалення
                           setCancellingSet(s=>new Set([...s, b.id, ...(b._mergedIds || [])]));
@@ -3448,10 +3489,10 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
 
 
 
-    {(longTapMenu || ltmClosing || ltmScatter) && <LongTapMenu longTapMenu={longTapMenu} ltmClosing={ltmClosing} ltmScatter={ltmScatter} overlayOpenedAtRef={overlayOpenedAtRef} setFormData={setFormData} setLongTapMenu={setLongTapMenu} setLtmClosing={setLtmClosing} setLtmScatter={setLtmScatter} setPersonalEventData={setPersonalEventData} toggleDayBlocked={toggleDayBlocked} />}
+    {(longTapMenu || ltmClosing || ltmScatter) && <LongTapMenu isTakenAt={isTakenAt} longTapMenu={longTapMenu} ltmClosing={ltmClosing} ltmScatter={ltmScatter} overlayOpenedAtRef={overlayOpenedAtRef} setFormData={setFormData} setLongTapMenu={setLongTapMenu} setLtmClosing={setLtmClosing} setLtmScatter={setLtmScatter} setPersonalEventData={setPersonalEventData} toggleDayBlocked={toggleDayBlocked} />}
 
     {/* ── Меню опцій слота (довгий тап на вільний слот) — bottom sheet ── */}
-    {(slotOptions || slotClosing) && <SlotOptionsSheet applySlotOption={applySlotOption} deleteSlot={deleteSlot} fixedPriceEditing={fixedPriceEditing} fixedPriceInput={fixedPriceInput} overlayOpenedAtRef={overlayOpenedAtRef} setBroadcastInit={setBroadcastInit} setFixedPriceEditing={setFixedPriceEditing} setFixedPriceInput={setFixedPriceInput} setFormData={setFormData} setPersonalEventData={setPersonalEventData} setSlotClosing={setSlotClosing} setSlotOptions={setSlotOptions} setSurchargeEditing={setSurchargeEditing} settings={settings} slotClosing={slotClosing} slotOptions={slotOptions} surchargeEditing={surchargeEditing} toggleSlotFree={toggleSlotFree} />}
+    {(slotOptions || slotClosing) && <SlotOptionsSheet applySlotOption={applySlotOption} isTakenAt={isTakenAt} slotAt={(d, t) => openSlots[d]?.[t] || {}} deleteSlot={deleteSlot} fixedPriceEditing={fixedPriceEditing} fixedPriceInput={fixedPriceInput} overlayOpenedAtRef={overlayOpenedAtRef} setBroadcastInit={setBroadcastInit} setFixedPriceEditing={setFixedPriceEditing} setFixedPriceInput={setFixedPriceInput} setFormData={setFormData} setPersonalEventData={setPersonalEventData} setSlotClosing={setSlotClosing} setSlotOptions={setSlotOptions} setSurchargeEditing={setSurchargeEditing} settings={settings} slotClosing={slotClosing} slotOptions={slotOptions} surchargeEditing={surchargeEditing} toggleSlotFree={toggleSlotFree} />}
 
     {/* ── VIP слот модалка ── */}
     {(vipSlotModal || vipSlotModalClosing) && <VipSlotModal absDayToDateStr={absDayToDateStr} setVipSlotModal={setVipSlotModal} setVipSlotModalClosing={setVipSlotModalClosing} vipSlotModal={vipSlotModal} vipSlotModalClosing={vipSlotModalClosing} />}
@@ -3465,6 +3506,10 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
             studentName: b.name, name: b.name, phone: b.phone,
             serviceId: b.serviceId, serviceType: b.type, type: b.type,
             ...(b.serviceName && { serviceName: b.serviceName }),
+            // Ціна на момент запису (своя ціна чи знижка клієнта, надбавка або ціна слота): пізніша зміна тарифу старі записи не чіпає
+            ...(b.price > 0 && { price: b.price }),
+            ...(b.surcharge > 0 && { surcharge: b.surcharge }),
+            ...(b.discount > 0 && { discount: b.discount }),
             ...(b.debtAmount > 0 && { debtAmount: b.debtAmount }),
             ...(b.tag && { tag: b.tag, tagManual: true }),
             status: b.status, hours: b.hoursDone || 0,
@@ -3516,7 +3561,8 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
         }
         setFormData(null);
       }}
-      settings={{...settings, workStart: effectiveWorkStart, workEnd: effectiveWorkEnd}}
+      settings={{...settings, workStart: baseWorkStart, workEnd: baseWorkEnd}}
+      openSlots={openSlots}
       bookings={bookings}/>
 
     {createSlotData && <CreateSlotSheet data={createSlotData} settings={settings} onClose={()=>setCreateSlotData(null)}/>}
@@ -3544,7 +3590,7 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
     {/* Редагування особистої події */}
     {personalEventView && <PersonalEventSheet deletePersonalEvent={deletePersonalEvent} peEditDate={peEditDate} peEditDur={peEditDur} peEditNote={peEditNote} peEditReminderHours={peEditReminderHours} peEditTime={peEditTime} peEditTitle={peEditTitle} personalEventView={personalEventView} savePersonalEventEdit={savePersonalEventEdit} setPeEditDate={setPeEditDate} setPeEditDur={setPeEditDur} setPeEditNote={setPeEditNote} setPeEditReminderHours={setPeEditReminderHours} setPeEditTime={setPeEditTime} setPeEditTitle={setPeEditTitle} setPersonalEventView={setPersonalEventView} />}
     {broadcastInit && <BroadcastModal initialDate={broadcastInit.date} initialSlot={broadcastInit.slot} onClose={() => setBroadcastInit(null)}/>}
-    {dayNotesModal && (
+    {dayNotesModal && !isMasterSession() && (
       <DayNotesModal
         dateStr={dayNotesModal.dateStr}
         dayLabel={dayNotesModal.dayLabel}
@@ -3561,7 +3607,7 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
       const left = Math.max(12, Math.min(windowW - W - 12, peek.x - W / 2));
       const below = peek.y + 150 < windowH;
       const end = b.startMin + b.durMin;
-      const svc = b.serviceName || b.cardLabel || (b.type === "school" ? "Стандарт" : "Індивідуальний");
+      const svc = b.serviceName || b.cardLabel || (settings.services || []).find(s => s && s.id === b.serviceId)?.name || (b.type === "school" ? "Стандарт" : "Індивідуальний");
       return (
         <div onClick={() => setPeek(null)} style={{ position:"fixed", inset:0, zIndex:900 }}>
           <div onClick={e => e.stopPropagation()} style={{
@@ -3575,6 +3621,7 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
             </div>
             <div style={{ fontSize:12.5, color:DIM }}>{fmtTime(b.startMin)}–{fmtTime(end)} · {fmtDur(b.durMin)}</div>
             <div style={{ fontSize:12.5, color:DIM, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{svc}{peek.price > 0 ? ` · ${money(peek.price)}` : ""}</div>
+            {b.note && <div style={{ fontSize:12, color:FAINT, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>📝 {b.note}</div>}
             {b.studentNote && <div style={{ fontSize:12, color:FAINT, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>📝 {b.studentNote}</div>}
             <button onClick={() => { const ob = peek.b; setPeek(null); setLocalSelectedBooking(ob); onSlotClick?.(ob); }}
               style={{ marginTop:6, padding:"8px 10px", borderRadius:10, border:"none", background:ACCENT, color:BTN_TX || "#fff", fontWeight:800, fontSize:13, cursor:"pointer", fontFamily:"inherit" }}>Відкрити запис</button>

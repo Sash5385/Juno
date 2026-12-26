@@ -39,6 +39,8 @@ export function tariffPrice(b, services, dateStr, surcharge = 0) {
     : b.price && b.durationHours
       ? Math.round((b.price / (b.durationHours * 60)) * durMin)
       : (Number(b.price) || 0);
+  // Послугу видалено — рахуємо від збереженої ціни: знижка й надбавка в ній уже є
+  if (!(svc && Number(svc.duration) > 0) && Number(b.price) > 0) return Math.max(0, Math.round(base + surcharge - (Number(b.surcharge) || 0)));
   const discount = (b.discount || 0) * (baseMin / 60);
   return Math.max(0, Math.round(base + surcharge - discount));
 }
@@ -50,6 +52,7 @@ export function computeBookingPrice(b, services) {
   if (b.packageId && !b.packageError) return bookingAddonTotals(b).price;
   const durMin = bookingDurMin(b);
   const hrs = b.durationHours != null ? b.durationHours : durMin / 60;
-  if (typeof b.price === "number" && b.price > 0 && Math.round(hrs * 60) === durMin) return b.price;
+  // Пакет не списано: у price — лише допослуги, тож рахуємо повний тариф
+  if (!(b.packageId && b.packageError) && typeof b.price === "number" && b.price > 0 && Math.round(hrs * 60) === durMin) return b.price;
   return tariffPrice(b, services, b.date || localDate(b.day), b.surcharge || 0);
 }

@@ -1,20 +1,26 @@
 // Видалення акаунтів і passkey.
 // Частина Cloud Functions (точка входу — functions/index.js).
-const { VENDOR_EMAIL, admin, db, iRef, localDateKey, onRequest, onValueCreated, tzOf } = require("./base");
+const { VENDOR_EMAIL, admin, db, iRef, localDateKey, fmtDateLong, onRequest, onValueCreated, onValueWritten, t, tzOf } = require("./base");
 const { freeBookingSlots } = require("./slotOps");
+const { inviteForFreed } = require("./queueCore");
+const { pushBookingStaff } = require("./notify");
 const { BACKUP_BUCKET } = require("./ops");
 
 const STUDENT_NODES = ["bookings", "bookings_archive", "chats", "chatMeta", "notifications", "userQueue", "users"];
 
-async function deleteStudentData(iid, uid) {
+// tell — клієнт видалив акаунт сам: кажемо майстру про зняті майбутні записи
+async function deleteStudentData(iid, uid, { tell = false } = {}) {
   // 1) скасовуємо майбутні записи й звільняємо слоти
   const today = localDateKey(Date.now(), await tzOf(iid));
   const bookings = (await iRef(iid, `bookings/${uid}`).get()).val() || {};
-  for (const b of Object.values(bookings)) {
+  const freed = [];
+  for (const [bId, b] of Object.entries(bookings)) {
     if (!b || b.status === "cancelled" || b.cancelledBy || !b.date || b.date < today) continue;
-    const bId = Object.keys(bookings).find((k) => bookings[k] === b);
-    await freeBookingSlots(iid, uid, bId, b).catch(() => {});
+    if (await freeBookingSlots(iid, uid, bId, b, (u) => u === uid).catch(() => false)) freed.push(b);
+    else if (b.groupKey) freed.push({ ...b, stillGroup: true });
   }
+  const chatId = (await iRef(iid, `users/${uid}/telegram/chatId`).get().catch(() => null))?.val();
+  if (chatId) await db.ref(`tg_chats/${chatId}/${iid}~${uid}`).remove().catch(() => {});
   // 2) видаляємо вузли клієнта
   const updates = {};
   STUDENT_NODES.forEach((n) => { updates[n + "/" + uid] = null; });
@@ -25,6 +31,7 @@ async function deleteStudentData(iid, uid) {
   updates[`templatePush/${uid}`] = null;
   updates[`rescheduleQueue/${uid}`] = null;
   updates[`sentReminders/${uid}`] = null;
+  updates[`rate/${uid}`] = null;
   updates[`chats/general/members/${uid}`] = null;
   updates[`reviews/${uid}`] = null; // відгуки підписані іменем клієнта — персональні дані
   // треди з майстрами салону (chats_m/{mid}/{uid}) — за індексом masterClients
@@ -41,6 +48,53 @@ async function deleteStudentData(iid, uid) {
   const qUpd = {};
   Object.keys(queue).forEach((k) => { if (queue[k]?.entries?.[uid]) qUpd[`queue/${k}/entries/${uid}`] = null; });
   if (Object.keys(qUpd).length) await iRef(iid).update(qUpd);
+  // 4) час звільнився — кличемо чергу, майстру кажемо про зняті записи
+  for (const b of freed) {
+    if (!b.stillGroup) await inviteForFreed(iid, b, [uid]).catch(() => {});
+    if (tell) await pushBookingStaff(iid, b, (L) => t(L, "❌ Запис скасовано"), (L) => t(L, "{name} · {date} о {time}", { name: b.studentName || t(L, "Клієнт"), date: fmtDateLong(L, b.date), time: b.time || "" }), {}).catch(() => {});
+  }
+}
+
+// Клієнт відключив Telegram або його дані видалено — прибираємо й дозвіл писати в цей чат
+exports.onTelegramUnlink = onValueWritten({ ref: "instructors/{iid}/users/{uid}/telegram", region: "europe-west1" }, async (event) => {
+  const { iid, uid } = event.params;
+  const old = event.data.before.val()?.chatId;
+  if (!old) return;
+  const cur = (await iRef(iid, `users/${uid}/telegram/chatId`).get()).val();
+  if (String(cur || "") !== String(old)) await db.ref(`tg_chats/${old}/${iid}~${uid}`).remove().catch(() => {});
+});
+
+// Чи є за цим входом кабінет майстра (власний або в салоні): тоді видалення клієнтських даних сам вхід не чіпає
+async function isMasterLogin(uid) {
+  const [a, b, c] = await Promise.all([db.ref(`instructor_index/${uid}`).get(), iRef(uid, "admin_settings/profile").get(), db.ref(`staff_index/${uid}`).get()]);
+  return a.exists() || b.exists() || c.exists();
+}
+
+// Записи, слоти, черги видаляємо частинами: один запис у базу, що зачіпає понад 1000 тригерів, вона відхиляє (TOO_MANY_TRIGGERS)
+async function dropBig(iid, inst) {
+  const paths = [];
+  const walk = (node, val, depth) => {
+    if (val == null) return;
+    if (depth === 0 || typeof val !== "object") { paths.push(node); return; }
+    for (const k of Object.keys(val)) walk(`${node}/${k}`, val[k], depth - 1);
+  };
+  walk("timeslots", inst?.timeslots, 2); walk("timeslots_m", inst?.timeslots_m, 3); walk("queue", inst?.queue, 3);
+  walk("bookings", inst?.bookings, 2); walk("reviews", inst?.reviews, 2); walk("users", inst?.users, 1);
+  for (let i = 0; i < paths.length; i += 400) await iRef(iid).update(Object.fromEntries(paths.slice(i, i + 400).map((p) => [p, null])));
+}
+
+// Спільна сторінка салону: без власника нею ніхто не зміг би керувати — передаємо наступному майстру або прибираємо
+async function releaseSalons(iid) {
+  const upd = {};
+  const mine = (await db.ref("salons").orderByChild("ownerIid").equalTo(iid).get()).val() || {};
+  for (const [slug, s] of Object.entries(mine)) {
+    const next = Object.keys(s?.masters || {}).find((m) => m !== iid);
+    if (!next) { upd[`salons/${slug}`] = null; continue; }
+    upd[`salons/${slug}/masters/${iid}`] = null;
+    upd[`salons/${slug}/masters/${next}`] = "owner";
+    upd[`salons/${slug}/ownerIid`] = next;
+  }
+  return upd;
 }
 
 // Скарги й пропозиції людини (system/contactMessages) — разом з її акаунтом
@@ -88,7 +142,10 @@ exports.deleteAccount = onRequest({ region: "europe-west1", cors: true, timeoutS
       }
       const salon = inst?.admin_settings?.salonSlug;
       if (typeof salon === "string" && /^[a-z0-9-]+$/.test(salon)) upd[`salons/${salon}/masters/${iid}`] = null;
+      Object.assign(upd, await releaseSalons(iid));
+      for (const k of Object.keys(upd)) { const root = /^salons\/[^/]+$/.exec(k); if (root && upd[k] === null) for (const x of Object.keys(upd)) if (x.startsWith(k + "/")) delete upd[x]; }
       upd[`passkeys/${iid}`] = null;
+      await dropBig(iid, inst);
       await db.ref().update(upd);
       await deleteFeedback(iid).catch((e) => console.warn("deleteAccount: feedback", e.message));
       // файли Storage майстра (фото, галерея)
@@ -112,8 +169,10 @@ exports.deleteAccount = onRequest({ region: "europe-west1", cors: true, timeoutS
         for (let i = 0; i < idx.length; i += 25) {
           const part = idx.slice(i, i + 25);
           const hits = await Promise.all(part.map((id) => has(id).catch(() => false)));
-          for (let j = 0; j < part.length; j++) if (hits[j]) await deleteStudentData(part[j], target);
+          for (let j = 0; j < part.length; j++) if (hits[j]) await deleteStudentData(part[j], target, { tell: true });
         }
+        // Та сама людина — майстер: її вхід, ключі й звернення лишаються, інакше вона втратила б свій кабінет майстра
+        if (await isMasterLogin(target)) { console.log(`deleteAccount: student ${target} is also a master, login kept`); res.json({ ok: true, loginKept: true }); return; }
         await deleteFeedback(target).catch((e) => console.warn("deleteAccount: feedback", e.message));
         await db.ref(`system/tgPhone/${target}`).remove().catch(() => {});
         await db.ref(`passkeys/${target}`).remove().catch(() => {}); // ключі входу за Face ID / відбитком

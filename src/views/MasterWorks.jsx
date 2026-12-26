@@ -49,7 +49,9 @@ export default function MasterWorks({ mid }) {
   };
 
   const del = async (w) => {
-    await remove(iRef(`master_settings/${mid}/works/${w.id}`)).catch(() => {});
+    setErr("");
+    try { await remove(iRef(`master_settings/${mid}/works/${w.id}`)); }
+    catch { setErr("Не вдалося видалити фото"); return; } // файл не чіпаємо — інакше в клієнта лишилась би бита картинка
     try { const { deleteObject } = await import("firebase/storage"); await deleteObject(await iWorksStorageRef(mid, `${w.id}.jpg`)); } catch { /* файл міг бути вже видалений */ }
   };
 

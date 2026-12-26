@@ -1,6 +1,6 @@
 // Пакети (абонементи): списання і повернення.
 // Частина Cloud Functions (точка входу — functions/index.js).
-const { iRef, localDateKey, tzOf } = require("./base");
+const { fmtDateLong, iRef, localDateKey, t, tzOf } = require("./base");
 const { pushAdmin } = require("./notify");
 
 // ── Пакети (абонементи) клієнта: users/{uid}/packages/{pid} = { name, total, expiresAt, serviceIds, uses: {ключ: ts} }.
@@ -45,24 +45,35 @@ async function consumePackage(iid, uid, bookingId, b) {
   if (reason) {
     console.warn(`consumePackage: ${reason} iid=${iid} uid=${uid} booking=${bookingId}`);
     await bRef.update({ packageError: reason }).catch(() => {});
-    await pushAdmin(iid, "⚠️ Пакет не списано", `${b.studentName || "Клієнт"} · ${b.date || ""} о ${b.time || ""}: ${reason}`).catch(() => {});
+    // Перенесення, на яке пакет не діє: старий запис уже знято — повертаємо його візит у пакет, бо новий іде без пакета
+    if (useKey !== bookingId) await dropUse(iid, uid, b.packageId, useKey);
+    const why = reason;
+    await pushAdmin(iid, (L) => t(L, "⚠️ Пакет не списано"), (L) => t(L, "{name} · {date} о {time}: {reason}", { name: b.studentName || t(L, "Клієнт"), date: fmtDateLong(L, b.date || ""), time: b.time || "", reason: t(L, why) })).catch(() => {});
     return false;
   }
   await bRef.update({ packageUsed: true, packageUseKey: useKey }).catch(() => {});
+  // Поки списували, запис могли скасувати (releasePackage ще не знайшов чого повертати) — повертаємо візит тут
+  const now = (await bRef.get().catch(() => null))?.val();
+  if (now && now.status === "cancelled" && now.cancelledBy !== "reschedule") await dropUse(iid, uid, b.packageId, useKey);
   return true;
 }
 
-async function releasePackage(iid, uid, bookingId, b) {
-  if (!b?.packageId || b.packageError) return;
-  // packageUseKey — фактичний ключ списання (пише лише сервер); старі записи без нього — як раніше
-  const useKey = b.packageUseKey ? String(b.packageUseKey) : b.packageUseId ? String(b.packageUseId) : bookingId;
-  await iRef(iid, `users/${uid}/packages/${b.packageId}`).transaction((cur) => {
+// Прибирає одне списання з пакета
+async function dropUse(iid, uid, packageId, useKey) {
+  await iRef(iid, `users/${uid}/packages/${packageId}`).transaction((cur) => {
     if (cur === null) return cur;
     if (!cur.uses || !cur.uses[useKey]) return undefined;
     const uses = { ...cur.uses };
     delete uses[useKey];
     return { ...cur, uses: Object.keys(uses).length ? uses : null };
   }).catch(() => {});
+}
+
+async function releasePackage(iid, uid, bookingId, b) {
+  if (!b?.packageId || b.packageError) return;
+  // packageUseKey — фактичний ключ списання (пише лише сервер); старі записи без нього — як раніше
+  const useKey = b.packageUseKey ? String(b.packageUseKey) : b.packageUseId ? String(b.packageUseId) : bookingId;
+  await dropUse(iid, uid, b.packageId, useKey);
 }
 
 // Для інших модулів functions/src

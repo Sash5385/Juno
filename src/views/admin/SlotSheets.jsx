@@ -231,6 +231,7 @@ function PersonalEventModalBase({ data, onClose, onConfirm }) {
     if (data) { setTitle(""); setDurMin(60); setNote(""); setPeDate(data.dateStr); setPeTime(data.time); setReminderHours(null); }
   }, [!!data]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  useBackClose(!!data && !closing, () => setClosing(true));
   if (!data && !closing) return null;
 
   const [hh, mm] = peTime.split(":").map(Number);
@@ -238,7 +239,7 @@ function PersonalEventModalBase({ data, onClose, onConfirm }) {
   const today = new Date(); today.setHours(0,0,0,0);
   const slotDate = new Date(peDate + "T00:00:00");
   const day = Math.round((slotDate - today) / 86400000);
-  const canSave = title.trim().length > 0;
+  const canSave = title.trim().length > 0 && /^\d{4}-\d{2}-\d{2}$/.test(peDate);
 
   const _close = () => setClosing(true);
 

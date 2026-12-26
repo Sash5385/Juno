@@ -6,6 +6,7 @@ import { usePlanLicense } from "./hooks/usePlan";
 import { ThemeContext } from "./theme.js";
 import { MetalIcon } from "./MetalIcon";
 import { useToast } from "./Toast";
+import { useConfirm } from "./ConfirmModal";
 
 // Вибір тарифу (Соло / Салон / Про), періоду, доплати за бот + кнопки LiqPay/Monobank
 // (використовується в Налаштуваннях, у модалці банера і в замку функції PlanLock)
@@ -17,10 +18,14 @@ export function LicensePayPanel({ initialTier }) {
   const [tg, setTg] = useState(() => lic?.addons?.tgbot === true);
   const [paying, setPaying] = useState(null);
   const [toast, toastNode] = useToast();
+  const [confirm, confirmNode] = useConfirm();
   const withTg = tier === "solo" && tg;
   const total = planPrice(tier, period, withTg);
 
   const pay = async (provider) => {
+    // Нижчий тариф діє одразу й на вже оплачені дні — попереджаємо, щоб не вибрали випадково
+    if (curTier && lic?.status === "active" && lic.expiresAt > Date.now() && TIERS.indexOf(tier) < TIERS.indexOf(curTier)
+      && !(await confirm({ title: `Перейти на тариф «${PLAN_INFO[tier].label}»?`, text: "Нижчий тариф почне діяти одразу, і на вже оплачені дні теж.", okLabel: "Перейти" }))) return;
     setPaying(provider);
     try { await startLicensePayment(provider, { plan: period, tier, tg: withTg }); }
     catch { toast(`Не вдалося відкрити оплату ${provider === "liqpay" ? "LiqPay" : "Monobank"}. Спробуйте пізніше.`, true); }
@@ -82,7 +87,7 @@ export function LicensePayPanel({ initialTier }) {
       <div style={{ fontSize: 11, color: "rgba(255,255,255,0.82)", marginTop: 8, lineHeight: 1.4 }}>
         {period === "year" ? "366 днів доступу" : (LIQPAY_ENABLED ? "Автосписання щомісяця (LiqPay)" : "31 день доступу")}. Новий тариф діє одразу після оплати. Apple Pay / Google Pay / картка.{LIQPAY_ENABLED ? " Monobank — разовий платіж (без автосписання)." : " Разовий платіж, без автосписання."}
       </div>
-      {toastNode}
+      {toastNode}{confirmNode}
     </div>
   );
 }
@@ -125,7 +130,8 @@ export function LicensePayModal({ onClose, tier }) {
 const fmtDate = ts => ts ? new Date(ts).toLocaleDateString("uk", { day: "numeric", month: "long" }) : "";
 
 // Смуга над контентом адмінки: попередження за 3 дні, пільгова доба, режим читання.
-export function LicenseBanner({ state }) {
+// canPay=false — майстер салону: підписку оплачує власник (рахунок майстра її не продовжив би)
+export function LicenseBanner({ state, canPay = true }) {
   const { GOLD, RED } = useContext(ThemeContext);
   const [open, setOpen] = useState(false);
   const [flash, setFlash] = useState(false);
@@ -141,25 +147,25 @@ export function LicenseBanner({ state }) {
   if (!state || state.level === "ok") return null;
   const { level, until, daysLeft } = state;
   const cfg = level === "readonly"
-    ? { color: RED, icon: "lock", text: flash ? "Режим читання — зміни недоступні, оплатіть підписку" : "Режим читання · підписку не оплачено" }
+    ? { color: RED, icon: "lock", text: flash ? "Режим читання — зміни недоступні, підписку не оплачено" : "Режим читання · підписку не оплачено" }
     : level === "grace"
     ? { color: "#f59e0b", icon: "warn", text: "Підписку не оплачено · сьогодні остання доба" }
     : { color: GOLD, icon: "hourglass", text: `Підписка до ${fmtDate(until)} · ${daysLeft <= 1 ? "залишилась доба" : `ще ${daysLeft} дн.`}` };
 
   return (
     <>
-      <div onClick={() => setOpen(true)} style={{
+      <div onClick={canPay ? () => setOpen(true) : undefined} style={{
         flexShrink: 0, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8,
-        margin: "8px 10px 6px", padding: "6px 10px", borderRadius: 10, cursor: "pointer",
+        margin: "8px 10px 6px", padding: "6px 10px", borderRadius: 10, cursor: canPay ? "pointer" : "default",
         background: `${cfg.color}${flash ? "44" : "22"}`, border: `1px solid ${cfg.color}88`,
         color: "#fff", fontSize: 12, fontWeight: 700, lineHeight: 1.25,
         transition: "background .2s",
       }}>
         <span style={{ minWidth: 0, display: "flex", alignItems: "center", gap: 6 }}><MetalIcon name={cfg.icon} size={18}/><span style={{ minWidth: 0 }}>{cfg.text}</span></span>
-        <span style={{
+        {canPay ? <span style={{
           flexShrink: 0, padding: "3px 9px", borderRadius: 8, fontSize: 11, fontWeight: 800,
           background: level === "readonly" ? "#dc2626" : cfg.color, color: level === "readonly" ? "#fff" : "#1a1200",
-        }}>Оплатити</span>
+        }}>Оплатити</span> : <span style={{ flexShrink: 0, fontSize: 11, opacity: 0.85 }}>Оплачує власник</span>}
       </div>
       {open && <LicensePayModal onClose={() => setOpen(false)}/>}
     </>

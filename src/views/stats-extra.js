@@ -39,20 +39,33 @@ export function periodDates(data, period) {
   return [...out].sort();
 }
 
-// Робочі години дня за тижневим графіком (з урахуванням обіду)
-function dayHours(week, dateStr) {
-  const d = Array.isArray(week) ? week[dowMon0(dateStr)] : null;
+// Робочі години дня за тижневим графіком (з урахуванням обіду); виняток на дату (dateOverrides) важливіший за графік
+function dayHours(week, dateStr, overrides) {
+  const ov = (overrides || []).find((o) => o && o.date === dateStr);
+  if (ov?.type === "closed") return 0;
+  const base = Array.isArray(week) ? week[dowMon0(dateStr)] : null;
+  const d = ov ? { ...base, ...ov, enabled: true } : base;
   if (!d || !d.enabled || d.start == null || d.end == null) return 0;
   const lunch = d.lunchEnabled ? Math.max(0, (d.lunchEnd ?? 13) - (d.lunchStart ?? 12)) : 0;
   return Math.max(0, d.end - d.start - lunch);
 }
 
+// Групове заняття — один час на всіх учасників: лишаємо по одному запису на групу
+export function onePerGroup(bookings) {
+  const seen = new Set();
+  return bookings.filter((b) => {
+    if (!b.groupKey) return true;
+    const k = `${b.masterId || ""}|${b.date}|${b.groupKey}`;
+    return !seen.has(k) && seen.add(k);
+  });
+}
+
 // Завантаження: заброньовані години / робочі години за період (null — графік невідомий)
-export function utilization(bookings, dates, week) {
-  const avail = dates.reduce((s, ds) => s + dayHours(week, ds), 0);
+export function utilization(bookings, dates, week, overrides) {
+  const avail = dates.reduce((s, ds) => s + dayHours(week, ds, overrides), 0);
   if (!avail) return null;
   const set = new Set(dates);
-  const booked = bookings.filter((b) => isActive(b) && set.has(b.date)).reduce((s, b) => s + durMinOf(b) / 60, 0);
+  const booked = onePerGroup(bookings.filter((b) => isActive(b) && set.has(b.date))).reduce((s, b) => s + durMinOf(b) / 60, 0);
   return Math.min(100, Math.round((booked / avail) * 100));
 }
 
@@ -138,8 +151,8 @@ export function heatmap(periodBookings, fromH, toH) {
   const hours = [];
   for (let h = fromH; h < toH; h++) hours.push(h);
   const grid = Array.from({ length: 7 }, () => hours.map(() => 0));
-  periodBookings.forEach((b) => {
-    if (!isActive(b) || !b.date) return;
+  onePerGroup(periodBookings.filter(isActive)).forEach((b) => {
+    if (!b.date) return;
     const h0 = startHourOf(b); if (h0 == null) return;
     const span = Math.max(1, Math.ceil(durMinOf(b) / 60));
     const row = grid[dowMon0(b.date)];
@@ -150,11 +163,13 @@ export function heatmap(periodBookings, fromH, toH) {
 }
 
 // Найменш завантажений відрізок (2 години поспіль у робочий день) — підказка для акції
-export function quietestSlot(hm, week) {
+export function quietestSlot(hm, week, dates) {
   let best = null;
+  const inPeriod = dates && new Set(dates.map(dowMon0)); // дні тижня, яких у періоді немає, порожні не через брак записів
   // Години, у які за період не було жодного запису в жоден день, — найімовірніше перерва або неробочий час
   const colSum = hm.hours.map((_, i) => hm.grid.reduce((s, row) => s + row[i], 0));
   hm.grid.forEach((row, d) => {
+    if (inPeriod && !inPeriod.has(d)) return;
     const day = Array.isArray(week) ? week[d] : null;
     if (week && (!day || !day.enabled)) return;
     for (let i = 0; i + 1 < row.length; i++) {

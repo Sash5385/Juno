@@ -11,6 +11,7 @@ import { MANUAL_DEFAULT_COLOR } from "../studentColors";
 import { money } from "../currency";
 import { serviceColorOf } from "../svcPalette";
 import { contentW } from "../allCols";
+import { mergeMasterServices } from "../masterSettings";
 
 const MonthCalendarSheet = lazy(() => import("./id4drive-admin-v5").then(m => ({ default: m.MonthCalendarSheet })));
 
@@ -23,7 +24,9 @@ const fmt = (m) => `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
 const SKIP = new Set(["vip-slot", "personal"]);
 
 
-export default function AllMastersView({ bookings, staff, settings, onPick, onViewStudent }) {
+const FORMER = "__former"; // записи майстрів, яких уже немає у складі, — окрема колонка, інакше вони просто зникали б з екрана
+
+export default function AllMastersView({ bookings, staff: staffNow, settings, onPick, onViewStudent }) {
   const theme = useContext(ThemeContext);
   const { TEXT, DIM, FAINT, SURFACE, SURF_HI, SURF_LO, BORDER, ACCENT, GREEN, GLOW, SHADE, INK } = theme;
   // Поточний час (червона лінія), оновлюється щохвилини
@@ -41,14 +44,21 @@ export default function AllMastersView({ bookings, staff, settings, onPick, onVi
   const [win, setWin] = useState(() => ({ w: contentW(), h: window.innerHeight }));
   useEffect(() => { const f = () => setWin({ w: contentW(), h: window.innerHeight }); window.addEventListener("resize", f); return () => window.removeEventListener("resize", f); }, []);
   const day = ymd(date);
-  const ownerIid = (staff.find((m) => m.owner) || {}).id;
+  const ownerIid = (staffNow.find((m) => m.owner) || {}).id;
+  const [masterSet, setMasterSet] = useState({}); // власні ціни майстрів — як у їхніх календарях
+  useEffect(() => onValue(iRef("master_settings"), (s) => setMasterSet(s.val() || {}), () => {}), []);
+  const staff = useMemo(() => {
+    const ids = new Set(staffNow.map((m) => m.id));
+    const former = staffNow.length > 0 && bookings.some((b) => b.date === day && !SKIP.has(b.type) && b.type !== "block" && b.status !== "cancelled" && !ids.has(masterOf(b, ownerIid)));
+    return former ? [...staffNow, { id: FORMER, name: "Колишній майстер", color: "#94a3b8" }] : staffNow;
+  }, [staffNow, bookings, day, ownerIid]);
   const shift = (n) => { const d = new Date(date); d.setDate(d.getDate() + n); setDate(d); };
 
   const byMaster = useMemo(() => {
     const map = new Map(staff.map((m) => [m.id, []]));
     for (const b of bookings) {
       if (b.date !== day || SKIP.has(b.type)) continue;
-      const list = map.get(masterOf(b, ownerIid));
+      const list = map.get(masterOf(b, ownerIid)) || (b.type !== "block" && b.status !== "cancelled" && map.get(FORMER));
       if (list) list.push(b);
     }
     return map;
@@ -83,7 +93,7 @@ export default function AllMastersView({ bookings, staff, settings, onPick, onVi
   // Обід того дня (як в індивідуальному: виняток дня → графік дня тижня → загальні налаштування)
   const lunch = (() => {
     const dow = (new Date(day + "T12:00:00").getDay() + 6) % 7;
-    const ov = (settings.dateOverrides || []).find((o) => o.date === day);
+    const ov = (settings.dateOverrides || []).find((o) => o?.date === day);
     const ws = (settings.weekSchedule || [])[dow] || {};
     return { enabled: ov?.lunchEnabled ?? ws.lunchEnabled ?? settings.lunchEnabled ?? true, start: (ov?.lunchStart ?? ws.lunchStart ?? settings.lunchStart ?? 12) * 60, end: (ov?.lunchEnd ?? ws.lunchEnd ?? settings.lunchEnd ?? 13) * 60 };
   })();
@@ -127,7 +137,7 @@ export default function AllMastersView({ bookings, staff, settings, onPick, onVi
   const shownStaff = settings.amHideEmpty && staff.some((m) => (byMaster.get(m.id) || []).length) ? staff.filter((m) => (byMaster.get(m.id) || []).length) : staff;
   const cols = allColsEffective(colPick, shownStaff.length, settings.daysShown, phone);
   const COL_W = Math.max(44, Math.floor((box?.w || (win.w - 36 - AXIS_W)) / cols));
-  const total = all.length;
+  const total = all.filter((b) => b.type !== "block").length;
   const isToday = day === ymd(new Date());
   const label = date.toLocaleDateString("uk-UA", { weekday: "long", day: "numeric", month: "long" });
 
@@ -149,7 +159,7 @@ export default function AllMastersView({ bookings, staff, settings, onPick, onVi
         <button className="tb-metal" aria-label="Попередній день" onClick={() => shift(-1)} style={{ flex: "0 0 48px", width: 48, height: 42, fontSize: 18 }}>‹</button>
         <button onClick={() => setDate(new Date())} disabled={isToday} aria-label="Сьогодні" style={{ flex: 1, minWidth: 0, height: 42, borderRadius: 14, background: SURFACE, border: `1px solid ${BORDER}`, color: TEXT, fontFamily: "inherit", cursor: isToday ? "default" : "pointer", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: "0 6px" }}>
           <span style={{ fontSize: 14, fontWeight: 800, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "100%" }}>{label.charAt(0).toUpperCase() + label.slice(1)}</span>
-          <span style={{ fontSize: 11, color: DIM, marginTop: 1 }}>{`${total} ${total === 1 ? "запис" : total > 1 && total < 5 ? "записи" : "записів"} у салоні`}{isToday ? "" : " · тап — сьогодні"}</span>
+          <span style={{ fontSize: 11, color: DIM, marginTop: 1 }}>{total % 10 === 1 && total % 100 !== 11 ? `${total} запис у салоні` : total % 10 > 1 && total % 10 < 5 && (total % 100 < 11 || total % 100 > 14) ? `${total} записи у салоні` : `${total} записів у салоні`}{isToday ? "" : " · тап — сьогодні"}</span>
         </button>
         <button className="tb-metal" aria-label="Наступний день" onClick={() => shift(1)} style={{ flex: "0 0 48px", width: 48, height: 42, fontSize: 18 }}>›</button>
       </div>
@@ -164,7 +174,7 @@ export default function AllMastersView({ bookings, staff, settings, onPick, onVi
             <div ref={headRef} style={{ display: "flex", minWidth: shownStaff.length * COL_W, pointerEvents: "auto" }}>
               {shownStaff.map((m) => (
                 <div key={m.id} style={{ flex: 1, minWidth: COL_W, padding: "0 2px" }}>
-                  <button onClick={() => onPick(m.id)} style={{ width: "100%", height: 40, marginBottom: 6, display: "flex", flexDirection: COL_W < 90 ? "column" : "row", alignItems: "center", justifyContent: "center", gap: COL_W < 90 ? 2 : 6, background: `linear-gradient(${SURFACE},${SURFACE}), ${theme.SHEET || SURF_LO}`, border: `1px solid color-mix(in srgb,${m.color} 55%,transparent)`, borderRadius: 12, color: TEXT, fontFamily: "inherit", fontSize: 12.5, fontWeight: 800, cursor: "pointer", padding: "0 6px" }}>
+                  <button onClick={() => m.id !== FORMER && onPick(m.id)} style={{ width: "100%", height: 40, marginBottom: 6, display: "flex", flexDirection: COL_W < 90 ? "column" : "row", alignItems: "center", justifyContent: "center", gap: COL_W < 90 ? 2 : 6, background: `linear-gradient(${SURFACE},${SURFACE}), ${theme.SHEET || SURF_LO}`, border: `1px solid color-mix(in srgb,${m.color} 55%,transparent)`, borderRadius: 12, color: TEXT, fontFamily: "inherit", fontSize: 12.5, fontWeight: 800, cursor: "pointer", padding: "0 6px" }}>
                     <span style={{ width: COL_W < 90 ? 7 : 9, height: COL_W < 90 ? 7 : 9, borderRadius: "50%", background: m.color, flexShrink: 0 }} />
                     <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: "100%", fontSize: COL_W < 90 ? 11 : undefined, lineHeight: 1.1 }}>{m.name}</span>
                   </button>
@@ -192,6 +202,7 @@ export default function AllMastersView({ bookings, staff, settings, onPick, onVi
           <div style={{ display: "flex", minWidth: shownStaff.length * COL_W }}>
           {shownStaff.map((m, mi) => {
             const list = byMaster.get(m.id) || [];
+            const services = mergeMasterServices(settings.services || [], masterSet[m.id]);
             const daySum = list.filter((b) => b.type !== "block" && b.status !== "cancelled" && b.status !== "noshow").reduce((t, b) => t + computeBookingPrice(b, services), 0);
             return (
               <div key={m.id} style={{ flex: 1, minWidth: COL_W, padding: "0 2px", scrollSnapAlign: "start", display: "flex", flexDirection: "column" }}>
@@ -231,7 +242,7 @@ export default function AllMastersView({ bookings, staff, settings, onPick, onVi
                     const pick = [...nameLines, ...svcL, ...priceL];
                     const lines = blocked ? [] : (pick.length <= maxLines ? pick : [...nameLines.slice(0, Math.max(1, maxLines - priceL.length)), ...priceL].slice(0, maxLines));
                     return (
-                      <button key={b.id} onClick={() => (!blocked && b.userId && onViewStudent ? onViewStudent(b.userId) : onPick(m.id))} title={`${fmt(b.startMin)}–${fmt(b.startMin + b.durMin)}`}
+                      <button key={b.id} onClick={() => (!blocked && b.userId && onViewStudent ? onViewStudent(b.userId) : m.id !== FORMER && onPick(m.id))} title={`${fmt(b.startMin)}–${fmt(b.startMin + b.durMin)}`}
                         className={blocked ? "slot-base" : "slot-base slot-colored"}
                         style={{ "--c": c, position: "absolute", left: 1, right: 1, top, height: h, padding: 0, textAlign: "center", cursor: "pointer", fontFamily: "inherit", zIndex: 2, touchAction: "pan-x pan-y",
                           ...(blocked ? { background: "repeating-linear-gradient(45deg,rgba(148,163,184,.12),rgba(148,163,184,.12) 6px,rgba(148,163,184,.22) 6px,rgba(148,163,184,.22) 12px)", border: `1px solid ${BORDER}` } : {}) }}>

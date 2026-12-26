@@ -11,7 +11,8 @@ exports.onQueueInvite = onValueUpdated(
   async (event) => {
     const before = event.data.before.val();
     const after  = event.data.after.val();
-    if (!after || after.status !== "offered" || before?.status === "offered") return;
+    // Повторне запрошення тієї самої людини має новий offeredAt
+    if (!after || after.status !== "offered" || (before?.status === "offered" && (before.offeredAt || 0) === (after.offeredAt || 0))) return;
 
     const { iid, uid } = event.params;
     const slotKey = event.params.slotKey; // "2026-06-10_09:00" або "{masterId}~2026-06-10_09:00"
@@ -49,7 +50,8 @@ async function syncQueueSlot(iid, slotKey) {
     .sort(([, a], [, b]) => (a.addedAt || 0) - (b.addedAt || 0));
   if (!list.length) { await iRef(iid, `queueStats/${slotKey}`).remove().catch(() => {}); return; }
   const pos = {};
-  list.forEach(([u], i) => { pos[u] = i + 1; });
+  // Місце — лише серед тих, хто ще чекає або запрошений (записані й архівні не рахуються)
+  list.filter(([, e]) => e.status === "waiting" || e.status === "offered").forEach(([u], i) => { pos[u] = i + 1; });
   await iRef(iid, `queueStats/${slotKey}`).set({ n: list.filter(([, e]) => e.status === "waiting").length, pos }).catch(() => {});
 }
 const queueMirror = (e) => {
@@ -75,6 +77,8 @@ exports.onQueueEntryChanged = onValueWritten(
           [`${slotsRootOf(iid, master)}/${date}/slot${time.replace(":", "")}/offeredTo/${uid}`]: null,
           [`users/${uid}/queueOffers/${slotKey}`]: null,
         }).catch(() => {});
+        // Людина відмовилась (або її прибрали з черги) — одразу кличемо наступного
+        if (!after || after.status === "declined") await inviteNextInQueue(iid, slotKey, [uid], event.data.before.val().offerDurationHours || null).catch((e) => console.error("invite next", e?.message || e));
       }
     }
   }
@@ -95,7 +99,8 @@ async function rebuildQueueMirrorsRun() {
           .sort(([, a], [, b]) => (a.addedAt || 0) - (b.addedAt || 0));
         if (!list.length) { upd[`queueStats/${k}`] = null; continue; }
         const pos = {};
-        list.forEach(([u, e], i) => { pos[u] = i + 1; upd[`userQueue/${u}/${k}`] = queueMirror(e); });
+        list.forEach(([u, e]) => { upd[`userQueue/${u}/${k}`] = queueMirror(e); });
+        list.filter(([, e]) => e.status === "waiting" || e.status === "offered").forEach(([u], i) => { pos[u] = i + 1; });
         upd[`queueStats/${k}`] = { n: list.filter(([, e]) => e.status === "waiting").length, pos };
       }
       if (Object.keys(upd).length) await iRef(iid).update(upd);
@@ -119,7 +124,7 @@ exports.cascadeQueueInvites = onSchedule({ schedule: "every 10 minutes", region:
 
     for (const [master, data] of calendars) {
     for (const [date, dateSlots] of Object.entries(data)) {
-      if (!dateSlots || typeof dateSlots !== "object") continue;
+      if (!dateSlots || typeof dateSlots !== "object" || date < yesterdayKey()) continue;
       for (const [slotId, slot] of Object.entries(dateSlots)) {
         if (!slot.offeredTo) continue;
         if (slot.available === false) continue; // слот вже зайнятий

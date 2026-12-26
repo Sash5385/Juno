@@ -1,13 +1,13 @@
 // Нагадування: візити, повторний запис, особисті події, push-задачі, нотатки дня.
 // Частина Cloud Functions (точка входу — functions/index.js).
-const { admin, fmtDateLong, iRef, isLicenseReadonly, isQuietHour, listInstructorIds, loadGated, loadInst, localDateKey, localMinutes, localToMs, normLang, onSchedule, onValueCreated, remindable, studentLang, t, tr, tzOf } = require("./base");
+const { admin, fmtDateLong, iRef, isLicenseReadonly, isQuietHour, listInstructorIds, loadGated, loadInst, localDateKey, localMinutes, localToMs, normLang, onSchedule, onValueCreated, remindable, studentLang, t, tgSendToStudent, tr, tzOf } = require("./base");
 const { hasTplTrigger, pushAdmin, pushMaster, pushStudent, reminderHoursOf, saveNotification, sendActiveTemplates } = require("./notify");
 
 // Кожні 5 хв: нагадування за 24 год і за 2 год до запису. Раніше запуск був раз на годину з
 // вікном ±30 хв — тому "за 2 год" могло прийти за 2г25хв до запису. Тепер вікна вузькі:
 // надсилаємо, щойно до запису лишилось ≤24г / ≤2г (і не раніше ніж 23г / 1г45хв).
 exports.sendLessonReminders = onSchedule(
-  { schedule: "every 5 minutes", region: "europe-west1" },
+  { schedule: "every 5 minutes", region: "europe-west1", timeoutSeconds: 290 },
   async () => {
     const now = Date.now();
 
@@ -21,7 +21,6 @@ exports.sendLessonReminders = onSchedule(
       if (!c || !c.list.length || isLicenseReadonly(c.license)) continue;
       // Шаблони майстра: масив є — нагадування лише за активними шаблонами (вимкнений = не надсилається)
       const { tplList, sentOf, langOf, earlierOf } = c;
-      const updates = {};
 
       {
         for (const { uid, bookingId, b } of c.list) {
@@ -33,17 +32,20 @@ exports.sendLessonReminders = onSchedule(
           const sent = sentOf(uid, bookingId);
           const L = normLang(langOf(uid));
           const dateFmt = fmtDateLong(L, b.date);
-          const reminderVars = { "ім'я": b.studentName || t(L, "Клієнт"), "дата": dateFmt, "час": b.time };
+          const reminderVars = { "ім'я": b.studentName || t(L, "Клієнт"), "дата": dateFmt, "час": b.time, "послуга": b.serviceName || b.service || "", "ціна": b.price != null ? String(b.price) : "" };
+          // Позначку пишемо одразу: якщо функцію зупинять посередині, вже надіслане не піде вдруге
+          const markSent = (key) => iRef(iid, `sentReminders/${uid}/${bookingId}/${key}`).set(true).catch(() => {});
 
-          // «Дякуємо за перший візит» (шаблон auto_thanks, типово вимкнений): через 1–3 год після кінця ПЕРШОГО візиту клієнта
+          // «Дякуємо за перший візит» (шаблон auto_thanks, типово вимкнений): через 1 год (уночі — вранці) після кінця ПЕРШОГО візиту клієнта
           if (diffMs <= 0) {
             const endMs = lessonMs + (b.durMin || (b.durationHours ? b.durationHours * 60 : 60)) * 60000;
             const since = now - endMs;
-            if (!sent.thx && since >= 3600000 && since <= 3 * 3600000 && b.status !== "noshow" && hasTplTrigger(tplList, "auto_thanks")) {
+            // Уночі не пишемо — тоді подяка йде вранці
+            if (!sent.thx && !quiet && since >= 3600000 && since <= 12 * 3600000 && b.status !== "noshow" && b.status !== "pending" && hasTplTrigger(tplList, "auto_thanks")) {
               const earlier = await earlierOf(uid, bookingId, lessonMs);
               if (!earlier) {
                 const ok = await sendActiveTemplates(iid, uid, "auto_thanks", reminderVars).catch(() => false);
-                if (ok) updates[`sentReminders/${uid}/${bookingId}/thx`] = true;
+                if (ok) await markSent("thx");
               }
             }
             continue;
@@ -56,30 +58,31 @@ exports.sendLessonReminders = onSchedule(
             const key = H === 24 ? "r24" : H === 2 ? "r2" : `r${H}`;
             if (sent[key]) continue;
             // ≥12 год: вікно 1 год і не в тихі години (23:00–6:00); менше — вікно 15 хв, завжди
+            // Вікно ≥12 год припало на тихі години (візит о 14:00, «за 12 год» = 2:00) — надсилаємо, щойно вони скінчаться
+            const late = H >= 12 && isQuietHour(lessonMs - H * 3600000, tz);
             const inWindow = H >= 12
-              ? !quiet && diffMs >= (H - 1) * 3600000 && diffMs <= H * 3600000
+              ? !quiet && diffMs >= (H - (late ? 8 : 1)) * 3600000 && diffMs <= H * 3600000
               : diffMs >= H * 3600000 - 15 * 60000 && diffMs <= H * 3600000;
             if (!inWindow) continue;
             const usedTpl = tplList ? await sendActiveTemplates(iid, uid, "auto_reminder", reminderVars, (x) => reminderHoursOf(x) === H).catch(() => false) : false;
-            if (usedTpl) { updates[`sentReminders/${uid}/${bookingId}/${key}`] = true; continue; }
+            if (usedTpl) { await markSent(key); continue; }
             const rTitle = H === 2 ? t(L, "⏰ Запис через 2 години") : t(L, "⏰ Нагадування про запис");
             const rBody = H === 24 ? t(L, "Завтра о {time} — {date}", { time: b.time, date: dateFmt }) : t(L, "{date} о {time}", { time: b.time, date: dateFmt });
             const pushed = await pushStudent(iid, uid, rTitle, rBody, { url: "https://aldemi.com.ua/junoclient/cabinet/bookings" }).catch(() => false);
             if (pushed) {
               await saveNotification(iid, uid, rTitle, rBody, "reminder");
-              updates[`sentReminders/${uid}/${bookingId}/${key}`] = true;
+              await markSent(key);
             }
           }
         }
       }
 
-      if (Object.keys(updates).length) await iRef(iid).update(updates).catch(() => {});
           } catch (e) { console.error(`tenant ${iid} failed:`, e?.message || e); }
     }
   }
 );
 
-const bookingEarlier = (bks, bookingId, lessonMs, tz) => Object.entries(bks || {}).some(([id2, o]) => id2 !== bookingId && o && o.date && o.time && o.status !== "cancelled" && !o.cancelledBy && localToMs(o.date, o.time, tz) < lessonMs);
+const bookingEarlier = (bks, bookingId, lessonMs, tz) => Object.entries(bks || {}).some(([id2, o]) => id2 !== bookingId && o && o.date && o.time && o.status !== "cancelled" && o.status !== "noshow" && !o.cancelledBy && localToMs(o.date, o.time, tz) < lessonMs);
 
 // Старий шлях (акаунт ще без індексу): повне читання, як раніше; заодно будує remind_idx і ставить remindIdxReady.
 async function remindCandidatesFull(iid, tz) {
@@ -168,7 +171,7 @@ async function remindCandidatesIndexed(iid, now, tz) {
 // Щодня об 11:00 за часом салону (запуск щогодини, спрацьовує той, у кого зараз 11-та): клієнтам, яким «пора» повторити послугу (service.rebookDays), надсилаємо м'яке нагадування
 const { findRebookDue, findWinbackDue, findBirthdays } = require("../rebook");
 exports.sendRebookReminders = onSchedule(
-  { schedule: "0 * * * *", timeZone: "Europe/Kyiv", region: "europe-west1" },
+  { schedule: "0 * * * *", timeZone: "Europe/Kyiv", region: "europe-west1", timeoutSeconds: 540 },
   async () => {
     const now = Date.now();
     for (const iid of await listInstructorIds()) {
@@ -272,7 +275,10 @@ exports.onPushTask = onValueCreated(
         )
       : [];
 
-    if (!tokened.length) {
+    // Клієнти, які підключили Telegram (з push чи без нього)
+    const usersVal = (await iRef(iid, "users").get()).val() || {};
+    const tgUids = Object.keys(usersVal).filter((u) => usersVal[u]?.telegram?.chatId && usersVal[u].blocked !== true);
+    if (!tokened.length && !tgUids.length) {
       await iRef(iid, `push_tasks/${taskId}`).update({ status: "sent", sentCount: 0, sentAt: Date.now() });
       return;
     }
@@ -287,7 +293,7 @@ exports.onPushTask = onValueCreated(
       };
     };
     const url = `https://aldemi.com.ua/junoclient/cabinet?date=${date}${slotsArr[0] ? `&time=${encodeURIComponent(slotsArr[0])}` : ""}`;
-    const notifiedUids = [...new Set(tokened.map(({ uid }) => uid))];
+    const notifiedUids = [...new Set([...tokened.map(({ uid }) => uid), ...tgUids])];
     const langOf = Object.fromEntries(await Promise.all(notifiedUids.map(async (uid) => [uid, await studentLang(iid, uid)])));
     const byLang = {};
     for (const x of tokened) (byLang[langOf[x.uid]] ||= []).push(x);
@@ -309,6 +315,13 @@ exports.onPushTask = onValueCreated(
         }).catch(() => ({ successCount: 0 }));
         sentCount += res?.successCount || 0;
       }
+    }
+
+    const pushUids = new Set(tokened.map(({ uid }) => uid));
+    for (const uid of tgUids) {
+      const L = langOf[uid], tx = (texts[L] ||= await textsFor(L));
+      const ok = await tgSendToStudent(iid, uid, tx.title, tx.body, url, L).catch(() => false);
+      if (ok && !pushUids.has(uid)) sentCount++;
     }
 
     await Promise.all(notifiedUids.map(uid => saveNotification(iid, uid, texts[langOf[uid]].title, texts[langOf[uid]].body, "slot_broadcast").catch(() => {})));

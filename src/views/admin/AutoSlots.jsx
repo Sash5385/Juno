@@ -1,13 +1,14 @@
 // Винесено з id4drive-admin-v5.jsx (без змін логіки).
 import { useRef, useEffect } from "react";
 import { update, get } from "firebase/database";
-import { iRef, slotRoot, getActiveMaster, setActiveMaster, getCurrentIid } from "../../firebase";
+import { iRef, slotRoot, getActiveMaster, getCurrentIid } from "../../firebase";
 import { bufferOf } from "../../addons";
 
 // ═══════════════════════════════════════════════════════════════
 // SCHEDULE VIEW with drag/resize + pinch-to-zoom + day-count
 // ═══════════════════════════════════════════════════════════════
-function computeDayUpdatesFor(settings, bookings, dateStr, existing, force = false, overridesParam) {
+// root — корінь слотів (режим «Усі» рахує для кожного майстра); типово — активний календар
+function computeDayUpdatesFor(settings, bookings, dateStr, existing, force = false, overridesParam, root = slotRoot()) {
     const d = new Date(dateStr + "T12:00:00");
     const dow = (d.getDay() + 6) % 7; // Mon=0..Sun=6
     const ov = (overridesParam ?? settings.dateOverrides ?? []).find(o => o && o.date === dateStr); // у масиві RTDB бувають «дірки» (null)
@@ -42,8 +43,8 @@ function computeDayUpdatesFor(settings, bookings, dateStr, existing, force = fal
       const m = String(min % 60).padStart(2, "0");
       const id = `slot${h}${m}`;
       if (!existing[id]?.adminBlocked) {
-        updates[`${slotRoot()}/${dateStr}/${id}/time`] = `${h}:${m}`;
-        updates[`${slotRoot()}/${dateStr}/${id}/available`] = true;
+        updates[`${root}/${dateStr}/${id}/time`] = `${h}:${m}`;
+        updates[`${root}/${dateStr}/${id}/available`] = true;
       }
     }
     const intervalMin = settings.snapMin ?? 30;
@@ -56,15 +57,21 @@ function computeDayUpdatesFor(settings, bookings, dateStr, existing, force = fal
           const m = String(cur % 60).padStart(2, "0");
           const id = `slot${h}${m}`;
           // Перерва після запису: лише слоти, що щойно згенерувались у сітці дня (без phantom і без закритих майстром)
-          if (cur >= bEnd && updates[`${slotRoot()}/${dateStr}/${id}/available`] !== true) continue;
+          if (cur >= bEnd && updates[`${root}/${dateStr}/${id}/available`] !== true) continue;
           // Слот поза згенерованою сіткою (запис за межами робочих годин) —
-          // позначаємо phantom для довідки; при скасуванні все одно стає вільним.
-          if (!(`${slotRoot()}/${dateStr}/${id}/available` in updates)) {
-            updates[`${slotRoot()}/${dateStr}/${id}/phantom`] = true;
+          // позначаємо phantom: при скасуванні його буде видалено. Слот, який у дні вже є, не чіпаємо.
+          if (!(`${root}/${dateStr}/${id}/available` in updates) && existing[id]?.available === undefined && !existing[id]?.time) {
+            updates[`${root}/${dateStr}/${id}/phantom`] = true;
           }
-          updates[`${slotRoot()}/${dateStr}/${id}/available`] = false;
-          updates[`${slotRoot()}/${dateStr}/${id}/time`] = `${h}:${m}`;
-          updates[`${slotRoot()}/${dateStr}/${id}/bookingStart`] = cur === b.startMin;
+          updates[`${root}/${dateStr}/${id}/available`] = false;
+          updates[`${root}/${dateStr}/${id}/time`] = `${h}:${m}`;
+          updates[`${root}/${dateStr}/${id}/bookingStart`] = cur === b.startMin;
+        }
+        // Слоти сітки всередині запису, що не збіглись із кроком (запис 10:15–11:15, слот 11:00), теж зайняті
+        for (const k of Object.keys(updates)) {
+          const mm = updates[k] === true && /slot(\d{2})(\d{2})\/available$/.exec(k);
+          const min = mm ? Number(mm[1]) * 60 + Number(mm[2]) : -1;
+          if (min >= b.startMin && min < bEnd + bufferOf(b)) updates[k] = false;
         }
       });
     let free = 0, blocked = 0;
@@ -73,6 +80,9 @@ function computeDayUpdatesFor(settings, bookings, dateStr, existing, force = fal
     });
     return { updates, free, blocked };
 }
+
+// Підпис сітки дня — лише за шаблоном (години, обід), як у functions/autoSlots.js: записи й закриті слоти на нього не впливають
+const timesSig = (updates) => Object.entries(updates).filter(([k]) => k.endsWith("/time")).map(([, v]) => v).sort().join(",");
 
 const dateStrAhead = (absDay) => {
   const d = new Date(); d.setHours(0,0,0,0);
@@ -104,19 +114,17 @@ export function AutoSlots({ settings, bookings, masterId }) { // masterId — я
         days.forEach((dateStr, i) => {
           const [done, snap] = reads[i];
           const existing = snap.val() || {};
-          // computeDayUpdatesFor синхронний і читає slotRoot() — на час виклику вмикаємо потрібного майстра
-          const prevMaster = getActiveMaster();
-          if (masterId) setActiveMaster(masterId);
-          let result;
-          try { result = computeDayUpdatesFor(settings, bookingsRef.current, dateStr, existing); } finally { if (masterId) setActiveMaster(prevMaster); }
+          const result = computeDayUpdatesFor(settings, bookingsRef.current, dateStr, existing, false, undefined, root);
           if (!result) {
             Object.entries(existing).forEach(([slotId, sl]) => { if (freeAuto(sl)) removals[`${root}/${dateStr}/${slotId}`] = null; });
             if (done.exists()) removals[`${doneRoot}/${dateStr}`] = null;
             return;
           }
           // Підпис сітки дня: змінився шаблон (обід, години) — день перебудовується
-          const sig = Object.entries(result.updates).filter(([k]) => k.endsWith("/time")).map(([, v]) => v).sort().join(",");
+          const sig = timesSig(computeDayUpdatesFor(settings, [], dateStr, {}, false, undefined, root).updates);
           if (!done.exists() && snap.exists()) return;           // слоти заводились вручну — не чіпаємо
+          // Мітка старого вигляду (із записами), а день той самий — лише оновлюємо мітку
+          if (done.exists() && done.val() !== sig && done.val() === timesSig(result.updates)) { marks[`${doneRoot}/${dateStr}`] = sig; return; }
           if (!done.exists() || (done.val() !== sig && snap.exists())) {
             // вільні слоти поза новою сіткою (напр. годину обіду, яку додали пізніше) прибираємо
             Object.entries(existing).forEach(([slotId, sl]) => {
@@ -130,7 +138,8 @@ export function AutoSlots({ settings, bookings, masterId }) { // masterId — я
         // Пачками: RTDB відхиляє один update() з надто великою кількістю ключів під тригерами (TOO_MANY_TRIGGERS)
         const chunked = async (u) => { const e = Object.entries(u); for (let i = 0; i < e.length; i += 400) await update(iRef(), Object.fromEntries(e.slice(i, i + 400))); };
         if (Object.keys(removals).length) await chunked(removals);
-        if (Object.keys(all).length) { await chunked(all); await update(iRef(), marks); }
+        if (Object.keys(all).length) await chunked(all);
+        if (Object.keys(marks).length) await update(iRef(), marks);
         return { days: Object.keys(marks).length, removed: Object.keys(removals).length };
       } catch (e) { console.error("autoSlots", e); return { error: String(e?.code || e?.message || e).slice(0, 80) }; }
       finally {

@@ -47,14 +47,26 @@ function computeDayUpdatesFor(settings, bookings, dateStr, existing, root = "tim
       const h = pad2(Math.floor(cur / 60)), m = pad2(cur % 60);
       const id = `slot${h}${m}`;
       if (cur >= bEnd && updates[`${root}/${dateStr}/${id}/available`] !== true) continue;
-      if (!(`${root}/${dateStr}/${id}/available` in updates)) updates[`${root}/${dateStr}/${id}/phantom`] = true;
+      // phantom — лише якщо такого слота в дні ще нема (доданий майстром після скасування має лишитись)
+      if (!(`${root}/${dateStr}/${id}/available` in updates) && existing[id]?.available === undefined && !existing[id]?.time) updates[`${root}/${dateStr}/${id}/phantom`] = true;
       updates[`${root}/${dateStr}/${id}/available`] = false;
       updates[`${root}/${dateStr}/${id}/time`] = `${h}:${m}`;
       updates[`${root}/${dateStr}/${id}/bookingStart`] = cur === b.startMin;
     }
+    // Слоти сітки всередині запису, що не збіглись із кроком (запис 10:15–11:15, слот 11:00), теж зайняті
+    for (const k of Object.keys(updates)) {
+      if (!k.endsWith("/available") || updates[k] !== true) continue;
+      const mm = /slot(\d{2})(\d{2})\/available$/.exec(k);
+      const min = Number(mm[1]) * 60 + Number(mm[2]);
+      if (min >= b.startMin && min < bEnd + bufferOf(b)) updates[k] = false;
+    }
   });
   return { updates };
 }
+
+// Підпис сітки дня — лише за шаблоном (години, обід). Записи й закриті майстром слоти на нього не впливають: інакше кожен
+// запис перебудовував би день — повертав видалені вручну слоти і прибирав додані.
+const timesSig = (updates) => Object.entries(updates).filter(([k]) => k.endsWith("/time")).map(([, v]) => v).sort().join(",");
 
 // bookings/{uid}/{id} → плоский список з startMin/durMin
 function flattenBookings(data) {
@@ -94,9 +106,11 @@ async function planAutoSlots({ settings, bookingsData, bookings: list, today, re
       if (done != null) removals[`${doneRoot}/${dateStr}`] = null;
       continue;
     }
-    const sig = Object.entries(result.updates).filter(([k]) => k.endsWith("/time")).map(([, v]) => v).sort().join(",");
+    const sig = timesSig(computeDayUpdatesFor(settings, [], dateStr, {}, root).updates);
     const hasExisting = Object.keys(existing).length > 0;
     if (done == null && hasExisting) continue; // слоти заводились вручну — не чіпаємо
+    // Мітка старого вигляду (із записами й без закритих слотів), а день той самий — лише оновлюємо мітку
+    if (done != null && done !== sig && done === timesSig(result.updates)) { marks[`${doneRoot}/${dateStr}`] = sig; continue; }
     if (done == null || (done !== sig && hasExisting)) {
       Object.entries(existing).forEach(([slotId, sl]) => {
         if (!(`${root}/${dateStr}/${slotId}/time` in result.updates) && freeAuto(sl)) removals[`${root}/${dateStr}/${slotId}`] = null;

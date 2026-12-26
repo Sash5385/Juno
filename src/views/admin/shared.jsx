@@ -12,9 +12,14 @@ import { TAG_PRESETS } from "../../tags";
 // Єдині правила timeslots під запис (див. slotRules.js): блокування ставить
 // phantom на позиції без власного документа, звільнення видаляє phantom і
 // повертає справжні слоти такими, якими вони були ДО запису.
-const restoreSlotRange = async (dateStr, startMin, durMin, extra) => {
+// keepRanges — [[початок, кінець], …] у хвилинах: час інших записів і нове місце самого запису, їх не звільняємо.
+const restoreSlotRange = async (dateStr, startMin, durMin, extra, keepRanges = []) => {
   const snap = await get(iRef(`${slotRoot()}/${dateStr}`));
-  const upd = restoreRangeUpdates(snap.val() || {}, `${slotRoot()}/${dateStr}/`, startMin, durMin, { extra });
+  const day = Object.fromEntries(Object.entries(snap.val() || {}).filter(([id]) => {
+    const m = /^slot(\d{2})(\d{2})$/.exec(id), min = m ? Number(m[1]) * 60 + Number(m[2]) : -1;
+    return !keepRanges.some(([s, e]) => min >= s && min < e);
+  }));
+  const upd = restoreRangeUpdates(day, `${slotRoot()}/${dateStr}/`, startMin, durMin, { extra });
   if (Object.keys(upd).length) await update(iRef("/"), upd);
 };
 const blockSlotRange = async (dateStr, startMin, durMin, opts) => {
@@ -25,10 +30,10 @@ const blockSlotRange = async (dateStr, startMin, durMin, opts) => {
 // Зміна лише тривалості (час початку той самий) — бекенд onBookingChanged реагує тільки
 // на зміну date/time, тож timeslots синхронізуємо тут: звільняємо старий діапазон
 // (крім нового та зайнятого іншими записами) і блокуємо новий.
-const resyncDurSlots = async (dateStr, startMin, oldDur, newDur, keepRanges = []) => {
+const resyncDurSlots = async (dateStr, startMin, oldDur, newDur, keepRanges = [], bufferMin = 0) => {
   if (!dateStr || startMin == null || !oldDur || !newDur || oldDur === newDur) return;
-  await restoreSlotRange(dateStr, startMin, oldDur, undefined, [...keepRanges, [startMin, startMin + newDur]]);
-  await blockSlotRange(dateStr, startMin, newDur, { bookingStart: true });
+  await restoreSlotRange(dateStr, startMin, oldDur + bufferMin, undefined, [...keepRanges, [startMin, startMin + newDur + bufferMin]]);
+  await blockSlotRange(dateStr, startMin, newDur, { bookingStart: true, bufferMin });
 };
 // module-level aliases for vars used in ICONS (arrow fns, cannot use hooks)
 const ACCENT_HI  = ACC_HI;

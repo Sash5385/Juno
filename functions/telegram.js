@@ -226,10 +226,15 @@ async function loginHandler(req, res, createToken) {
     const c = (await ref.get()).val();
     if (!c || !(Date.now() - (c.at || 0) < LOGIN_TTL_MS)) { await ref.remove().catch(() => {}); res.status(410).json({ error: "expired" }); return; }
     if (!c.tgId) { res.json({ pending: true }); return; }
-    // Код одноразовий: забираємо транзакцією, щоб два опитування не отримали токен двічі
-    const claim = await ref.transaction((cur) => (cur && cur.tgId && !cur.usedAt ? { ...cur, usedAt: Date.now() } : undefined));
-    if (!claim.committed) { res.status(410).json({ error: "used" }); return; }
-    await ref.remove().catch(() => {});
+    // Код одноразовий: позначаємо використаним транзакцією
+    // Перший виклик транзакції приходить із null (кешу немає) — повертаємо null, і SDK повторює зі справжнім значенням.
+    // Тому ж застосунку код діє ще хвилину: відповідь могла загубитись, поки людина була в Telegram.
+    const claim = await ref.transaction((cur) => {
+      if (cur === null) return cur;
+      if (!cur.tgId || (cur.usedAt && Date.now() - cur.usedAt > 60000)) return undefined;
+      return { ...cur, usedAt: cur.usedAt || Date.now() };
+    });
+    if (!claim.committed || !claim.snapshot.val()?.usedAt) { res.status(410).json({ error: "used" }); return; }
     try {
       const tokenStr = await createToken(`tg_${c.tgId}`);
       res.json({ token: tokenStr, name: c.name || "", phone: c.phone || "" });

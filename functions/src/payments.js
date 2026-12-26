@@ -51,7 +51,7 @@ async function doExtend(iid, provider, dedupeKey, extra = {}, plan = "month", ti
     const result = old ? { committed: false } : await db.ref(`system/payDone/${iid}/${dedupeKey}`).transaction(current => current === null ? now : undefined);
     if (!result.committed) {
       console.log(`extendLicense: duplicate webhook, skipped (iid=${iid}, provider=${provider}, key=${dedupeKey})`);
-      return;
+      return false;
     }
   }
   const snap = await iRef(iid, "license").get();
@@ -91,8 +91,15 @@ async function doExtend(iid, provider, dedupeKey, extra = {}, plan = "month", ti
   // Журнал у system — головний (за ним рахуємо повернення); копія в license — для суперадмінки
   if (dedupeKey) await db.ref(payLogPath(iid, dedupeKey)).set(patch[`paymentLog/${dedupeKey}`]);
   await iRef(iid, "license").update(patch);
+  return true;
 }
 
+// За чий простір платить людина: майстер салону бачить підписку салону, тож і платіж іде салону, а не його власному uid
+async function payerIid(uid) {
+  const iid = (await db.ref(`staff_index/${uid}/iid`).get()).val();
+  if (!iid || iid === uid || typeof iid !== "string") return uid;
+  return (await iRef(iid, `staff/${uid}/role`).get()).val() === "master" ? iid : uid;
+}
 const payLogPath = (iid, key) => `system/payLog/${iid}/${key}`;
 // Старі платежі (журнал лише в license) переносимо в system; стерті майстром рядки повертаємо в license. Викликає checkLicenseExpiry.
 async function syncPayLog(iid, license) {
@@ -108,7 +115,7 @@ async function syncPayLog(iid, license) {
 // Якщо після нього нових оплат не було — повертаємо ліцензію до стану ДО платежу
 // (trial лишається trial, active — з попередньою датою, а якщо раніше її не було —
 // suspended). Інакше просто віднімаємо тривалість цього платежу. Повторний вебхук
-// ігнорується (прапорець reversedAt).
+// ігнорується (прапорець reversedAt). Повертає "active" — доступ іще діє, "off" — підписку знято, false — нічого не змінено.
 async function reverseLicense(iid, provider, dedupeKey) {
   if (!dedupeKey) return false;
   const sysRef = db.ref(payLogPath(iid, dedupeKey));
@@ -121,6 +128,10 @@ async function reverseLicense(iid, provider, dedupeKey) {
   const claim = await sysRef.child("reversedAt").transaction(cur => cur === null ? Date.now() : undefined);
   if (!claim.committed) { console.log(`reverseLicense: already reversed (key=${dedupeKey})`); return false; }
 
+  try { return await undoPayment(iid, dedupeKey, log); }
+  catch (e) { await sysRef.child("reversedAt").remove().catch(() => {}); throw e; } // не дописали — повтор вебхука має спрацювати
+}
+async function undoPayment(iid, dedupeKey, log) {
   const lic = (await iRef(iid, "license").get()).val() || {};
   const now = Date.now();
   let patch;
@@ -134,12 +145,15 @@ async function reverseLicense(iid, provider, dedupeKey) {
     // Тариф і доплату за бот — як до платежу
     patch.tier = log.prevTier || null;
     patch.addons = log.prevTier ? { tgbot: log.prevTgbot === true } : null;
+    if (lic.status === "suspended") delete patch.status; // призупинено вручну — повернення коштів цього не знімає
   } else {
     // були й пізніші оплати — віднімаємо лише цей період
     patch = { expiresAt: Math.max(now, (lic.expiresAt || now) - (log.periodMs || 0)) };
   }
   await iRef(iid, "license").update({ ...patch, lastRefundAt: now, [`paymentLog/${dedupeKey}`]: { ...log, reversedAt: now } });
-  return true;
+  const after = { ...lic, ...patch };
+  const until = after.status === "active" ? after.expiresAt : after.status === "trial" ? after.trialEndsAt : 0;
+  return until > now ? "active" : "off";
 }
 
 // order_id/reference провайдера несе iid майстра, щоб вебхук (без
@@ -202,7 +216,7 @@ exports.createLiqPayOrder = onRequest(
       const idToken = authHeader.startsWith("Bearer ") ? authHeader.slice(7) : null;
       if (!idToken) { res.status(401).json({ error: "unauthorized" }); return; }
       const decoded = await admin.auth().verifyIdToken(idToken);
-      const iid = decoded.uid;
+      const iid = await payerIid(decoded.uid);
       const order = orderFromBody(req.body);
       const { plan } = order;
       const testPay = await isTestPayment(iid);
@@ -267,12 +281,12 @@ exports.liqpayCallback = onRequest(
       if (payload.status === "reversed") {
         const key = payload.payment_id != null ? String(payload.payment_id) : payload.order_id;
         const done = await reverseLicense(iid, "liqpay", key);
-        if (done) await pushAdmin(iid, (L) => t(L, "↩️ Платіж повернено ({provider})", { provider: "LiqPay" }), (L) => t(L, "Кошти повернено — підписку Juno знято."), {}).catch(() => {});
+        if (done) await pushAdmin(iid, (L) => t(L, "↩️ Платіж повернено ({provider})", { provider: "LiqPay" }), (L) => t(L, done === "active" ? "Кошти повернено — термін підписки зменшено." : "Кошти повернено — підписку Juno знято."), {}).catch(() => {});
       } else if (["subscribed", "success"].includes(payload.status) || (payload.status === "sandbox" && process.env.FUNCTIONS_EMULATOR === "true")) {
         // "sandbox" — тестові оплати LiqPay; у проді їх не зараховуємо (лише в емуляторі для тестів)
         const dedupeKey = payload.payment_id != null ? String(payload.payment_id) : payload.order_id;
-        await extendLicense(iid, "liqpay", dedupeKey, { liqpayOrderId: payload.order_id }, parsed.plan, parsed.tier, parsed.tg);
-        await pushAdmin(iid, (L) => t(L, "✅ Оплата отримана ({provider})", { provider: "LiqPay" }), (L) => t(L, "Підписку Juno продовжено на {period}.", { period: t(L, periodWord(parsed.plan)) }), {}).catch(() => {});
+        const paid = await extendLicense(iid, "liqpay", dedupeKey, { liqpayOrderId: payload.order_id }, parsed.plan, parsed.tier, parsed.tg);
+        if (paid) await pushAdmin(iid, (L) => t(L, "✅ Оплата отримана ({provider})", { provider: "LiqPay" }), (L) => t(L, "Підписку Juno продовжено на {period}.", { period: t(L, periodWord(parsed.plan)) }), {}).catch(() => {});
       } else {
         console.warn(`liqpayCallback: non-success status "${payload.status}" for order=${payload.order_id}`);
       }
@@ -306,7 +320,7 @@ exports.createMonobankInvoice = onRequest(
       const idToken = authHeader.startsWith("Bearer ") ? authHeader.slice(7) : null;
       if (!idToken) { res.status(401).json({ error: "unauthorized" }); return; }
       const decoded = await admin.auth().verifyIdToken(idToken);
-      const iid = decoded.uid;
+      const iid = await payerIid(decoded.uid);
       const order = orderFromBody(req.body);
       const { plan } = order;
       const testPay = await isTestPayment(iid);
@@ -381,11 +395,11 @@ exports.monobankCallback = onRequest(
       }
       if (payload.status === "reversed") {
         const done = await reverseLicense(iid, "monobank", payload.invoiceId);
-        if (done) await pushAdmin(iid, (L) => t(L, "↩️ Платіж повернено ({provider})", { provider: "Monobank" }), (L) => t(L, "Кошти повернено — підписку Juno знято."), {}).catch(() => {});
+        if (done) await pushAdmin(iid, (L) => t(L, "↩️ Платіж повернено ({provider})", { provider: "Monobank" }), (L) => t(L, done === "active" ? "Кошти повернено — термін підписки зменшено." : "Кошти повернено — підписку Juno знято."), {}).catch(() => {});
       }
       if (payload.status === "success") {
-        await extendLicense(iid, "monobank", payload.invoiceId, { monobankInvoiceId: payload.invoiceId }, parsed.plan, parsed.tier, parsed.tg);
-        await pushAdmin(iid, (L) => t(L, "✅ Оплата отримана ({provider})", { provider: "Monobank" }), (L) => t(L, "Підписку Juno продовжено на {period}.", { period: t(L, periodWord(parsed.plan)) }), {}).catch(() => {});
+        const paid = await extendLicense(iid, "monobank", payload.invoiceId, { monobankInvoiceId: payload.invoiceId }, parsed.plan, parsed.tier, parsed.tg);
+        if (paid) await pushAdmin(iid, (L) => t(L, "✅ Оплата отримана ({provider})", { provider: "Monobank" }), (L) => t(L, "Підписку Juno продовжено на {period}.", { period: t(L, periodWord(parsed.plan)) }), {}).catch(() => {});
       }
       res.status(200).send("ok");
     } catch (e) {

@@ -1,8 +1,12 @@
 // Розклад: VIP, автовідкриття, слоти без запису, звільнені слоти.
 // Частина Cloud Functions (точка входу — functions/index.js).
-const { admin, bookingRange, db, fmtDateLong, iRef, isLicenseReadonly, isQuietHour, listInstructorIds, loadFutureBookings, loadGated, loadInst, localDateKey, localToMs, normLang, onSchedule, onValueWritten, t, tr, tzOf, yesterdayKey } = require("./base");
+const { bookingRange, db, fmtDateLong, iRef, isLicenseReadonly, isQuietHour, listInstructorIds, loadFutureBookings, loadGated, loadInst, localDateKey, localToMs, normLang, onSchedule, onValueWritten, t, tzOf, yesterdayKey } = require("./base");
 const { getActiveTemplateRaw, hasTplTrigger, pushAdmin, pushStudent, renderTemplateBody, saveNotification, sendActiveTemplates } = require("./notify");
 const { slotsRootOf } = require("./slotOps");
+
+// Кому можна написати: є push-токен або підключений Telegram, і клієнт не заблокований
+const notifiable = (inst) => [...new Set([...Object.keys(inst?.studentTokens || {}), ...Object.keys(inst?.users || {}).filter((u) => inst.users[u]?.telegram?.chatId)])]
+  .filter((uid) => inst?.users?.[uid]?.blocked !== true);
 
 // Runs every hour — unlocks VIP slots within 48h and sends push to all non-VIP students
 exports.unlockVipSlots = onSchedule("every 1 hours", async () => {
@@ -39,25 +43,10 @@ exports.unlockVipSlots = onSchedule("every 1 hours", async () => {
     await iRef(iid).update(updates);
 
     if (isQuietHour(now, tz)) continue; // уночі відкриваємо мовчки
-    const tokens = Object.entries(inst?.studentTokens || {})
-      .filter(([uid]) => inst?.users?.[uid]?.blocked !== true)
-      .flatMap(([, devices]) => Object.values(devices || {}))
-      .filter(Boolean);
-    if (!tokens.length) continue;
-
-    for (let i = 0; i < tokens.length; i += 500) {
-      // Data-only push (title/body в data) — див. onPushTask/SW щодо дублів.
-      await admin.messaging().sendEachForMulticast({
-        tokens: tokens.slice(i, i + 500),
-        data: {
-          title: await tr(iid, "📅 З'явились нові слоти!"),
-          body: await tr(iid, "Відкрились нові години для запису. Поспішай!"),
-          url: "https://aldemi.com.ua/junoclient/cabinet",
-        },
-        webpush: {
-          fcmOptions: { link: "https://aldemi.com.ua/junoclient/cabinet" },
-        },
-      }).catch(() => {});
+    // Кожному його мовою; клієнтам лише з Telegram — у бот
+    const uids = notifiable(inst);
+    for (let i = 0; i < uids.length; i += 20) {
+      await Promise.all(uids.slice(i, i + 20).map((uid) => pushStudent(iid, uid, (L) => t(L, "📅 З'явились нові слоти!"), (L) => t(L, "Відкрились нові години для запису. Поспішай!"), { url: "https://aldemi.com.ua/junoclient/cabinet" }).catch(() => false)));
     }
         } catch (e) { console.error(`tenant ${iid} failed:`, e?.message || e); }
     }
@@ -92,7 +81,8 @@ async function autoOpenSlotsFor(iid, today) {
     const bookings = cals.length > 1 ? allBookings.filter((b) => masterOf(b, iid) === c.mid) : allBookings;
     const { removals, all, marks } = await planAutoSlots({ settings: c.settings, bookings, today, read, root: c.root, doneRoot: c.doneRoot });
     if (Object.keys(removals).length) await chunked(removals);
-    if (Object.keys(all).length) { await chunked(all); await iRef(iid).update(marks); touched++; }
+    if (Object.keys(all).length) { await chunked(all); touched++; }
+    if (Object.keys(marks).length) await iRef(iid).update(marks);
   }
   return touched;
 }
@@ -124,7 +114,8 @@ const slotMinOf = (slot, slotId) => {
   return m ? Number(m[1]) * 60 + Number(m[2]) : null;
 };
 // Хто раз у раз займає слоти без запису (скрипт, що знову й знову «забиває» календар), — на добу без права займати слоти.
-// Лічильник за 24 год: system/orphanStrikes/{iid}/{uid} = { n, since }; від ORPHAN_STRIKES звільнених слотів — users/{uid}/slotBanUntil
+// Лічильник за 24 год: system/orphanStrikes/{iid}/{uid} = { n, since }; рахуються спроби, а не слоти (один запис займає кілька слотів);
+// від ORPHAN_STRIKES спроб — users/{uid}/slotBanUntil
 // (правила timeslots/timeslots_m не дають клієнту займати слоти, поки slotBanUntil > now; клієнт цю мітку змінити не може).
 const ORPHAN_STRIKES = 6, DAY_MS = 24 * 3600 * 1000;
 async function strikeOrphan(iid, uid, now) {
@@ -135,8 +126,24 @@ async function strikeOrphan(iid, uid, now) {
   if (n === ORPHAN_STRIKES) {
     await iRef(iid, `users/${uid}/slotBanUntil`).set(now + DAY_MS).catch(() => {});
     console.warn(`releaseOrphanSlots: iid=${iid} uid=${uid} — ${n} слотів без запису за добу, заборона займати слоти на 24 год`);
-    await pushAdmin(iid, "⛔ Клієнт забивав календар", `Обліковий запис займав слоти без запису (${n} за добу). Займати слоти йому заборонено на 24 год.`).catch(() => {});
+    await pushAdmin(iid, (L) => t(L, "⛔ Клієнт забивав календар"), (L) => t(L, "Обліковий запис займав слоти без запису ({n} за добу). Займати слоти йому заборонено на 24 год.", { n })).catch(() => {});
   }
+}
+// Чи стоїть на цьому часі група, де ще є люди (перший учасник, який займав слоти, міг уже вийти)
+async function groupCovers(iid, mid, date, min) {
+  const nodes = (await iRef(iid, `groupSeats/${date}`).get()).val() || {};
+  for (const [key, g] of Object.entries(nodes)) {
+    const own = key.split("~")[1] || null;
+    if (own && own !== mid) continue; // ключ без майстра — власник або група, створена до поділу за майстрами
+    for (const [bid, u] of Object.entries(g?.seats || {})) {
+      const b = (await iRef(iid, `bookings/${u}/${bid}`).get()).val();
+      if (!b || b.status === "cancelled" || ((b.masterId && b.masterId !== iid ? b.masterId : null) !== mid)) continue;
+      const r = bookingRange(b);
+      if (r && min >= r.start && min < r.start + r.dur + r.buffer) return true;
+      break; // в усіх учасників групи однаковий час
+    }
+  }
+  return false;
 }
 async function releaseOrphanSlotsRun(now = Date.now()) {
   const all = (await db.ref("system/slotClaims").get()).val() || {};
@@ -144,6 +151,7 @@ async function releaseOrphanSlotsRun(now = Date.now()) {
   for (const [iid, claims] of Object.entries(all)) {
     const today = localDateKey(now, await tzOf(iid));
     let freed = 0;
+    const struck = new Set(); // одна спроба запису = один «штраф», хоч слотів у ній кілька
     for (const [key, c] of Object.entries(claims || {})) {
       if (checked >= 500) break;
       if (!c || now - (Number(c.at) || 0) < ORPHAN_GRACE_MS) continue;
@@ -163,15 +171,16 @@ async function releaseOrphanSlotsRun(now = Date.now()) {
         const r = bookingRange(b);
         return r && min >= r.start && min < r.start + r.dur + r.buffer;
       });
-      if (covered) { await done(); continue; }
+      if (covered || await groupCovers(iid, mid, date, min)) { await done(); continue; }
       const upd = slot.phantom ? null : { ...slot, available: true, bookedBy: null, bookingStart: null };
       await iRef(iid, slotPath).set(upd).catch((e) => console.error("releaseOrphanSlots set", e?.message));
       console.warn(`releaseOrphanSlots: iid=${iid} ${slotPath} uid=${c.uid} — зайнято без запису, звільнено`);
       freed++; freedTotal++;
-      await strikeOrphan(iid, c.uid, now);
+      const attempt = `${c.uid}~${mid || "-"}~${date}`;
+      if (!struck.has(attempt)) { struck.add(attempt); await strikeOrphan(iid, c.uid, now); }
       await done();
     }
-    if (freed) await pushAdmin(iid, "🧹 Звільнено слоти без запису", `Клієнт зайняв ${freed} слот(и) і не створив запис — їх знову відкрито.`).catch(() => {});
+    if (freed) await pushAdmin(iid, (L) => t(L, "🧹 Звільнено слоти без запису"), (L) => t(L, "Клієнт зайняв {n} слот(и) і не створив запис — їх знову відкрито.", { n: freed })).catch(() => {});
   }
   return { checked, freed: freedTotal };
 }
@@ -264,7 +273,7 @@ exports.flushSlotFreedQueue = onSchedule(
     for (const iid of await listInstructorIds()) {
       try {
       if (isQuietHour(now, await tzOf(iid))) continue; // тихі години 23:00–6:00 за часом салону
-      const inst = await loadGated(iid, ["slotFreedQueue"], ["license", "studentTokens", "lastSlotNotif", "users", "staff", "admin_settings/profile"]);
+      const inst = await loadGated(iid, ["slotFreedQueue"], ["license", "studentTokens", "lastSlotNotif", "users", "staff", "admin_settings/profile", "admin_settings/bookCutoffHours"]);
 
       if (isLicenseReadonly(inst?.license)) continue;
       const queueData = inst?.slotFreedQueue;
@@ -276,7 +285,7 @@ exports.flushSlotFreedQueue = onSchedule(
       if (!tasks.length) continue;
 
       // Всі студенти з увімкненими push-сповіщеннями
-      const notifyUids = Object.keys(inst?.studentTokens || {}).filter((uid) => inst?.users?.[uid]?.blocked !== true); // заблокованим не пишемо
+      const notifyUids = notifiable(inst); // заблокованим не пишемо
       const tz = await tzOf(iid);
       if (!notifyUids.length) { // повідомляти нікого — завдання не накопичуємо
         await iRef(iid, "slotFreedQueue").update(Object.fromEntries(tasks.map((x) => [x.key, null]))).catch(() => {});
@@ -296,7 +305,8 @@ exports.flushSlotFreedQueue = onSchedule(
         const slot = slotSnap.val();
         if (!slot || slot.available !== true || slot.adminBlocked) continue;
         if (slot.vipOnly || slot.privateOnly) continue; // відкритий не для всіх — усім не пишемо
-        if (localToMs(date, time, tz) <= now) continue; // час уже минув
+        const cutoffMs = (Number(inst?.admin_settings?.bookCutoffHours) || 0) * 3600000;
+        if (localToMs(date, time, tz) <= now + cutoffMs) continue; // час уже минув або запис на нього вже закрито
         // Слот зараз тримається за запрошеним із черги — повідомимо всіх, якщо він не скористається
         const until = Math.max(0, ...Object.values(slot.offeredTo || {}).map((o) => Number(o?.until) || 0));
         if (until > now) {
@@ -354,8 +364,9 @@ exports.flushRescheduleQueue = onSchedule(
         }
       }
       await Promise.all(tasks.map(async ({ uid, bookingId, body, entry }) => {
-        // Поки чекали хвилину, запис уже скасували — про перенесення не пишемо
-        if ((await iRef(iid, `bookings/${uid}/${bookingId}/status`).get().catch(() => null))?.val() === "cancelled") {
+        // Поки чекали хвилину, запис уже скасували або видалили — про перенесення не пишемо
+        const cur = await iRef(iid, `bookings/${uid}/${bookingId}`).get().catch(() => null);
+        if (cur && (!cur.exists() || cur.val().status === "cancelled")) {
           await iRef(iid, `rescheduleQueue/${uid}/${bookingId}`).remove();
           return;
         }

@@ -5,6 +5,7 @@ import { set } from "firebase/database";
 import { getRetry } from "../getRetry";
 import { iRef } from "../firebase";
 
+import { useToast } from "../Toast";
 import { ThemeContext } from "../theme.js";
 import { UICss, Modal, Chip, Btn, Toggle, Pill, useFX, Hint } from "../ui";
 import { capacityOf, MAX_CAPACITY } from "../groups";
@@ -118,7 +119,8 @@ function ServiceFormModal({ svc, onSave, onClose, onDelete }) {
   const setAddon = (i,patch) => upd("addons", addons.map((a,j)=>j===i?{...a,...patch}:a));
   const addAddon = () => addons.length < MAX_ADDONS && upd("addons", [...addons, {id:`ad-${Date.now().toString(36)}${Math.random().toString(36).slice(2,5)}`,name:"",price:0,minutes:0}]);
   const delAddon = i => upd("addons", addons.filter((_,j)=>j!==i));
-  const valid = form.name.trim() && form.accessCats.length > 0;
+  const durOk = Number(form.duration) >= 5 && Number(form.duration) <= 480;
+  const valid = form.name.trim() && form.accessCats.length > 0 && durOk;
   const accentColor = PALETTE.find(p=>p.id===form.colorId)?.color || theme.GREEN;
   const { BORDER } = theme;
   const CAP = capStyle(theme);
@@ -128,7 +130,7 @@ function ServiceFormModal({ svc, onSave, onClose, onDelete }) {
       footer={<>
         {!isNew && onDelete && <Btn variant="ghost" aria-label="Видалити послугу" onClick={()=>onDelete(svc)} style={{flex:"0 0 48px",padding:0}}><MetalIcon name="trash" size={22}/></Btn>}
         <Btn variant="ghost" flex={1} onClick={onClose}>Скасувати</Btn>
-        <Btn variant="primary" flex={1} disabled={!valid} onClick={()=>valid&&onSave({...form,price:Number(form.price)||0,addons:capacityOf(form)>1?[]:normAddons(form.addons),bufferMin:bufferOf(form),capacity:capacityOf(form),rebookDays:rebookOf(form)})}>
+        <Btn variant="primary" flex={1} disabled={!valid} onClick={()=>valid&&onSave({...form,duration:Math.round(Number(form.duration)),price:Math.max(0,Number(form.price)||0),addons:capacityOf(form)>1?[]:normAddons(form.addons),bufferMin:bufferOf(form),capacity:capacityOf(form),rebookDays:rebookOf(form)})}>
           {isNew?"Створити":"Зберегти"}
         </Btn>
       </>}>
@@ -167,7 +169,7 @@ function ServiceFormModal({ svc, onSave, onClose, onDelete }) {
       <Sec icon="timer" title="Тривалість і ціна" area="dur" order={2}>
         <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10,paddingBottom:10,borderBottom:`1px solid ${BORDER}`}}>
           <label style={{display:"flex",alignItems:"baseline",gap:6,cursor:"text"}}>
-            <input type="number" value={form.duration} min={5} max={480} onChange={e=>upd("duration",+e.target.value)} style={{...INP,fontSize:20,width:"4.5ch",flex:"none"}}/>
+            <input type="number" value={form.duration} min={5} max={480} onChange={e=>upd("duration",e.target.value===""?"":+e.target.value)} style={{...INP,fontSize:20,width:"4.5ch",flex:"none"}}/>
             <span style={{color:DIM,fontSize:12}}>хвилин</span>
           </label>
           <label style={{display:"flex",alignItems:"baseline",gap:6,cursor:"text",borderLeft:`1px solid ${BORDER}`,paddingLeft:10}}>
@@ -176,6 +178,7 @@ function ServiceFormModal({ svc, onSave, onClose, onDelete }) {
           </label>
         </div>
         <Opts list={[30,60,90,120,180]} val={form.duration} set={v=>upd("duration",v)} label={v=>`${v}`} style={{marginTop:10}}/>
+        {!durOk && <Note>Тривалість — від 5 до 480 хвилин</Note>}
       </Sec>
 
       <Sec icon="refresh" title="Нагадати про повторний запис" area="rebook" order={4}>
@@ -260,7 +263,7 @@ function DeleteConfirm({ svc, onConfirm, onArchive, onClose }) {
       <div style={{textAlign:"center",marginBottom:20}}>
         <div style={{marginBottom:8,display:"flex",justifyContent:"center"}}><MetalIcon name="warn" size={36}/></div>
         <div style={{fontSize:16,fontWeight:800,color:TEXT,marginBottom:6}}>Видалити «{svc.name}»?</div>
-        <div style={{fontSize:13,color:DIM}}>{`Послуга має ${svc.lessons} проведених записів. Виберіть дію:`}</div>
+        <div style={{fontSize:13,color:DIM}}>Записи з цією послугою лишаться. Виберіть дію:</div>
       </div>
       <div style={{display:"flex",flexDirection:"column",gap:10}}>
         <button onClick={()=>{onArchive(svc.id);onClose();}} style={{
@@ -355,9 +358,10 @@ function useDragReorder(items, setItems) {
   const dragIdx = useRef(null);
   const overIdx = useRef(null);
   const getHandlers = idx => ({
-    onPointerDown: e => { e.stopPropagation(); dragIdx.current=idx; overIdx.current=idx; },
+    onPointerDown: e => { e.stopPropagation(); e.currentTarget.setPointerCapture?.(e.pointerId); dragIdx.current=idx; overIdx.current=idx; },
     onPointerMove: e => {
       if (dragIdx.current===null) return;
+      if (e.buttons===0) { dragIdx.current=null; overIdx.current=null; return; } // кнопку відпустили поза ручкою
       const el=document.elementFromPoint(e.clientX,e.clientY);
       const card=el?.closest("[data-drag-idx]");
       if (card) {
@@ -371,6 +375,7 @@ function useDragReorder(items, setItems) {
       }
     },
     onPointerUp: () => { dragIdx.current=null; overIdx.current=null; },
+    onPointerCancel: () => { dragIdx.current=null; overIdx.current=null; },
   });
   return { getHandlers };
 }
@@ -394,6 +399,7 @@ function ServicesBody() {
   const [loaded,       setLoaded]       = useState(false);
   const [editSvc,      setEditSvc]      = useState(null);
   const [deleteSvc,    setDeleteSvc]    = useState(null);
+  const [toast, toastNode] = useToast();
   const saveTimer = useRef(null);
   const savedRef = useRef(null); // те, що вже лежить у базі, — без змін назад не пишемо
   const { getHandlers } = useDragReorder(services, setServices);
@@ -423,7 +429,7 @@ function ServicesBody() {
   useEffect(() => {
     if (!loaded || services === savedRef.current) return;
     clearTimeout(saveTimer.current);
-    saveTimer.current=setTimeout(()=>set(iRef('admin_data/services'),services).catch(()=>{}),800);
+    saveTimer.current=setTimeout(()=>set(iRef('admin_data/services'),services).catch(()=>toast("Не вдалося зберегти. Перевірте з'єднання.", true)),800);
   }, [services, loaded]);
 
   const onToggle  = (id,val) => { setServices(ss=>ss.map(s=>s.id===id?{...s,active:val,archived:false}:s)); };
@@ -437,6 +443,7 @@ function ServicesBody() {
   return (
     <>
       <UICss/>
+      {toastNode}
       <style>{css}</style>
       <ServicesFog services={services} colorOf={fogColor} fmt={fmtDur} capOf={capacityOf} isProtected={isProtectedService} onEdit={setEditSvc} onToggle={onToggle} onDelete={setDeleteSvc} onAdd={()=>setEditSvc(false)} getHandlers={getHandlers}/>
 

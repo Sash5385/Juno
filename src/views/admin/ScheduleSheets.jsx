@@ -4,7 +4,7 @@ import { durClock } from "../../units.js";
 import { MetalIcon } from "../../MetalIcon";
 import { createPortal } from "react-dom";
 import { update, remove, push as fbPush } from "firebase/database";
-import { iRef } from "../../firebase";
+import { iRef, newBookingMasterFields } from "../../firebase";
 import { ThemeContext, GOLD } from "../../theme.js";
 import { useFX, useBackClose, Hint } from "../../ui";
 import FogScope from "../../FogScope";
@@ -44,7 +44,7 @@ function BroadcastModalBase({ initialDate, initialSlot, onClose }) {
     if (!canSend) return;
     setSending(true);
     try {
-      await fbPush(iRef( "push_tasks"), { date, slots: slotsArr, comment: comment || null, createdAt: Date.now(), status: "pending" });
+      await fbPush(iRef( "push_tasks"), { date, slots: slotsArr, comment: comment || null, createdAt: Date.now(), status: "pending", ...newBookingMasterFields() });
       setSent(true);
     } catch (e) { setSendError("Помилка: " + e.message); }
     finally { setSending(false); }
@@ -105,7 +105,7 @@ function BroadcastModalBase({ initialDate, initialSlot, onClose }) {
               <div style={{ textAlign:"center", padding:"20px 0" }}>
                 <div style={{ marginBottom:8 }}><MetalIcon name="checkCircle" size={40}/></div>
                 <div style={{ fontSize:16, fontWeight:800, color:TEXT }}>Надіслано!</div>
-                <div style={{ fontSize:12, color:DIM, marginTop:6 }}>Сповіщення отримають активні клієнти</div>
+                <div style={{ fontSize:12, color:DIM, marginTop:6 }}>Сповіщення отримають клієнти, у яких вони ввімкнені</div>
                 <button onClick={_close} style={{ marginTop:20, background:"rgba(192,132,252,0.15)", color:"#c084fc", border:"none", borderRadius:14, padding:"10px 28px", fontSize:13, fontWeight:700, cursor:"pointer" }}>Закрити</button>
               </div>
             ) : (
@@ -156,7 +156,8 @@ function BroadcastModalBase({ initialDate, initialSlot, onClose }) {
 // ═══════════════════════════════════════════════════════════════
 // MONTH CALENDAR SHEET — bottom-sheet monthly overview, tap a day to jump
 // ═══════════════════════════════════════════════════════════════
-function MonthCalendarSheetBase({ bookings, onClose, onPickDate }) {
+// unit "count" — кількість (журнал: події), інакше тривалість записів
+function MonthCalendarSheetBase({ bookings, onClose, onPickDate, unit }) {
   const { BG, BG_DEEP, SURFACE, SURF_HI, TEXT, DIM, GOLD, GREEN, BLUE, RED } = useContext(ThemeContext);
   const { glow, shade, ink } = useFX();
   const isLight = BG_DEEP !== "#161719";
@@ -178,20 +179,23 @@ function MonthCalendarSheetBase({ bookings, onClose, onPickDate }) {
     clearTimeout(closeTimerRef.current);
     closeTimerRef.current = setTimeout(onClose, 320);
   };
+  useBackClose(!closing, close);
 
   // Мапа день → сумарні хвилини записів (не кількість записів — щоб два
   // двогодинні записи рахувались як 4 год, а не як "2").
   const counts = useMemo(() => {
-    const map = {};
+    const map = {}, groups = new Set();
     for (const b of bookings) {
       if (b.type === "block" || b.type === "vip-slot" || b.type === "personal") continue;
       const d = new Date(today0); d.setDate(d.getDate() + b.day);
       if (d.getFullYear() === viewY && d.getMonth() === viewM) {
-        map[d.getDate()] = (map[d.getDate()] || 0) + (b.durMin || 60);
+        // Група: один час на всіх учасників
+        if (b.groupKey && unit !== "count") { const k = `${b.day}|${b.groupKey}|${b.masterId || ""}`; if (groups.has(k)) continue; groups.add(k); }
+        map[d.getDate()] = (map[d.getDate()] || 0) + (unit === "count" ? 60 : b.durMin || 60);
       }
     }
     return map;
-  }, [bookings, viewY, viewM, today0]);
+  }, [bookings, viewY, viewM, today0, unit]);
 
   const firstDow = (new Date(viewY, viewM, 1).getDay() + 6) % 7;
   const daysInMonth = new Date(viewY, viewM + 1, 0).getDate();
@@ -378,7 +382,7 @@ function MonthCalendarSheetBase({ bookings, onClose, onPickDate }) {
                           }}/>
                         )}
                         <span style={{position:"relative", zIndex:1}}>{d}</span>
-                        {n > 0 && <span style={{position:"relative", zIndex:1, fontSize:11, fontWeight:700, opacity:0.95, marginTop:1}}>{durClock(Math.round(n * 60))}</span>}
+                        {n > 0 && <span style={{position:"relative", zIndex:1, fontSize:11, fontWeight:700, opacity:0.95, marginTop:1}}>{unit === "count" ? n : durClock(Math.round(n * 60))}</span>}
                       </button>
                       {isHeld && (
                         <div style={{
@@ -432,15 +436,20 @@ function DayNotesModalBase({ dateStr, dayLabel, dayNum, dayMonth, note, settings
   const _close = () => setClosing(true);
   useBackClose(true, _close); // системна «назад» закриває вікно, а не застосунок
 
-  const hours = [];
-  for (let h = settings.workStart; h < settings.workEnd; h++) hours.push(h);
+  // Години графіка + збережені поза ним (графік звузили чи відкрито календар іншого майстра) — інакше збереження стерло б їх
+  const [hours] = useState(() => {
+    const set = new Set(Object.keys(note?.notes || {}).map(Number).filter(Number.isInteger));
+    for (let h = Math.floor(settings.workStart); h < Math.ceil(settings.workEnd); h++) set.add(h);
+    return [...set].sort((a, b) => a - b);
+  });
+  const [err, setErr] = useState("");
 
   const [rows, setRows] = useState(() => {
     const saved = note?.notes || {};
     const init = {};
     hours.forEach(h => {
       const s = saved[h];
-      init[h] = s ? { startMin: s.startMin, text: s.text || "", notify: !!s.notify } : { startMin: h*60, text: "", notify: false };
+      init[h] = s ? { startMin: s.startMin, text: s.text || "", notify: !!s.notify } : { startMin: Math.max(h*60, Math.round(settings.workStart*60)), text: "", notify: false };
     });
     return init;
   });
@@ -455,7 +464,9 @@ function DayNotesModalBase({ dateStr, dayLabel, dayNum, dayMonth, note, settings
       hours.forEach(h => {
         const r = rows[h];
         if (r.text.trim() || r.notify) {
-          notesOut[h] = { startMin: r.startMin, text: r.text.trim(), notify: r.notify };
+          const was = note?.notes?.[h];
+          notesOut[h] = { startMin: r.startMin, text: r.text.trim(), notify: r.notify,
+            ...(was?.notified && was.startMin === r.startMin ? { notified: was.notified } : {}) }; // уже нагадали — вдруге не треба
         }
       });
       if (!Object.keys(notesOut).length) {
@@ -464,13 +475,13 @@ function DayNotesModalBase({ dateStr, dayLabel, dayNum, dayMonth, note, settings
         await update(iRef( `dayNotes/${dateStr}`), { notes: notesOut, updatedAt: Date.now() });
       }
       _close();
-    } catch (e) { /* ignore */ } finally { setSaving(false); }
+    } catch { setErr("Не вдалося зберегти"); } finally { setSaving(false); }
   };
 
   const handleDelete = async () => {
     setSaving(true);
     try { await remove(iRef( `dayNotes/${dateStr}`)); _close(); }
-    catch (e) { /* ignore */ } finally { setSaving(false); }
+    catch { setErr("Не вдалося видалити"); } finally { setSaving(false); }
   };
 
   const hasAnyNote = !!note;
@@ -580,6 +591,7 @@ function DayNotesModalBase({ dateStr, dayLabel, dayNum, dayMonth, note, settings
             })}
           </div>
 
+          {err && <div role="alert" style={{fontSize:12.5,fontWeight:700,color:"#ef4444",textAlign:"center",marginBottom:10}}>{err}</div>}
           <div className="modal-footer" style={{gap:10}}>
             <button onClick={_close} style={{
               padding:"15px 8px", borderRadius:14, border:`1px solid ${BORDER}`, cursor:"pointer",

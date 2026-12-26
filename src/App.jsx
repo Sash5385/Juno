@@ -4,7 +4,7 @@ import { useAllCols, setAllCols, allColsEffective, DAY_OPTS, COL_OPTS, clampDays
 import { tr as trI18n } from "./i18n";
 import { MetalIcon } from "./MetalIcon";
 import { ref, onValue, update, remove, get, set } from "firebase/database";
-import { iRef, db, watchBookings, watchChatMeta, watchChatMetaM, slotRoot, setActiveMaster, setMasterTokenUid, setCurrentIid, registerAdminFCM, onAdminForegroundMessage } from "./firebase";
+import { iRef, db, auth, watchBookings, watchChatMeta, watchChatMetaM, slotRoot, setActiveMaster, setMasterTokenUid, setCurrentIid, registerAdminFCM, onAdminForegroundMessage } from "./firebase";
 import PasskeyOffer from "./PasskeyOffer";
 import { useAdminAuth, LoginScreen, InstructorSetupScreen, isVendor, SuperAdminScreen } from "./AdminAuth";
 import { useAppUpdate } from "./hooks/useAppUpdate"
@@ -25,9 +25,11 @@ import { getRetry } from "./getRetry";
 import { startTerms } from "./terms";
 import { bufferOf, bookingAddonTotals, rangeSurcharge } from "./addons";
 import { tariffPrice } from "./pricing.js";
+import { setClientTerms, termsOf } from "./clientTerms.js";
 import { watchBooking, isCancelledCheck, isAtCheck } from "./bookingWatch.js";
 import { rememberSalonInvite } from "./salon";
-import { ScrollChips } from "./ui";
+import { ScrollChips, Modal, Btn, Hint } from "./ui";
+import { signOut } from "firebase/auth";
 import { applyMasterSettings } from "./masterSettings";
 import { rememberWorkspaceInvite, storedWorkspaceInvite, forgetWorkspaceInvite, isSalon, normStaff, masterOf } from "./workspace";
 import { JoinSalonScreen, MasterProfileView } from "./JoinSalonScreen";
@@ -95,7 +97,7 @@ div[style*="position: fixed"][style*="bottom: 0px"][style*="left: 0px"]{padding-
 // iPhone показуємо власну підказку "Поділитися → На екран Домівка".
 const IOS_UA_RE = /iphone|ipad|ipod/i;
 function useInstallPrompt() {
-  const [deferredPrompt, setDeferredPrompt] = useState(null);
+  const [deferredPrompt, setDeferredPrompt] = useState(() => window.__junoInstallPrompt || null);
   const [installed, setInstalled] = useState(() =>
     window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone === true
   );
@@ -183,9 +185,9 @@ const TAB_TITLES = {
 // ─── BOTTOM NAV ──────────────────────────────────────────────────
 // Салон: перемикач календарів майстрів над розкладом (власник бачить усіх, обраний майстер — свій календар)
 const ALL_MASTERS = "__all";
-function MasterTabs({ staff, active, onPick }) {
+function MasterTabs({ staff, active, onPick, showAll = true }) {
   const theme = useContext(ThemeContext);
-  const tabs = [{ id: ALL_MASTERS, name: "Усі", color: "#94a3b8" }, ...staff];
+  const tabs = [...(showAll ? [{ id: ALL_MASTERS, name: "Усі", color: "#94a3b8" }] : []), ...staff];
   return (
     <ScrollChips activeKey={active} fade="rgba(16,20,28,0.92)" style={{padding:"5px 6px",margin:0}}>
       {tabs.map(m => {
@@ -254,6 +256,7 @@ function BottomNav({ active, onChange, settings: accSettings, chatUnread, journa
     const plusMode = navPlusOf(settings);
     const runPlus = mode => {
       setMoreOpen(false); setPlusMenu(false);
+      window.__junoPendingStudent = null; // «+» — чиста форма, без клієнта від попереднього «Записати»
       if (mode === "personal") {
         window.__junoPendingPersonal = Date.now();
         if (active !== "schedule") onChange("schedule");
@@ -680,7 +683,8 @@ function ViewRenderer({ allMode, staffList, onPickMaster, ws, onWs, masterKey, s
 function dateToDayIdx(dateStr) {
   if (!dateStr) return -1;
   const today = new Date(); today.setHours(0,0,0,0);
-  const d = new Date(dateStr); d.setHours(0,0,0,0);
+  // «T00:00:00» — північ за місцевим часом; без цього в Америці виходив попередній день
+  const d = new Date(/^\d{4}-\d{2}-\d{2}$/.test(dateStr) ? dateStr + "T00:00:00" : dateStr); d.setHours(0,0,0,0);
   return Math.round((d - today) / 86400000);
 }
 // Convert day index (0=today) → date string "YYYY-MM-DD"
@@ -712,7 +716,8 @@ export default function App() {
         // Без з'єднання get може довго висіти — чекаємо індекс не довше 8 с, далі працюємо як у власному просторі
         const idx = (await Promise.race([get(ref(db, `staff_index/${uid}`)), new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 8000))])).val();
         if (idx?.iid && idx.iid !== uid) {
-          const row = (await get(ref(db, `instructors/${idx.iid}/staff/${uid}`))).val();
+          // Немає доступу — рядка в складі вже немає (власник прибрав майстра), а не збій мережі
+          const row = (await get(ref(db, `instructors/${idx.iid}/staff/${uid}`)).catch(e => { if (/permission/i.test(`${e?.code || ""} ${e?.message || ""}`)) return null; throw e; }))?.val();
           if (row?.role === "master") {
             const salonName = (await get(ref(db, `instructors/${idx.iid}/admin_settings/profile/name`)).catch(() => null))?.val() || "";
             ws = { iid: idx.iid, name: row.name, salonName };
@@ -734,6 +739,7 @@ export default function App() {
     return () => { alive = false; };
   }, [uid, vendor]);
   const setWs = ws => { setCurrentIid(ws ? ws.iid : uid); setWsState({ uid, ws }); };
+  if (adminUser === undefined) return null; // вхід ще перевіряється — посилання з push лишається в адресі
   if (uid && !vendor && wsState.uid !== uid) return null; // ще з'ясовуємо простір
   const ws = uid && !vendor ? wsState.ws : null;
   return <AdminApp key={ws ? ws.iid : "own"} adminUser={adminUser} ws={ws} onWs={setWs}/>;
@@ -747,9 +753,9 @@ function AdminApp({ adminUser, ws, onWs }) {
   useEffect(() => { setPlanLicense(vendor ? null : license); }, [license, vendor]);
   // Режим читання: guard у firebaseDbGuard.js відхиляє записи в instructors/{iid}/… (крім license/fcmTokens)
   useEffect(() => {
-    setLicenseReadOnly(licState.level === "readonly" && !vendor, adminUser?.uid);
+    setLicenseReadOnly(licState.level === "readonly" && !vendor, ws?.iid || adminUser?.uid, ws ? adminUser?.uid : null);
     return () => setLicenseReadOnly(false, null);
-  }, [licState.level, vendor, adminUser?.uid]);
+  }, [licState.level, vendor, adminUser?.uid, ws]);
   // Відхилений guard-ом запис — не помилка для консолі
   useEffect(() => {
     const h = (e) => { if (e.reason?.code === "license_readonly") e.preventDefault(); };
@@ -808,8 +814,10 @@ function AdminApp({ adminUser, ws, onWs }) {
     return () => window.removeEventListener(UI_SCALE_EVENT, on);
   }, []);
   useEffect(() => {
-    if (jumpTarget || studentJump || new URLSearchParams(window.location.search).has("feedback")) window.history.replaceState(null, "", window.location.pathname);
-  }, []);
+    if (!adminUser) return; // спершу вхід: після нього посилання ще має спрацювати
+    const p = new URLSearchParams(window.location.search);
+    if (p.has("date") || p.has("uid") || p.has("feedback")) window.history.replaceState(null, "", window.location.pathname);
+  }, [adminUser]);
   // Push «Відповідь на ваше звернення» (?feedback=1) → налаштування, вкладка «Профіль»
   const feedbackUnread = useFeedbackReplies(vendor ? null : adminUser?.uid).filter(r => !r.read).length;
   const [tabVisits,  setTabVisits]= useState({});
@@ -900,11 +908,12 @@ function AdminApp({ adminUser, ws, onWs }) {
       try {
         if ('serviceWorker' in navigator) {
           const regs = await navigator.serviceWorker.getRegistrations();
-          await Promise.all(regs.map(r => r.unregister()));
+          await Promise.all(regs.filter(r => new URL(r.scope).pathname.startsWith(import.meta.env.BASE_URL)).map(r => r.unregister()));
         }
         if (window.caches) {
           const keys = await caches.keys();
-          await Promise.all(keys.map(k => caches.delete(k)));
+          // Клієнтський застосунок живе на тому ж домені — його кеш не чіпаємо
+          await Promise.all(keys.filter(k => k.includes(import.meta.env.BASE_URL)).map(k => caches.delete(k)));
         }
       } catch { /* ignore */ }
       window.location.reload();
@@ -967,6 +976,17 @@ function AdminApp({ adminUser, ws, onWs }) {
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, [adminUser]);
 
+  // Натиснули на push, а вікно вже відкрите: сторінкою керує інший service worker, тож він просить перейти сам застосунок
+  useEffect(() => {
+    if (!("serviceWorker" in navigator)) return undefined;
+    const onMsg = (e) => {
+      const url = e.data?.type === "dp-open" && typeof e.data.url === "string" ? e.data.url : "";
+      if (url.startsWith(window.location.origin + import.meta.env.BASE_URL)) window.location.assign(url);
+    };
+    navigator.serviceWorker.addEventListener("message", onMsg);
+    return () => navigator.serviceWorker.removeEventListener("message", onMsg);
+  }, []);
+
   // Show foreground push notifications (when admin tab is open)
   useEffect(() => {
     if (!adminUser || vendor) return;
@@ -976,7 +996,8 @@ function AdminApp({ adminUser, ws, onWs }) {
       const body  = payload.data?.body  || "";
       const isAlarm = payload.data?.alarm === "1";
       if (Notification.permission === "granted" && "serviceWorker" in navigator) {
-        navigator.serviceWorker.ready.then(reg => {
+        // Показує service worker сповіщень: лише він обробляє натискання (перехід до запису)
+        navigator.serviceWorker.getRegistrations().then(rs => rs.find(r => (r.active?.scriptURL || "").includes("firebase-messaging-sw")) || navigator.serviceWorker.ready).then(reg => {
           reg.showNotification(title, {
             body,
             icon: import.meta.env.BASE_URL + "icon-192.png",
@@ -1008,6 +1029,7 @@ function AdminApp({ adminUser, ws, onWs }) {
     getRetry(iRef('admin_settings'), () => alive).then(snap => {
       if (!alive || !snap) return; // не завантажили — нічого й не зберігаємо
       const d = snap.val();
+      syncedRef.current = d || {};
       if (d) {
         const { services: _ignoredServices, ...dRest } = d;
         setSettings(s => ({
@@ -1019,7 +1041,7 @@ function AdminApp({ adminUser, ws, onWs }) {
           categories:  Array.isArray(d.categories)  ? d.categories  : s.categories,
           weekends:    Array.isArray(d.weekends)     ? d.weekends    : s.weekends,
           navTabs: Array.isArray(d.navTabs)
-          ? (d.navTabs.includes('journal') ? d.navTabs : (() => {
+          ? (d.navCustom || d.navTabs.includes('journal') ? d.navTabs : (() => {
               const arr = [...d.navTabs];
               const idx = arr.indexOf('schedule');
               arr.splice(idx >= 0 ? idx + 1 : 0, 0, 'journal');
@@ -1028,7 +1050,7 @@ function AdminApp({ adminUser, ws, onWs }) {
           : s.navTabs,
           autoReminders: Array.isArray(d.autoReminders) ? d.autoReminders : s.autoReminders,
           weekSchedule:  Array.isArray(d.weekSchedule)  ? d.weekSchedule  : s.weekSchedule,
-          dateOverrides: Array.isArray(d.dateOverrides)  ? d.dateOverrides : s.dateOverrides,
+          dateOverrides: Array.isArray(d.dateOverrides)  ? d.dateOverrides.filter(o => o?.date) : s.dateOverrides,
         }));
       }
       if (!d || d.workStart === undefined) setSettings(s => ({ ...s, ...CLEAN_START_SETTINGS, timeZone: s.timeZone || deviceTz() })); // новий акаунт — пояс телефону майстра
@@ -1039,11 +1061,24 @@ function AdminApp({ adminUser, ws, onWs }) {
 
   // Sync all settings to Firebase (guarded until load completes to avoid overwriting with defaults)
   const settingsSyncTimer = React.useRef(null);
+  // Що вже лежить у базі: пишемо лише змінені поля. Інакше другий пристрій зі старою копією затирав би новий графік чи пакети
+  const syncedRef = React.useRef({});
   useEffect(() => {
-    if (!adminUser || vendor || !settingsLoaded || ws) return; // майстер салону не пише налаштування власника
+    if (!adminUser || vendor || !settingsLoaded || ws || window.__junoDeleting) return; // майстер салону не пише налаштування власника
     clearTimeout(settingsSyncTimer.current);
     settingsSyncTimer.current = setTimeout(() => {
-      update(iRef( 'admin_settings'), {
+      if (window.__junoDeleting) return; // акаунт видаляється — порожні дані назад не пишемо
+      const all = {
+        slotGenDays:     settings.slotGenDays     ?? 30,
+        surcharges:      settings.surcharges      ?? [],
+        tileStyle:       settings.tileStyle       ?? null,
+        tileColor:       settings.tileColor       ?? null,
+        showVisitNo:     settings.showVisitNo     ?? null,
+        amHideEmpty:     settings.amHideEmpty     ?? null,
+        slotMinH:        settings.slotMinH        ?? null,
+        slotSmart:       settings.slotSmart       ?? null,
+        slotShortName:   settings.slotShortName   ?? null,
+        slotPeek:        settings.slotPeek        ?? null,
         currency:        settings.currency        ?? "UAH",
         ...(settings.timeZone ? { timeZone: settings.timeZone } : {}), // не вибрано — сервер рахує за Києвом
         lunchEnabled:    settings.lunchEnabled    ?? true,
@@ -1111,7 +1146,15 @@ function AdminApp({ adminUser, ws, onWs }) {
         // Передоплата: клієнт бачить кнопку оплати за посиланням майстра; сервер ставить payStatus/payDueAt новим записам
         prepayEnabled: !!(settings.prepayEnabled && /^https:\/\/\S{4,}$/.test(settings.prepayLink || "")),
         prepayLink: /^https:\/\/\S{4,}$/.test(settings.prepayLink || "") ? settings.prepayLink : null,
-      }).catch(() => {});
+      };
+      const norm = v => (v == null || (Array.isArray(v) && !v.length) ? "" : JSON.stringify(v));
+      const before = syncedRef.current;
+      const diff = Object.fromEntries(Object.entries(all).filter(([k, v]) => v !== undefined && norm(v) !== norm(before[k])));
+      if (!Object.keys(diff).length) return;
+      syncedRef.current = { ...before, ...diff };
+      update(iRef( 'admin_settings'), diff).catch(() => { // не записалось — спробуємо з наступною зміною
+        Object.keys(diff).forEach(k => { if (syncedRef.current[k] === diff[k]) syncedRef.current = { ...syncedRef.current, [k]: before[k] }; });
+      });
     }, 800);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settings, adminUser, settingsLoaded]);
@@ -1160,7 +1203,8 @@ function AdminApp({ adminUser, ws, onWs }) {
     update(iRef(""), upd).catch(() => keys.forEach(k => mirroredClientsRef.current.delete(k.slice("masterClients/".length))));
   }, [ws, adminUser, vendor, salonOn, bookings, ownerIid]);
   const masterId = ws ? adminUser.uid : (salonOn && pickedMaster && staffList.some(m => m.id === pickedMaster) ? pickedMaster : ownerIid);
-  const allMode = salonOn && !ws && staffList.length > 1 && pickedMaster === ALL_MASTERS; // огляд усіх майстрів (лише перегляд)
+  const canAll = useFeature("allMasters"); // без огляду «Усі» в тарифі власник бачить свій календар, а не замок
+  const allMode = canAll && salonOn && !ws && staffList.length > 1 && pickedMaster === ALL_MASTERS; // огляд усіх майстрів (лише перегляд)
   setMasterTokenUid(ws ? adminUser?.uid : null);
   setActiveMaster(masterId); // до дочірніх компонентів, щоб їхні ефекти одразу читали слоти потрібного майстра
   // Власні графік і ціни майстра (master_settings/{id}) — лише для календаря цього майстра
@@ -1173,6 +1217,26 @@ function AdminApp({ adminUser, ws, onWs }) {
   const scheduleSettings = React.useMemo(
     () => (msTarget && masterMs?.id === msTarget && masterMs.v ? applyMasterSettings(settings, masterMs.v) : settings),
     [settings, msTarget, masterMs]);
+  // Перехід з push: відкриваємо календар того майстра, чий запис (власник міг бути в огляді «Усі» чи в іншого майстра)
+  const jumpMid = React.useMemo(() => {
+    if (!jumpTarget || !salonOn || ws || !(jumpTarget.uid || jumpTarget.bookingId)) return masterId;
+    const b = bookings.find(x => (!jumpTarget.uid || x.userId === jumpTarget.uid) && (jumpTarget.bookingId ? x.id === jumpTarget.bookingId || x._fbKey === jumpTarget.bookingId
+      : x.date === jumpTarget.date && (!jumpTarget.time || x.time === jumpTarget.time)));
+    return b ? masterOf(b, ownerIid) : bookings.length ? ownerIid : null; // null — записи ще вантажаться
+  }, [jumpTarget, salonOn, ws, bookings, masterId, ownerIid]);
+  useEffect(() => {
+    if (jumpTarget && jumpMid && (allMode || jumpMid !== masterId) && tab === "schedule") pickMaster(jumpMid);
+  }, [jumpTarget, jumpMid, allMode, masterId, tab]);
+  // «+» і «Записати» в огляді «Усі»: форма живе в календарі — відкриваємо календар власника, він підхопить запит
+  useEffect(() => {
+    if (!allMode || tab !== "schedule") return undefined;
+    const fresh = t => t && Date.now() - t < 4000;
+    const go = () => { if (fresh(window.__junoPendingNew) || fresh(window.__junoPendingPersonal)) pickMaster(ownerIid); };
+    go();
+    window.addEventListener("juno:newBooking", go);
+    window.addEventListener("juno:newPersonal", go);
+    return () => { window.removeEventListener("juno:newBooking", go); window.removeEventListener("juno:newPersonal", go); };
+  }, [allMode, tab, ownerIid]);
   // Майстер салону бачить лише розклад, клієнтів і свій профіль
   const navSettings = ws ? { ...settings, navTabs: MASTER_TABS, navPrimary: null, navPlus: null, navAccent: null } : settings;
   const inMasterScope = b => !salonOn || masterOf(b, ownerIid) === masterId;
@@ -1192,9 +1256,8 @@ function AdminApp({ adminUser, ws, onWs }) {
 
   // Load bookings from Firebase
   const processBookingsSnap = React.useCallback((data) => {
-    if (!data) return;
     const all = [];
-    Object.entries(data).forEach(([uid, userBkgs]) => {
+    Object.entries(data || {}).forEach(([uid, userBkgs]) => {
       if (!userBkgs || typeof userBkgs !== 'object') return;
       Object.entries(userBkgs).forEach(([key, raw]) => {
         // «Биті» записи (дата/час не рядком тощо) пропускаємо — інакше один такий запис ламає весь екран
@@ -1269,9 +1332,9 @@ function AdminApp({ adminUser, ws, onWs }) {
       if (readAt && data) {
         let cnt = 0;
         Object.values(data).forEach(u => { if (u) Object.values(u).forEach(b => {
-          if (!b) return;
+          if (!b || b.type === "personal" || b.type === "vip-slot") return;
           if (b.createdAt     && b.createdAt     > readAt) cnt++;
-          if (b.cancelledAt   && b.cancelledAt   > readAt) cnt++;
+          if (b.cancelledAt   && b.cancelledAt   > readAt && b.cancelledBy !== "reschedule") cnt++;
           if (b.rescheduledAt && b.rescheduledAt > readAt) cnt++;
         }); });
         setJournalUnreadBookings(cnt);
@@ -1286,6 +1349,7 @@ function AdminApp({ adminUser, ws, onWs }) {
     if (!adminUser || vendor) return;
     return onValue(iRef( "users"), snap => {
       const data = snap.val();
+      setClientTerms(data); // свої ціни та знижки клієнтів — для ціни при перенесенні й у новому записі
       const readAt = parseInt(localStorage.getItem("journal_read_at") || "0", 10);
       if (!readAt || !data) return;
       let cnt = 0;
@@ -1411,9 +1475,15 @@ const pendingDeletesRef = React.useRef(new Set());
           Promise.resolve().then(() => {
             const fbKey = b._fbKey || b.id;
             const now = Date.now();
+            if (b.type === "personal") { // особиста подія зникає повністю — «скасований» уламок потрапив би в журнал
+              remove(iRef( `bookings/${b.userId}/${fbKey}`)).catch(() => {}).finally(() => setTimeout(() => pendingDeletesRef.current.delete(b.id), 3000));
+              return;
+            }
             const p = update(iRef( `bookings/${b.userId}/${fbKey}`), { status:'cancelled', cancelledAt:now, cancelledBy:'admin' }).catch(() =>
               remove(iRef( `bookings/${b.userId}/${fbKey}`))
             );
+            // Скасувати не вдалось (режим читання, немає доступу) — повертаємо картку в розклад
+            p.catch(() => { pendingDeletesRef.current.delete(b.id); setBookings(bs => bs.some(x => x.id === b.id) ? bs : [...bs, b]); });
             watchBooking("cancel", "Скасування запису", p, b.userId, [fbKey], isCancelledCheck, `${b.date || ""} ${b.time || ""}`);
             p.catch(() => {}).finally(() => setTimeout(() => pendingDeletesRef.current.delete(b.id), 3000));
           });
@@ -1480,9 +1550,16 @@ const pendingDeletesRef = React.useRef(new Set());
             const hh = String(Math.floor(b.startMin / 60)).padStart(2, "0");
             const mm = String(b.startMin % 60).padStart(2, "0");
             const newDate = dayIdxToDate(b.day);
+            const orig = moveOriginals.current[b.id];
+            if (orig && orig.day === b.day && orig.startMin === b.startMin && orig.durMin === b.durMin) { // повернули на місце — писати нічого
+              delete moveSaveTimers.current[b.id];
+              delete moveOriginals.current[b.id];
+              return;
+            }
             // Recalculate surcharge for the new slot position
             const newSlotsForDate = openSlotsRef.current[newDate] || {};
-            const newSurcharge = rangeSurcharge((m) => newSlotsForDate[`${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`], b.startMin, b.durMin);
+            const newFixed = Number(newSlotsForDate[`${hh}:${mm}`]?.fixedPrice) || 0; // фіксована ціна слота замінює тариф і надбавку
+            const newSurcharge = newFixed ? 0 : rangeSurcharge((m) => newSlotsForDate[`${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`], b.startMin, b.durMin);
             // Допуслуги запису: ціна пакетного запису = лише допуслуги
             const ax = bookingAddonTotals(b);
             // Атомарність: звільнення старих слотів + блокування нових + оновлення
@@ -1492,7 +1569,6 @@ const pendingDeletesRef = React.useRef(new Set());
             // orig.date — поле date під час drag не оновлюється і при повторному
             // перетягуванні залишається застарілим, через що звільнявся не той день.
             const upd = {};
-            const orig = moveOriginals.current[b.id];
             const origDate = orig ? dayIdxToDate(orig.day) : null;
             if (orig && origDate && (origDate !== newDate || orig.startMin !== b.startMin || orig.durMin !== b.durMin)) {
               freeSlots(origDate, orig.startMin, orig.durMin, upd, bufferOf(b));
@@ -1510,7 +1586,9 @@ const pendingDeletesRef = React.useRef(new Set());
             // раніше не зберігався) і надбавку саме нового слоту (0, якщо
             // новий слот без надбавки, — стара надбавка не має «прилипати»).
             // Тариф на НОВУ дату (з nextPrice), індивідуальна ціна/знижка клієнта — src/pricing.js
-            const newPrice = (b.packageId && !b.packageError) ? ax.price : tariffPrice(b, settings.services, newDate, newSurcharge);
+            // scheduleSettings — послуги з цінами цього майстра, termsOf — чинні умови клієнта
+            const newPrice = (b.packageId && !b.packageError) ? ax.price : newFixed ? newFixed + ax.price
+              : tariffPrice({ ...b, ...termsOf(b.userId) }, scheduleSettings.services, newDate, newSurcharge);
             upd[`${bp}/price`] = newPrice;
             upd[`${bp}/surcharge`] = newSurcharge || null;
             const pMove = update(iRef(), upd);
@@ -1520,7 +1598,7 @@ const pendingDeletesRef = React.useRef(new Set());
               // наступного onValue з Firebase (без цього UI показував старе,
               // поки сторінку не перезавантажиш).
               setBookings(bs => bs.map(x => x.id === b.id
-                ? { ...x, price: newPrice, surcharge: newSurcharge || null }
+                ? { ...x, price: newPrice, surcharge: newSurcharge || null, ...(x.day === b.day && x.startMin === b.startMin ? { date: newDate, time: `${hh}:${mm}` } : {}) }
                 : x));
             }).catch(() => {
               // Відкат: атомарний запис не пройшов, тож у Firebase нічого не
@@ -1561,8 +1639,8 @@ const pendingDeletesRef = React.useRef(new Set());
     return <JoinSalonScreen token={joinToken} onDone={joined => { setJoinToken(""); onWs(joined); }} onCancel={() => { forgetWorkspaceInvite(); setJoinToken(""); }}/>;
   }
   if (profileReady === false) {
-    return <InstructorSetupScreen onDone={profile => {
-      setSettings(s => ({ ...s, profile: { ...s.profile, ...profile } }));
+    return <InstructorSetupScreen onDone={(profile, accountType) => {
+      setSettings(s => ({ ...s, accountType, profile: { ...s.profile, ...profile } }));
       setProfileReady(true);
     }}/>;
   }
@@ -1572,6 +1650,12 @@ const pendingDeletesRef = React.useRef(new Set());
     <>
       <style>{css}</style>
       <PasskeyOffer/>
+      {joinToken && !ws && profileReady && (
+        <Modal open size="sm" title="Запрошення в салон" onClose={() => { forgetWorkspaceInvite(); setJoinToken(""); }}
+          footer={<><Btn variant="ghost" onClick={() => { forgetWorkspaceInvite(); setJoinToken(""); }}>Закрити</Btn><Btn onClick={() => signOut(auth).catch(() => {})}>Вийти з акаунта</Btn></>}>
+          <Hint tone="warn">У вас уже є свій акаунт майстра. Щоб працювати в салоні, вийдіть і ввійдіть з іншою поштою за цим самим посиланням.</Hint>
+        </Modal>
+      )}
       {fogOn && <div style={{position:"fixed", inset:0, zIndex:0, pointerEvents:"none", background:FOG_STYLE.wrap}}/>}
       {!fogOn && (
         <div style={{
@@ -1590,7 +1674,7 @@ const pendingDeletesRef = React.useRef(new Set());
         {/* Основна колонка: на ПК (≥1024px) поруч із бічним меню, на телефоні — над нижньою панеллю (index.css) */}
         <div id="app-main" style={{flex:1, minHeight:0, minWidth:0, display:"flex", flexDirection:"column"}}>
         <TopBar tab={tab} onChange={switchTab} settings={navSettings} setSettings={setSettings} allCount={allMode ? staffList.length : 0}/>
-        <FogScope><LicenseBanner state={licState}/></FogScope>
+        <FogScope><LicenseBanner state={licState} canPay={!ws}/></FogScope>
         <div className="tab-anim" key={`${displayedTab}-${tabVisits[displayedTab]||0}`} style={{
           position:"relative",
           flex:1, minHeight:0,
@@ -1601,11 +1685,11 @@ const pendingDeletesRef = React.useRef(new Set());
           flexDirection:"column",
           background: "transparent",
         }}>
-          {salonOn && !ws && staffList.length > 1 && displayedTab === "schedule" && !allMode && <FogScope><MasterTabs staff={staffList} active={pickedUi !== pickedMaster ? pickedUi : (allMode ? ALL_MASTERS : masterId)} onPick={pickMaster}/></FogScope>}
+          {salonOn && !ws && staffList.length > 1 && displayedTab === "schedule" && !allMode && <FogScope><MasterTabs staff={staffList} active={pickedUi !== pickedMaster ? pickedUi : (allMode ? ALL_MASTERS : masterId)} onPick={pickMaster} showAll={canAll}/></FogScope>}
           <div style={displayedTab==="schedule" ? {display:"contents"} : {zoom: uiScaleZoom(uiScale)}}>
           <Suspense fallback={<Loader/>}>
             <div className={displayedTab==="schedule" ? "view-fill" : "pc-wrap"}>
-            <ViewRenderer allMode={allMode} staffList={staffList} onPickMaster={pickMaster} ws={ws} onWs={onWs} masterKey={masterId} scheduleSettings={scheduleSettings} scheduleBookings={scheduleBookings} scheduleSetBookings={scheduleSetBookings} tab={displayedTab} settings={settings} setSettings={setSettings} bookings={bookings} setBookings={handleSetBookings} openInfos={openInfos} toggleInfo={toggleInfo} activeDragIds={activeDragIds} navTo={switchTab} slotExistsRef={slotExistsRef} openSlotsRef={openSlotsRef} jumpTarget={jumpTarget} setJumpTarget={setJumpTarget} onViewStudent={onViewStudent} studentJump={studentJump} onStudentJumpHandled={()=>setStudentJump(null)}/>
+            <ViewRenderer allMode={allMode} staffList={staffList} onPickMaster={pickMaster} ws={ws} onWs={onWs} masterKey={masterId} scheduleSettings={scheduleSettings} scheduleBookings={scheduleBookings} scheduleSetBookings={scheduleSetBookings} tab={displayedTab} settings={settings} setSettings={setSettings} bookings={bookings} setBookings={handleSetBookings} openInfos={openInfos} toggleInfo={toggleInfo} activeDragIds={activeDragIds} navTo={switchTab} slotExistsRef={slotExistsRef} openSlotsRef={openSlotsRef} jumpTarget={jumpMid === masterId ? jumpTarget : null} setJumpTarget={setJumpTarget} onViewStudent={onViewStudent} studentJump={studentJump} onStudentJumpHandled={()=>setStudentJump(null)}/>
             </div>
           </Suspense>
           </div>
@@ -1618,7 +1702,7 @@ const pendingDeletesRef = React.useRef(new Set());
         <div className={`update-banner${isUpdating ? ' update-banner--loading' : ''}`} onClick={updateServiceWorker}>
           {isUpdating
             ? <><span className="update-spinner" /> Оновлення...</>
-            : <>Доступне оновлення {APP_VERSION} — натисніть щоб оновити</>
+            : <>Доступне оновлення — натисніть, щоб оновити</>
           }
         </div>
       )}

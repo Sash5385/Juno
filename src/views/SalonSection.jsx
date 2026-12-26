@@ -39,17 +39,18 @@ export default function SalonSection({ settings, upd }) {
           }));
           nm = Object.fromEntries(entries);
         }
-      } catch { node = null; }
+      } catch { return { net: true }; } // збій мережі — не «вас прибрали»
       return { node, nm };
-    })().then(({ node, nm }) => {
+    })().then(({ node, nm, net }) => {
       if (!alive) return;
+      if (net) { setSalon("net"); return; }
       setSalon(node && node.masters && node.masters[uid] ? node : null); // мене прибрали з салону — як ніби його немає
       setNames(nm);
     });
     return () => { alive = false; };
   }, [slug, uid, tick]);
 
-  const copy = (text, key) => { navigator.clipboard?.writeText(text).catch(() => {}); setCopied(key); setTimeout(() => setCopied(""), 1500); };
+  const copy = (text, key) => { (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(() => { setCopied(key); setTimeout(() => setCopied(""), 1500); }, () => setMsg("Не вдалося скопіювати. Виділіть посилання й скопіюйте вручну.")); };
   const run = async (fn) => { setBusy(true); setMsg(""); try { await fn(); } catch (e) { setMsg("Не вдалося: " + (e?.message || e)); } finally { setBusy(false); } };
 
   const createSalon = () => run(async () => {
@@ -64,9 +65,9 @@ export default function SalonSection({ settings, upd }) {
     const token = parseInviteToken(code);
     if (!token) { setMsg("Вставте посилання-запрошення або код."); return; }
     const inv = (await get(ref(db, `salon_invites/${token}`))).val();
-    if (!inv || inv.expiresAt < Date.now() || inv.usedBy) { setMsg("Запрошення недійсне, прострочене або вже використане."); return; }
+    if (!inv || inv.expiresAt < Date.now() || (inv.usedBy && inv.usedBy !== uid)) { setMsg("Запрошення недійсне, прострочене або вже використане."); return; }
     // Код видно на публічній сторінці салону, тож він одноразовий: спершу забираємо запрошення, потім займаємо місце
-    await set(ref(db, `salon_invites/${token}/usedBy`), uid);
+    if (!inv.usedBy) await set(ref(db, `salon_invites/${token}/usedBy`), uid);
     await set(ref(db, `salons/${inv.salon}/masters/${uid}`), token);
     try { localStorage.removeItem(INVITE_KEY); } catch { /* ok */ }
     setCode("");
@@ -81,6 +82,8 @@ export default function SalonSection({ settings, upd }) {
 
   const removeMaster = (iid) => run(async () => {
     if (!(await confirm({ title: `Прибрати «${names[iid] || "майстра"}» із салону?`, text: "Майстер зникне зі сторінки салону, але його акаунт і клієнти залишаться.", okLabel: "Прибрати", danger: true }))) return;
+    const tok = salon?.masters?.[iid];
+    if (typeof tok === "string" && tok !== "owner") await remove(ref(db, `salon_invites/${tok}`)).catch(() => {}); // щоб не повернувся за старим запрошенням
     await remove(ref(db, `salons/${slug}/masters/${iid}`));
     setTick(t => t + 1);
   });
@@ -99,6 +102,13 @@ export default function SalonSection({ settings, upd }) {
 
   // Без салону (slug немає) нічого не вантажимо: показуємо форму створення/приєднання
   if (slug && salon === undefined) return <div style={{padding:"20px 0",textAlign:"center",color:DIM,fontSize:12}}>Завантаження…</div>;
+
+  if (slug && salon === "net") return (
+    <div style={{padding:"20px 0",textAlign:"center",color:DIM,fontSize:12.5}}>
+      <div style={{marginBottom:10}}>Немає зв'язку. Спробуйте ще раз.</div>
+      <button onClick={()=>{ setSalon(undefined); setTick(t=>t+1); }} style={btn(false)}>Повторити</button>
+    </div>
+  );
 
   if (!slug || !salon) {
     return (
@@ -153,6 +163,7 @@ export default function SalonSection({ settings, upd }) {
               <div style={{fontSize:12,color:TEXT,wordBreak:"break-all",marginBottom:8}}>{inviteUrl(invite)}</div>
               <button onClick={()=>copy(inviteUrl(invite),"inv")} style={btn(true)}>{copied==="inv" ? "✓ Скопійовано" : "Скопіювати запрошення"}</button>
               <div style={{fontSize:11,color:FAINT,marginTop:6}}>Надішліть посилання майстру. Воно діє {INVITE_DAYS} днів: майстер відкриває його, входить у свій акаунт Juno й у Налаштуваннях → Салон натискає «Приєднатись».</div>
+              <button disabled={busy} onClick={makeInvite} style={{...btn(false),marginTop:8}}>Ще одне запрошення</button>
             </>
           ) : (
             <button disabled={busy} onClick={makeInvite} style={btn(true)}>Створити запрошення</button>

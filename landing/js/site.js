@@ -7,7 +7,14 @@
   $$("[data-app]").forEach(function (a) { a.href = C.appUrl || "#"; });
   // Демо за сферами: на aldemi.com.ua — кабінет під /junoadmin/, інакше — appUrl
   var demoBase = /aldemi/.test(location.hostname) ? "/junoadmin/" : (C.appUrl || "").replace(/\/?$/, "/");
-  $$("[data-preset]").forEach(function (a) { a.href = demoBase + "?demo=1&preset=" + a.getAttribute("data-preset") + "&lang=" + (document.documentElement.lang || "uk"); });
+  // Мова сторінки визначається пізніше (i18n.js) і може змінитись — посилання оновлюємо разом із нею
+  function setPresetLinks() {
+    $$("[data-preset]").forEach(function (a) { a.href = demoBase + "?demo=1&preset=" + a.getAttribute("data-preset") + "&lang=" + (document.documentElement.lang || "uk"); });
+  }
+  setPresetLinks();
+  window.addEventListener("dp-lang", setPresetLinks);
+  // Переклад рядка: сторінка /en/ — без i18n.js, тож англійська задана тут
+  var tr = function (uk, enText) { return document.documentElement.lang === "en" ? enText : (window.dpT ? window.dpT(uk) : uk); };
 
   // --- контакти з config.js (порожні — ховаємо рядок)
   function show(sel, val, build) {
@@ -35,7 +42,6 @@
 
   // --- збільшення скриншота по кліку: плавно «виїжджає» зі свого місця на весь екран
   (function () {
-    var en = document.documentElement.lang === "en";
     var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     var opened = false;
     function bigSrc(s) { return s.replace(/\.webp(\?.*)?$/, "-lg.webp"); }
@@ -58,7 +64,7 @@
       var im = document.createElement("img");
       im.src = src.currentSrc || src.src; im.alt = src.alt || "";
       var x = document.createElement("button");
-      x.type = "button"; x.className = "zoom-x"; x.setAttribute("aria-label", en ? "Close" : "Закрити"); x.textContent = "\u00d7";
+      x.type = "button"; x.className = "zoom-x"; x.setAttribute("aria-label", tr("Закрити", "Close")); x.textContent = "\u00d7";
       ov.appendChild(im); ov.appendChild(x); document.body.appendChild(ov);
       var f = fit(nw, nh);
       place(im, f);
@@ -107,7 +113,7 @@
       if ((e.key === "Enter" || e.key === " ") && e.target && e.target.matches && e.target.matches(".phone img")) { e.preventDefault(); zoom(e.target); }
     });
     // зображення доступні з клавіатури й для читачів з екрана
-    function mark(img) { img.tabIndex = 0; img.setAttribute("role", "button"); img.title = en ? "Click to enlarge" : "Натисніть, щоб збільшити"; }
+    function mark(img) { img.tabIndex = 0; img.setAttribute("role", "button"); img.title = tr("Натисніть, щоб збільшити", "Click to enlarge"); }
     $$(".gallery img").forEach(mark);
     window.dpMarkZoom = mark;
   })();
@@ -139,14 +145,13 @@
   if (form) form.addEventListener("submit", function (e) {
     e.preventDefault();
     var msg = $("#form-msg"), btn = form.querySelector("button[type=submit]");
-    var en = document.documentElement.lang === "en";
     msg.className = "form-msg";
     var data = { name: form.name.value.trim(), email: form.email.value.trim(), phone: form.phone.value.trim(), message: form.message.value.trim(), website: form.website.value };
-    if (!data.name || !data.email || data.message.length < 5) { msg.className = "form-msg err"; msg.textContent = en ? "Please fill in name, email and message." : "Заповніть ім'я, email і повідомлення."; return; }
+    if (!data.name || !data.email || data.message.length < 5) { msg.className = "form-msg err"; msg.textContent = tr("Заповніть ім'я, email і повідомлення.", "Please fill in name, email and message."); return; }
     btn.disabled = true;
     fetch("/api/contact", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) })
-      .then(function (r) { if (!r.ok) throw new Error(r.status); form.reset(); msg.className = "form-msg ok"; msg.textContent = en ? "Thank you! We will reply soon." : "Дякуємо! Ми відповімо найближчим часом."; })
-      .catch(function () { msg.className = "form-msg err"; msg.textContent = en ? "Could not send. Please try again later." : "Не вдалося надіслати. Спробуйте пізніше."; })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); form.reset(); msg.className = "form-msg ok"; msg.textContent = tr("Дякуємо! Ми відповімо найближчим часом.", "Thank you! We will reply soon."); })
+      .catch(function () { msg.className = "form-msg err"; msg.textContent = tr("Не вдалося надіслати. Спробуйте пізніше.", "Could not send. Please try again later."); })
       .then(function () { btn.disabled = false; });
   });
 })();

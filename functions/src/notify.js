@@ -116,8 +116,10 @@ async function pushAdmin(iid, title, body, data = {}) {
 }
 
 // Push майстру салону (пристрої майстра лежать у staffTokens/{masterId}); власник і «Один майстер» — pushAdmin
+const inStaff = async (iid, masterId) => (await iRef(iid, `staff/${masterId}/role`).get()).exists();
 async function pushMaster(iid, masterId, title, body, data = {}) {
-  if (!masterId || masterId === iid) return pushAdmin(iid, title, body, data);
+  // Майстра вже немає у складі салону — пишемо власнику, а не на пристрої колишнього майстра
+  if (!masterId || masterId === iid || !(await inStaff(iid, masterId))) return pushAdmin(iid, title, body, data);
   return pushToStaffDevices(iid, `staffTokens/${masterId}`, title, body, data, await staffLang(iid, masterId));
 }
 
@@ -125,7 +127,7 @@ async function pushMaster(iid, masterId, title, body, data = {}) {
 async function pushBookingStaff(iid, booking, title, body, data = {}) {
   const res = await pushAdmin(iid, title, body, data);
   const m = booking && typeof booking.masterId === "string" ? booking.masterId : null;
-  if (m && m !== iid) await pushMaster(iid, m, title, body, data).catch(() => false);
+  if (m && m !== iid && await inStaff(iid, m).catch(() => false)) await pushMaster(iid, m, title, body, data).catch(() => false);
   return res;
 }
 
@@ -176,6 +178,12 @@ function renderTemplateBody(body, vars = {}, sym = "₴") {
   // Ім'я майстра не заповнене — прибираємо речення з {майстер}, а не шлемо клієнту «{майстер}»
   for (const k of ["майстер", "інструктор"]) {
     if (k in vars && !vars[k]) s = s.replace(new RegExp(`[ \\t]*[^.!?\\n]*\\{${k}\\}[^.!?\\n]*[.!?]?`, "g"), "").replace(/[ \t]+\n/g, "\n").replace(/\n{2,}/g, "\n").trim();
+  }
+  // Те саме з даними запису, яких у цьому повідомленні немає («{послуга}» у привітанні): без речення, а не з дужками
+  for (const k of ["послуга", "ціна", "дата", "час"]) {
+    if (!s.includes(`{${k}}`) || (vars[k] != null && vars[k] !== "")) continue;
+    const cut = s.replace(new RegExp(`[ \\t]*[^.!?\\n]*\\{${k}\\}[^.!?\\n]*[.!?]?`, "g"), "").replace(/[ \t]+\n/g, "\n").replace(/\n{2,}/g, "\n").trim();
+    s = cut || s.replaceAll(`{${k}}`, "").replace(/ {2,}/g, " ").trim();
   }
   if (vars["ціна"] != null && vars["ціна"] !== "") {
     const p = String(vars["ціна"]);

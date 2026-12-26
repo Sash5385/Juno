@@ -53,7 +53,8 @@ self.addEventListener('notificationclick', (e) => {
       for (const c of list) {
         if (c.url.startsWith(ROOT) && 'focus' in c) {
           c.focus()
-          return c.navigate(fullUrl)
+          // Вкладкою керує інший service worker (sw.js) — тоді navigate недоступний, просимо перейти сам застосунок
+          return c.navigate(fullUrl).catch(() => c.postMessage({ type: 'dp-open', url: fullUrl }))
         }
       }
       if (clients.openWindow) return clients.openWindow(fullUrl)

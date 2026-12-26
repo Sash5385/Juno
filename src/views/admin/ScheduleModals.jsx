@@ -4,7 +4,7 @@ import { useContext } from "react";
 import { hoursText, minutesText, durClock } from "../../units.js";
 import { MetalIcon } from "../../MetalIcon";
 import { update } from "firebase/database";
-import { iRef, slotRoot } from "../../firebase";
+import { iRef, slotRoot, isMasterSession } from "../../firebase";
 import { ThemeContext, GOLD } from "../../theme.js";
 import { useFX } from "../../ui";
 import { FOG_STYLE } from "../../uiStyles";
@@ -99,7 +99,7 @@ export function BlockModal({ blockModal, blockModalClosing, setBlockModal, setBl
 }
 
 // Меню довгого тапу по дню
-export function LongTapMenu({ longTapMenu, ltmClosing, ltmScatter, overlayOpenedAtRef, setFormData, setLongTapMenu, setLtmClosing, setLtmScatter, setPersonalEventData, toggleDayBlocked }) {
+export function LongTapMenu({ isTakenAt, longTapMenu, ltmClosing, ltmScatter, overlayOpenedAtRef, setFormData, setLongTapMenu, setLtmClosing, setLtmScatter, setPersonalEventData, toggleDayBlocked }) {
   const { glow, ink, shade } = useFX();
   const { DIM: TEXT_DIM } = useContext(ThemeContext);
   const view = ({BG,BG_DEEP,SURFACE,SURF_HI,SURF_LO,BORDER,TEXT,DIM,FAINT,ACCENT,ACC_HI,GREEN,BLUE,PURPLE,GOLD,RED,TEAL,SO,SI,GLOW,SHADE,INK,STRIPE_A,STRIPE_B,BTN_R,CARD_R,MODAL_R,BTN_TX,BTN_GRAD,BTN_SH}) => {
@@ -200,13 +200,14 @@ export function LongTapMenu({ longTapMenu, ltmClosing, ltmScatter, overlayOpened
                   слоти напряму з timeslots/{date} незалежно від статусу дня. */}
               <button onClick={()=>{
                   const _sm = _menu.selectedMin ?? _menu.startMin;
+                  if (isTakenAt(_menu.dateStr, _sm)) { navigator.vibrate?.([20,30,20]); return; }
                   const _hh = String(Math.floor(_sm/60)).padStart(2,'0');
                   const _mm = String(_sm%60).padStart(2,'0');
                   // lunchOverride — сигнал клієнтському застосунку не ховати
                   // цей слот своїм окремим фільтром обідньої перерви (він
                   // фільтрує за часом незалежно від того, чи слот реально
                   // існує в базі) — адмін відкрив його вручну саме на цей час.
-                  update(iRef( `${slotRoot()}/${_menu.dateStr}/slot${_hh}${_mm}`), { available: true, time: `${_hh}:${_mm}`, lunchOverride: true }).catch(()=>{});
+                  update(iRef( `${slotRoot()}/${_menu.dateStr}/slot${_hh}${_mm}`), { available: true, adminBlocked: false, phantom: null, time: `${_hh}:${_mm}`, lunchOverride: true }).catch(()=>{});
                   _closeLtm();
                 }} style={{
                   flex:1,padding:"16px 8px",borderRadius:16,cursor:"pointer",fontFamily:"inherit",
@@ -274,7 +275,7 @@ export function LongTapMenu({ longTapMenu, ltmClosing, ltmScatter, overlayOpened
 }
 
 // Опції вільного слота (довгий тап)
-export function SlotOptionsSheet({ applySlotOption, deleteSlot, fixedPriceEditing, fixedPriceInput, overlayOpenedAtRef, setBroadcastInit, setFixedPriceEditing, setFixedPriceInput, setFormData, setPersonalEventData, setSlotClosing, setSlotOptions, setSurchargeEditing, settings, slotClosing, slotOptions, surchargeEditing, toggleSlotFree }) {
+export function SlotOptionsSheet({ applySlotOption, isTakenAt, slotAt, deleteSlot, fixedPriceEditing, fixedPriceInput, overlayOpenedAtRef, setBroadcastInit, setFixedPriceEditing, setFixedPriceInput, setFormData, setPersonalEventData, setSlotClosing, setSlotOptions, setSurchargeEditing, settings, slotClosing, slotOptions, surchargeEditing, toggleSlotFree }) {
   const { ink, shade } = useFX();
   const { DIM: TEXT_DIM, FAINT: TEXT_FAINT } = useContext(ThemeContext);
   const view = ({BG,BG_DEEP,SURFACE,SURF_HI,SURF_LO,BORDER,TEXT,DIM,FAINT,ACCENT,ACC_HI,GREEN,BLUE,PURPLE,GOLD,RED,TEAL,SO,SI,GLOW,SHADE,INK,STRIPE_A,STRIPE_B,BTN_R,CARD_R,MODAL_R,BTN_TX,BTN_GRAD,BTN_SH}) => {
@@ -342,9 +343,10 @@ export function SlotOptionsSheet({ applySlotOption, deleteSlot, fixedPriceEditin
                   const _cm = _soStartMin + delta;
                   if (_cm < 0 || _cm > 23*60+59) return null;
                   const _isActive = _cm === _soSelMin;
+                  const _taken = isTakenAt(_so.dateStr, _cm); // уже під записом
                   return (
-                    <button key={delta} onClick={()=>setSlotOptions(prev=>({...prev, selectedMin:_cm}))} style={{
-                      flex:1,padding:"8px 2px",borderRadius:20,cursor:"pointer",fontFamily:"inherit",
+                    <button key={delta} disabled={_taken} onClick={()=>setSlotOptions(prev=>({...prev, selectedMin:_cm, slot: slotAt(prev.dateStr, fmtTime(_cm))}))} style={{
+                      opacity:_taken ? 0.35 : 1, flex:1,padding:"8px 2px",borderRadius:20,cursor:"pointer",fontFamily:"inherit",
                       background: _isActive ? ink(0.14) : "transparent",
                       color: _isActive ? TEXT : TEXT_DIM,
                       fontSize: _isActive ? 18 : 13,
@@ -389,7 +391,7 @@ export function SlotOptionsSheet({ applySlotOption, deleteSlot, fixedPriceEditin
                 <span style={{display:"inline-flex"}}><MetalIcon name="pushpin" size={26}/></span> Особиста подія
               </button>
               {/* Розіслати клієнтам */}
-              <button onClick={()=>{
+              {!isMasterSession() && <button onClick={()=>{
                 setBroadcastInit({ date: _so.dateStr, slot: fmtTime(_soSelMin) });
                 setSlotOptions(null);
               }} style={{
@@ -399,7 +401,7 @@ export function SlotOptionsSheet({ applySlotOption, deleteSlot, fixedPriceEditin
                 display:"flex",alignItems:"center",gap:10,
               }}>
                 <span style={{display:"inline-flex"}}><MetalIcon name="mega" size={26}/></span> Розіслати клієнтам
-              </button>
+              </button>}
               {/* VIP слот */}
               <button onClick={()=>applySlotOption(_so.dateStr, fmtTime(_soSelMin), "vip")} style={{
                 width:"100%",padding:"13px 14px",border:"none",cursor:"pointer",
@@ -468,7 +470,8 @@ export function SlotOptionsSheet({ applySlotOption, deleteSlot, fixedPriceEditin
               </button>
               {surchargeEditing && (
                 <div style={{display:"flex",gap:6,padding:"2px 2px 6px"}}>
-                  {(settings.surcharges || []).map(amt=>{
+                  {!(settings.surcharges || []).length && <span style={{fontSize:12.5,color:TEXT_DIM,padding:"4px 10px"}}>Додайте суми в налаштуваннях, розділ «Надбавки»</span>}
+                  {(settings.surcharges || []).filter(a => a > 0).map(amt=>{
                     const _isActive = _so.slot?.surcharge === amt;
                     return (
                       <button key={amt} onClick={()=>{ applySlotOption(_so.dateStr, fmtTime(_soSelMin), amt); setSurchargeEditing(false); }} style={{
@@ -491,7 +494,7 @@ export function SlotOptionsSheet({ applySlotOption, deleteSlot, fixedPriceEditin
               )}
               {/* Заблокувати / Розблокувати слот */}
               <button onClick={()=>{
-                toggleSlotFree(_so.dateStr, fmtTime(_soSelMin), _so.slot);
+                toggleSlotFree(_so.dateStr, fmtTime(_soSelMin));
                 _closeSO();
               }} style={{
                 width:"100%",padding:"13px 14px",border:"none",cursor:"pointer",
@@ -791,7 +794,7 @@ export function PersonalEventSheet({ deletePersonalEvent, peEditDate, peEditDur,
                 background:"transparent",color:DIM,fontSize:14,fontWeight:800,
               }}>Скасувати</button>
             <button
-              disabled={!peEditTitle.trim()}
+              disabled={!peEditTitle.trim() || !peEditDate}
               onClick={savePersonalEventEdit}
               style={{
                 padding:"12px 8px",borderRadius:14,border:"none",cursor:"pointer",fontFamily:"inherit",

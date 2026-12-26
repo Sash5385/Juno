@@ -4,7 +4,7 @@ import { durHoursText, plural, VISITS } from "../units.js";
 import { MetalIcon } from "../MetalIcon";
 import { createPortal } from "react-dom";
 import { onValue, update, push, remove, get } from "firebase/database";
-import { iRef, auth, getCurrentIid, getUserBookings, loadBookingsArchive } from "../firebase";
+import { iRef, auth, getUserBookings, loadBookingsArchive, isMasterSession } from "../firebase";
 import { deleteAccountRequest } from "../deleteAccountApi";
 
 import { ThemeContext } from "../theme.js";
@@ -15,6 +15,8 @@ import { useConfirm } from "../ConfirmModal";
 import { normPackages, normPackageTemplates, buildClientPackage, expiresLabel } from "../packages";
 import { cur as curSym, money } from "../currency";
 import { computeBookingPrice } from "../pricing.js";
+import { useToast } from "../Toast";
+import { DEMO } from "../demo/demoMode";
 import { watchBooking, isCancelledCheck } from "../bookingWatch.js";
 
 const M = ["","Січ","Лют","Бер","Кві","Тра","Чер","Лип","Сер","Вер","Жов","Лис","Гру"];
@@ -224,6 +226,9 @@ function StudentDetailSheet({ settings, s, st, onClose, onUpdate, onDelete, onBl
   const theme = useContext(ThemeContext);
   const { BG_DEEP, SURF_HI, SURFACE, BORDER, TEXT, DIM, FAINT, ACCENT, ACC_HI, GREEN, BLUE, GOLD, RED, SO, SI } = theme;
   const { shade, glow, ink } = useFX();
+  const readOnly = isMasterSession(); // майстер салону картку лише переглядає: зміни дозволені власнику (правила бази)
+  const [toast, toastNode] = useToast();
+  const [pkBusy, setPkBusy] = useState(false);
   const [closing,      setClosing]     = useState(false);
   const [confirm, confirmNode] = useConfirm();
   const [colorOpen, setColorOpen] = useState(false);
@@ -255,7 +260,7 @@ function StudentDetailSheet({ settings, s, st, onClose, onUpdate, onDelete, onBl
         .filter(b => b.date && b.date < today)
         .sort((a, b) => b.date.localeCompare(a.date) || (b.time||'').localeCompare(a.time||''));
       setHistory(list);
-    }).catch(() => setHistory([]))
+    }).catch(() => { setHistory(null); setHistoryOpen(false); toast("Не вдалося завантажити історію", true); })
       .finally(() => setHistoryLoading(false));
   };
 
@@ -291,28 +296,29 @@ function StudentDetailSheet({ settings, s, st, onClose, onUpdate, onDelete, onBl
       setInviteLink(`https://aldemi.com.ua/junoclient/auth?i=${encodeURIComponent(slug)}&invite=${inviteRef.key}`);
       setInviteOpen(true);
     } catch (e) {
-      setInviteError("Помилка: " + e.message);
+      console.warn("invite:", e);
+      setInviteError("Не вдалося створити запрошення. Перевірте з'єднання.");
     } finally {
       setInviteGenerating(false);
     }
   };
 
-  // Персональне повідомлення клієнту: пишемо запит у adminPush/{id}, cloud function onAdminPush
-  // читає токен клієнта й шле FCM (плюс внутрішнє сповіщення в NotifTab).
+  // Персональне повідомлення клієнту: templatePush/{uid} — функція onTemplatePush шле push
+  // і зберігає внутрішнє сповіщення (вкладка «Події» клієнта).
   const sendPushToStudent = async () => {
     if (!pushBody.trim() || pushSending) return;
     setPushSending(true); setPushError(null);
     try {
-      await push(iRef( "adminPush"), {
-        uid: s.id,
+      await push(iRef(`templatePush/${s.id}`), {
         title: pushTitle.trim() || "Повідомлення",
         body: pushBody.trim(),
-        createdAt: Date.now(),
+        ts: Date.now(),
       });
       setPushSent(true);
       setPushBody("");
     } catch (e) {
-      setPushError("Помилка: " + e.message);
+      console.warn("push:", e);
+      setPushError("Не вдалося надіслати. Перевірте з'єднання.");
     } finally {
       setPushSending(false);
     }
@@ -326,9 +332,18 @@ function StudentDetailSheet({ settings, s, st, onClose, onUpdate, onDelete, onBl
 
   const _close = () => setClosing(true);
   useBackClose(true, _close);
+  // Пакет: кнопка заблокована на час запису (подвійний тап додавав два), помилку показуємо
+  const addPackage = async (t) => {
+    if (pkBusy) return;
+    setPkBusy(true);
+    const pk = buildClientPackage(t);
+    try { await update(iRef(`users/${s.id}/packages/${pk.id}`), pk); } catch { toast("Не вдалося зберегти", true); }
+    setPkBusy(false);
+  };
 
   return (
     <>
+      {toastNode}
       <style>{`
         @keyframes _sd-up{from{transform:translateY(100%)}to{transform:translateY(0)}}
         @keyframes _sd-down{from{transform:translateY(0);opacity:1}to{transform:translateY(100%);opacity:0}}
@@ -504,36 +519,36 @@ function StudentDetailSheet({ settings, s, st, onClose, onUpdate, onDelete, onBl
                 </div>
 
                 {/* Зв'язок: 4 рівні кнопки */}
-                <div style={{display:"grid",gridTemplateColumns:"repeat(4,minmax(0,1fr))",gap:6}}>
+                <div style={{display:"grid",gridTemplateColumns:`repeat(${readOnly ? 3 : 4},minmax(0,1fr))`,gap:6}}>
                   <ActBtn icon={ICONS.viber}    label="Viber"    onClick={()=>{window.location.href=`viber://chat?number=%2B${phone}`;}} color="#7c5cf0"/>
                   <ActBtn icon={ICONS.telegram} label="Telegram" onClick={()=>{window.open(`https://t.me/+${phone}`,"_blank");}} color="#2aa3e0"/>
                   <ActBtn icon={ICONS.chat}     label="Чат"      onClick={()=>{openChatWith(s.id);_close();}} color={BLUE}/>
-                  <ActBtn icon={ICONS.bell}     label="Push" onClick={()=>{setPushOpen(true);setPushSent(false);setPushError(null);}} color={GOLD}/>
+                  {!readOnly && <ActBtn icon={ICONS.bell}     label="Push" onClick={()=>{setPushOpen(true);setPushSent(false);setPushError(null);}} color={GOLD}/>}
                 </div>
                 {/* Головне: 3 рівні кнопки, «Записати» — акцентна */}
-                <div style={{display:"grid",gridTemplateColumns:"repeat(3,minmax(0,1fr))",gap:6}}>
+                <div style={{display:"grid",gridTemplateColumns:`repeat(${readOnly ? 2 : 3},minmax(0,1fr))`,gap:6}}>
                   <button className="act-btn" onClick={()=>{bookFor(s.id);_close();}} disabled={s.blocked} style={{
                     background:s.blocked?SURF_HI:`linear-gradient(145deg,${ACC_HI},${ACCENT})`,boxShadow:SO,cursor:s.blocked?"default":"pointer"}}>
                     <MetalIcon name="calendar" size={20}/><span style={{color:s.blocked?DIM:"#fff"}}>Записати</span>
                   </button>
                   <ActBtn icon={ICONS.history}  label="Історія"   onClick={toggleHistory}/>
-                  <ActBtn icon={ICONS.link}     label="Запросити" onClick={generateInvite}/>
+                  {!readOnly && <ActBtn icon={ICONS.link}     label="Запросити" onClick={generateInvite}/>}
                 </div>
                </div>
 
                <div className="stu-det-col">
                 {/* Нотатки — завжди видно */}
-                <button onClick={()=>setEditMode(true)} style={{background:glow(0.04),border:`1px solid ${BORDER}`,borderRadius:12,display:"flex",alignItems:"flex-start",gap:9,padding:"10px 12px",textAlign:"left",cursor:"pointer",fontFamily:"inherit",width:"100%"}}>
+                <button onClick={()=>setEditMode(true)} disabled={readOnly} style={{background:glow(0.04),border:`1px solid ${BORDER}`,borderRadius:12,display:"flex",alignItems:"flex-start",gap:9,padding:"10px 12px",textAlign:"left",cursor:"pointer",fontFamily:"inherit",width:"100%"}}>
                   <MetalIcon name="note" size={20}/>
                   <span style={{flex:1,minWidth:0}}>
                     <span style={{display:"block",fontSize:11,fontWeight:700,letterSpacing:1,textTransform:"uppercase",color:FAINT,marginBottom:2}}>Нотатки</span>
-                    <span style={{display:"block",fontSize:12.5,color:s.notes?TEXT:DIM,lineHeight:1.45,overflowWrap:"anywhere"}}>{s.notes || "Додати нотатку: побажання, алергії, деталі…"}</span>
+                    <span style={{display:"block",fontSize:12.5,color:s.notes?TEXT:DIM,lineHeight:1.45,overflowWrap:"anywhere"}}>{s.notes || (readOnly ? "—" : "Додати нотатку: побажання, алергії, деталі…")}</span>
                   </span>
                 </button>
 
                 {/* Налаштування — одна картка-список */}
                 <div style={{background:glow(0.04),border:`1px solid ${BORDER}`,borderRadius:12,overflow:"hidden"}}>
-                  <div onClick={()=>onUpdate(s.id,{isVip:!s.isVip})} role="switch" aria-checked={!!s.isVip} style={{display:"flex",alignItems:"center",gap:10,padding:"10px 12px",cursor:"pointer"}}>
+                  <div onClick={readOnly ? undefined : ()=>onUpdate(s.id,{isVip:!s.isVip})} role="switch" aria-checked={!!s.isVip} style={{display:"flex",alignItems:"center",gap:10,padding:"10px 12px",cursor:"pointer"}}>
                     <MetalIcon name="crown" size={22}/>
                     <div style={{flex:1,minWidth:0}}>
                       <div style={{fontSize:12.5,fontWeight:700,color:s.isVip?"#c084fc":TEXT}}>VIP клієнт</div>
@@ -543,10 +558,10 @@ function StudentDetailSheet({ settings, s, st, onClose, onUpdate, onDelete, onBl
                       <div style={{position:"absolute",top:2,left:s.isVip?18:2,width:16,height:16,borderRadius:8,background:"#fff",transition:"left .2s"}}/>
                     </div>
                   </div>
-                  <div onClick={()=>setColorOpen(true)} style={{display:"flex",alignItems:"center",gap:10,padding:"10px 12px",cursor:"pointer",borderTop:`1px solid ${BORDER}`}}>
+                  <div onClick={readOnly ? undefined : ()=>setColorOpen(true)} style={{display:"flex",alignItems:"center",gap:10,padding:"10px 12px",cursor:"pointer",borderTop:`1px solid ${BORDER}`}}>
                     <span style={{width:22,height:22,borderRadius:"50%",flexShrink:0,background:slotColor||"transparent",border:slotColor?"none":`1.5px dashed ${DIM}`}}/>
                     <div style={{flex:1,fontSize:12.5,fontWeight:700,color:TEXT}}>Колір у розкладі</div>
-                    <span style={{fontSize:12,color:DIM}}>{slotColor ? "свій" : autoColors ? "автоматично" : "—"} ›</span>
+                    <span style={{fontSize:12,color:DIM}}>{slotColor ? "свій" : autoColors ? "автоматично" : "—"}{readOnly ? "" : " ›"}</span>
                   </div>
                   {s.createdAt && (() => { const d = new Date(s.createdAt); return (
                     <div style={{display:"flex",alignItems:"center",gap:10,padding:"10px 12px",borderTop:`1px solid ${BORDER}`}}>
@@ -602,13 +617,13 @@ function StudentDetailSheet({ settings, s, st, onClose, onUpdate, onDelete, onBl
                             <b style={{color:TEXT,fontWeight:700}}>{p.name}</b>: {p.left} з {p.total}
                             <span style={{color:FAINT}}> · {expiresLabel(p)}</span>
                           </div>
-                          <button onClick={async()=>{ if (await confirm({ title:`Видалити пакет «${p.name}»?`, text:`Залишок ${p.left} з ${p.total} буде втрачено.`, okLabel:"Видалити", danger:true })) remove(iRef(`users/${s.id}/packages/${p.id}`)).catch(()=>{}); }} aria-label="Видалити пакет" style={{background:"none",border:"none",cursor:"pointer",color:"rgba(248,113,113,0.85)",fontSize:18,lineHeight:1,padding:"0 4px"}}>×</button>
+                          {!readOnly && <button onClick={async()=>{ if (await confirm({ title:`Видалити пакет «${p.name}»?`, text:`Залишок ${p.left} з ${p.total} буде втрачено.`, okLabel:"Видалити", danger:true })) remove(iRef(`users/${s.id}/packages/${p.id}`)).catch(()=>toast("Не вдалося видалити", true)); }} aria-label="Видалити пакет" style={{background:"none",border:"none",cursor:"pointer",color:"rgba(248,113,113,0.85)",fontSize:18,lineHeight:1,padding:"0 4px"}}>×</button>}
                         </div>
                       ))}
-                      {tpls.length > 0 ? (
+                      {readOnly ? null : tpls.length > 0 ? (
                         <div style={{display:"flex",flexWrap:"wrap",gap:6,marginTop:6}}>
                           {tpls.map(t => (
-                            <button key={t.id} onClick={()=>{ const pk = buildClientPackage(t); update(iRef(`users/${s.id}/packages/${pk.id}`), pk).catch(()=>{}); }} style={{padding:"6px 10px",borderRadius:8,border:`1px dashed ${GREEN}`,background:"transparent",color:GREEN,fontSize:11,fontWeight:700,cursor:"pointer",fontFamily:"inherit"}}>{`+ Пакет «${t.name}»`}</button>
+                            <button key={t.id} disabled={pkBusy} onClick={()=>addPackage(t)} style={{padding:"6px 10px",borderRadius:8,border:`1px dashed ${GREEN}`,background:"transparent",color:GREEN,fontSize:11,fontWeight:700,cursor:"pointer",fontFamily:"inherit"}}>{`+ Пакет «${t.name}»`}</button>
                           ))}
                         </div>
                       ) : (
@@ -630,7 +645,7 @@ function StudentDetailSheet({ settings, s, st, onClose, onUpdate, onDelete, onBl
                </div>
 
                 {/* Керування: редагувати / заблокувати — порівну; видалити — окремо (ПК — три в ряд) */}
-               <div className="stu-det-foot">
+               {!readOnly && <div className="stu-det-foot">
                 <div className="stu-det-btns" style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:6,marginTop:2}}>
                   <button onClick={()=>setEditMode(true)} style={{minHeight:42,borderRadius:11,border:`1px solid ${BORDER}`,background:glow(0.04),color:TEXT,fontFamily:"inherit",fontSize:13,fontWeight:700,cursor:"pointer"}}>Редагувати</button>
                   <button onClick={async()=>{ if (s.blocked || await confirm({ title:"Заблокувати клієнта?", text:`${s.name} не зможе записуватись, а майбутні записи буде скасовано.`, okLabel:"Заблокувати", danger:true, icon:"ban" })) onBlock(s.id); }} style={{minHeight:42,borderRadius:11,border:`1px solid ${s.blocked?"rgba(74,222,128,0.35)":"rgba(239,68,68,0.3)"}`,background:"transparent",color:s.blocked?GREEN:"#f87171",fontFamily:"inherit",fontSize:13,fontWeight:700,cursor:"pointer"}}>{s.blocked ? "Розблокувати" : "Заблокувати"}</button>
@@ -640,7 +655,7 @@ function StudentDetailSheet({ settings, s, st, onClose, onUpdate, onDelete, onBl
                   cursor:"pointer",background:"transparent",color:"#fca5a5",
                   fontSize:12.5,fontWeight:700,fontFamily:"inherit",
                 }}>Видалити клієнта</button>
-               </div>
+               </div>}
               </div>
             )}
           </div>
@@ -747,13 +762,16 @@ export default function StudentsView({ studentJump, onStudentJumpHandled, bookin
   const [showNew,      setShowNew]      = useState(false);
   const [autoOpenHistory, setAutoOpenHistory] = useState(false);
   useBackClose(showNew, () => setShowNew(false));
+  const [toast, toastNode] = useToast();
+  const readOnly = isMasterSession();
   // Кнопка «+» у нижньому меню (режим «Новий клієнт»): відкрити форму нового клієнта
   useEffect(() => {
+    if (overlayOnly || readOnly) return undefined; // схована копія (картка поверх розкладу) форму не малює — подію не перехоплює
     const open = () => { window.__junoPendingNewStudent = 0; setShowNew(true); };
     if (window.__junoPendingNewStudent && Date.now() - window.__junoPendingNewStudent < 4000) open();
     window.addEventListener("juno:newStudent", open);
     return () => window.removeEventListener("juno:newStudent", open);
-  }, []);
+  }, [overlayOnly, readOnly]);
 
   // Перехід із модалки запису в розкладі ("Профіль"/"Історія") — відкриваємо
   // картку клієнта, щойно список клієнтів завантажений
@@ -791,11 +809,13 @@ export default function StudentsView({ studentJump, onStudentJumpHandled, bookin
     return unsub;
   }, []);
 
-  const block = id => {
+  const block = async id => {
     const s=students.find(x=>x.id===id); if(!s) return;
     const next=!s.blocked;
     setStudents(ss=>ss.map(x=>x.id===id?{...x,blocked:next}:x));
-    update(iRef(`users/${id}`),{blocked:next}).catch(()=>{});
+    // Записи скасовуємо лише після того, як блокування справді збережено
+    try { await update(iRef(`users/${id}`),{blocked:next}); }
+    catch { setStudents(ss=>ss.map(x=>x.id===id?{...x,blocked:!next}:x)); toast("Не вдалося зберегти", true); return; }
     if (next) {
       // Блокування — скасовуємо всі майбутні незавершені записи клієнта і
       // прибираємо його з активних черг, щоб він не отримав слот в обхід.
@@ -825,23 +845,27 @@ export default function StudentsView({ studentJump, onStudentJumpHandled, bookin
     // Ім'я/телефон/тип показуються з profile/* (його пише й сам клієнт) — дублюємо туди, інакше правка майстра «не зберігається»
     const prof = {};
     ["name","phone","type"].forEach(k => { if (patch[k] !== undefined) prof[`profile/${k}`] = patch[k]; });
-    update(iRef(`users/${id}`),{...patch, ...prof}).catch(()=>{});
+    update(iRef(`users/${id}`),{...patch, ...prof}).catch(()=>toast("Не вдалося зберегти", true));
   };
   // Повне видалення клієнта на сервері: скасовує майбутні записи (слоти звільняються), прибирає записи, чат, сповіщення, черги
   const deleteStudent = id => {
+    const was = students.find(x=>x.id===id);
     setStudents(ss=>ss.filter(x=>x.id!==id));
-    // через then: без авторизації (демо) помилка йде в catch → локальне видалення, а не падіння сторінки
-    Promise.resolve().then(() => deleteAccountRequest({ type:"student", iid:auth.currentUser.uid, uid:id }))
-      .catch(() => remove(iRef(`users/${id}`)).catch(()=>{}));
+    if (DEMO || !auth.currentUser) { remove(iRef(`users/${id}`)).catch(()=>{}); return; } // демо — сервера немає
+    // Збій: картку повертаємо, інакше записи й чат лишились би без клієнта, а повторити вже нема звідки
+    deleteAccountRequest({ type:"student", iid:auth.currentUser.uid, uid:id }).catch(() => {
+      if (was) setStudents(ss => ss.some(x=>x.id===id) ? ss : [...ss, was]);
+      toast("Не вдалося видалити клієнта. Спробуйте ще раз.", true);
+    });
   };
   const createStudent = async (data) => {
-    await push(iRef("users"),{
+    try { await push(iRef("users"),{
       name:data.name.trim(), phone:data.phone.trim(), type:data.type,
       discount:Number(data.discount)||0, notes:data.notes.trim(), blocked:false,
-      isVip:data.isVip||false, hours:0,
+      isVip:data.isVip||false, noIntervalLimit:!!data.noIntervalLimit, hours:0,
       ...(data.customPrice ? {customPrice:Number(data.customPrice)} : {}),
-      createdAt:Date.now(),
-    });
+      createdAt:Date.now(), createdBy:"admin",
+    }); } catch { toast("Не вдалося зберегти", true); return; }
     setShowNew(false);
   };
 
@@ -909,6 +933,7 @@ export default function StudentsView({ studentJump, onStudentJumpHandled, bookin
 
   if (overlayOnly) return (
     <>
+      {toastNode}
       <style>{css}</style>
       {/* Student detail sheet */}
       {liveDetail && createPortal(
@@ -916,7 +941,7 @@ export default function StudentsView({ studentJump, onStudentJumpHandled, bookin
           settings={settings}
           s={liveDetail}
           st={cStats[liveDetail.id]}
-          onClose={()=>setDetailStudent(null)}
+          onClose={()=>{setDetailStudent(null);setAutoOpenHistory(false);}}
           onUpdate={updateStudent}
           onDelete={deleteStudent}
           onBlock={block}
@@ -933,6 +958,7 @@ export default function StudentsView({ studentJump, onStudentJumpHandled, bookin
   return (
     <>
       <UICss/>
+      {toastNode}
       <style>{css + "@media (max-width:359px){.sc-stats{display:none!important}}"}</style>
       <div style={{display:"flex",flexDirection:"column",gap:8,fontFamily:"ui-sans-serif,-apple-system,system-ui,sans-serif",color:TEXT}}>
 
@@ -966,15 +992,15 @@ export default function StudentsView({ studentJump, onStudentJumpHandled, bookin
         })()}
 
         {/* Кількість · сортування · додати */}
-        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:6}}>
+        <div style={{display:"grid",gridTemplateColumns:readOnly?"1fr":"1fr 1fr",gap:6}}>
           <label style={{display:"flex",minWidth:0,position:"relative"}} aria-label="Сортування">
             <span aria-hidden style={{position:"absolute",left:10,top:"50%",transform:"translateY(-50%)",fontSize:14,color:DIM,pointerEvents:"none"}}>⇅</span>
             <select value={sortMode} onChange={e=>setSortMode(e.target.value)} style={{width:"100%",minWidth:0,height:38,borderRadius:12,border:`1px solid ${BORDER}`,background:SURFACE,color:TEXT,fontFamily:"inherit",fontSize:12.5,fontWeight:700,padding:"0 8px 0 28px",colorScheme:"dark"}}>
               {[["name","Алфавіт"],["lastBooking","Останні записи"],["createdAt","Реєстрація"],["lessons","К-сть записів"]].map(([k,l])=><option key={k} value={k}>{l}</option>)}
             </select>
           </label>
-          <button onClick={()=>setShowNew(true)} aria-label="Додати клієнта" style={{height:38,padding:"0 12px",borderRadius:12,border:"none",cursor:"pointer",fontFamily:"inherit",fontSize:12.5,fontWeight:800,
-            background:`linear-gradient(145deg,${ACC_HI},${ACCENT})`,color:BTN_TX||"#fff"}}>+ Клієнт</button>
+          {!readOnly && <button onClick={()=>setShowNew(true)} aria-label="Додати клієнта" style={{height:38,padding:"0 12px",borderRadius:12,border:"none",cursor:"pointer",fontFamily:"inherit",fontSize:12.5,fontWeight:800,
+            background:`linear-gradient(145deg,${ACC_HI},${ACCENT})`,color:BTN_TX||"#fff"}}>+ Клієнт</button>}
         </div>
 
         <div className="pc-grid">
@@ -1031,7 +1057,7 @@ export default function StudentsView({ studentJump, onStudentJumpHandled, bookin
           settings={settings}
           s={liveDetail}
           st={cStats[liveDetail.id]}
-          onClose={()=>setDetailStudent(null)}
+          onClose={()=>{setDetailStudent(null);setAutoOpenHistory(false);}}
           onUpdate={updateStudent}
           onDelete={deleteStudent}
           onBlock={block}

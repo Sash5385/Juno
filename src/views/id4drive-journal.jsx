@@ -47,6 +47,7 @@ function formatTime(ts) {
   return `${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
+const dayKey = ts => { const d = new Date(ts); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; };
 function buildDayGroups(events) {
   const today     = new Date();
   const yesterday = new Date(today); yesterday.setDate(today.getDate() - 1);
@@ -79,7 +80,7 @@ function buildStudentEvents(data) {
     if (!ts) return;
     const name = u.profile?.name || u.name || "Новий клієнт";
     const phone = u.profile?.phone || u.phone || "";
-    evs.push({ id: `${uid}_reg`, type: "new_student", ts, name, slot: phone, uid, by: "client" });
+    evs.push({ id: `${uid}_reg`, type: "new_student", ts, name, slot: phone, uid, by: u.createdBy === "admin" || uid.startsWith("guest_") || uid.startsWith("-") ? "admin" : "client" }); // «-…» і «guest_…» — картки, створені майстром
   });
   return evs;
 }
@@ -261,7 +262,7 @@ export default function JournalView({ onViewStudent, navTo } = {}) {
     const unsub = onValue(iRef( "bookings"), snap => {
       setBookingsRaw(snap.val());
     });
-    return unsub;
+    return () => { unsub(); setJournalReadAt(); }; // події, що надійшли при відкритому журналі, теж прочитані
   }, []);
 
   useEffect(() => {
@@ -297,12 +298,16 @@ export default function JournalView({ onViewStudent, navTo } = {}) {
     if (showMonthCal || !pendingJump) return;
     const target = pendingJump;
     setPendingJump(null);
-    requestAnimationFrame(() => {
+    // Фільтри вже скинуто (jumpToDate); подій до обраного дня може бути більше за показані 50
+    const last = events.filter(e => dayKey(e.ts) >= target).length;
+    if (last > 50) setShown(last);
+    requestAnimationFrame(() => requestAnimationFrame(() => {
       const el = document.getElementById(`jgroup-${target}`);
       if (el) el.scrollIntoView({ behavior: "smooth", block: "start" });
-    });
+    }));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showMonthCal, pendingJump]);
-  const jumpToDate = (dateStr) => setPendingJump(dateStr);
+  const jumpToDate = (dateStr) => { setPeriod("all"); setSection("all"); setTypeFilter("all"); setMasterFilter(""); setQ(""); setPendingJump(dateStr); };
 
   // Салон: фільтр по майстру стосується лише подій записів (клієнти спільні)
   const byMaster    = isSalonJ && masterFilter ? events.filter(e => e.type === "new_student" || e.mid === masterFilter) : events;
@@ -469,6 +474,7 @@ export default function JournalView({ onViewStudent, navTo } = {}) {
         <MonthCalendarSheet
           key={calOpenKey}
           bookings={calBookings}
+          unit="count"
           onClose={()=>setShowMonthCal(false)}
           onPickDate={(dateStr)=>{ jumpToDate(dateStr); }}
         />

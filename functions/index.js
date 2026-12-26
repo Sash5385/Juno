@@ -83,6 +83,7 @@ exports.passkey = accounts.passkey;
 exports.deleteAccount = accounts.deleteAccount;
 exports.limitSlugs = accounts.limitSlugs;
 exports.limitSalons = accounts.limitSalons;
+exports.onTelegramUnlink = accounts.onTelegramUnlink;
 
 const calendar = require("./src/calendar");
 exports.calendarFeed = calendar.calendarFeed;

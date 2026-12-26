@@ -17,7 +17,14 @@ const mkRef = (p = "") => ({
   set: async (v) => setAt(p, v),
   remove: async () => setAt(p, null),
   update: async (u) => { for (const [k, v] of Object.entries(u)) setAt(`${p}/${k}`, v); },
-  transaction: async (fn) => { const cur = getAt(p); const next = fn(cur === undefined ? null : JSON.parse(JSON.stringify(cur))); if (next === undefined) return { committed: false }; setAt(p, next); return { committed: true }; },
+  // Як справжній SDK: перший виклик — з null (кешу немає); undefined на ньому скасовує транзакцію без звірки з сервером
+  transaction: async (fn) => {
+    const snap = () => ({ val: () => { const v = getAt(p); return v === undefined ? null : v; }, exists: () => getAt(p) !== undefined });
+    if (fn(null) === undefined) return { committed: false, snapshot: { val: () => null, exists: () => false } };
+    const cur = getAt(p); const next = fn(cur === undefined ? null : JSON.parse(JSON.stringify(cur)));
+    if (next === undefined) return { committed: false, snapshot: snap() };
+    setAt(p, next); return { committed: true, snapshot: snap() };
+  },
   orderByChild: (k) => ({ endAt: (max) => ({ limitToFirst: () => ({ get: async () => {
     const v = Object.fromEntries(Object.entries(getAt(p) || {}).filter(([, x]) => (x?.[k] ?? 0) <= max));
     return { val: () => v, exists: () => Object.keys(v).length > 0 };
@@ -145,7 +152,9 @@ test("telegram: вхід через бота", async () => {
   r = await post({ action: "poll", code });
   assert.equal(r.body.token, "TOKEN:tg_4242");
   assert.equal(r.body.name, "Олена");
-  // Код одноразовий
+  // Відповідь загубилась — той самий код ще хвилину віддає вхід; далі згорає
+  assert.equal((await post({ action: "poll", code })).body.token, "TOKEN:tg_4242");
+  setAt(`tg_logins/${code}/usedAt`, Date.now() - 61000);
   assert.equal((await post({ action: "poll", code })).code, 410);
 
   // Прострочений код і чужий формат

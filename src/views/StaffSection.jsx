@@ -67,7 +67,7 @@ export default function StaffSection({ settings, upd }) {
     await set(ref(db, `workspace_invites/${token}`), { iid: uid, expiresAt: Date.now() + WS_INVITE_DAYS * 86400000 });
     setInvite(token);
   });
-  const copy = () => { navigator.clipboard?.writeText(workspaceInviteUrl(invite)).catch(() => {}); setCopied(true); setTimeout(() => setCopied(false), 1500); };
+  const copy = () => { (navigator.clipboard ? navigator.clipboard.writeText(workspaceInviteUrl(invite)) : Promise.reject()).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }, () => setMsg("Не вдалося скопіювати. Виділіть посилання й скопіюйте вручну.")); };
 
   const saveEdit = () => run(async () => {
     const name = edit.name.trim().slice(0, 60);
@@ -90,8 +90,12 @@ export default function StaffSection({ settings, upd }) {
     const ok = await confirm({ title: `Прибрати «${m.name}»?`, text: "Майстер більше не зможе входити в салон. Його запис у складі буде видалено.", okLabel: "Прибрати", danger: true });
     if (!ok) return;
     await run(async () => {
+      // Запрошення теж прибираємо: за ним майстер міг би сам повернутися в салон
+      const tok = (await get(iRef(`staff/${m.id}/inviteToken`)).catch(() => null))?.val();
+      if (tok) await remove(ref(db, `workspace_invites/${tok}`)).catch(() => {});
       await remove(ref(db, `staff_index/${m.id}`)).catch(() => {});
       await remove(iRef(`staff/${m.id}`));
+      await remove(iRef(`staffTokens/${m.id}`)).catch(() => {}); // push про салон більше не надходять
     });
   };
 
@@ -163,6 +167,7 @@ export default function StaffSection({ settings, upd }) {
           <div style={{ fontSize: 12.5, color: TEXT, wordBreak: "break-all", lineHeight: 1.45 }}>{workspaceInviteUrl(invite)}</div>
           <button onClick={copy} style={{ ...btn(true), width: "100%", marginTop: 10 }}>{copied ? "✓ Скопійовано" : "Скопіювати посилання"}</button>
           <div style={{ fontSize: 11.5, color: FAINT, marginTop: 8, lineHeight: 1.45 }}>Надішліть посилання майстру. Воно діє {WS_INVITE_DAYS} днів. Майстер відкриє його, зареєструється або увійде й приєднається до салону.</div>
+          <button disabled={busy} onClick={makeInvite} style={{ ...btn(false), width: "100%", marginTop: 10 }}>Ще одне запрошення</button>
         </div>
       ) : (
         <button disabled={busy} onClick={makeInvite} style={{ ...btn(true), width: "100%" }}>Створити запрошення</button>

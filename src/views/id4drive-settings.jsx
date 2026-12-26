@@ -3,7 +3,7 @@ import { durHoursText, minutesText, plural, HOURS } from "../units.js";
 import { MetalIcon } from "../MetalIcon";
 import { tr } from "../i18n";
 import { TAG_COLORS, TAG_ICONS, DEFAULT_TAGS, AUTO_TAG_IDS, normalizeTags } from "../tags";
-import { FIELD_TYPES, MAX_FIELDS } from "../intake";
+import { FIELD_TYPES, MAX_FIELDS, MAX_OPTIONS } from "../intake";
 import { MAX_TEMPLATES } from "../packages";
 import SalonSection from "./SalonSection";
 import StaffSection from "./StaffSection";
@@ -23,7 +23,8 @@ import { skipAutoPasskeyOnce } from "../passkeys";
 import { deleteAccountRequest } from "../deleteAccountApi";
 import { UI_SCALES, readUiScale, setUiScale } from "../uiScale.js";
 import { TAB_IDS, TAB_ICON, NAV_PRIMARY_MAX, navPrimaryOf, navVisibleOf, navPlusOf, NAV_ACCENTS, navAccentOf, useNavLocal, writeNavLocal, pickNav } from "../navTabs";
-import { iRef, iStorageRef, iGalleryStorageRef, auth } from "../firebase";
+import { iRef, iStorageRef, iGalleryStorageRef, auth, dropAdminPush } from "../firebase";
+import { getRetry } from "../getRetry";
 import { LangContext } from "../App";
 import { ThemeContext } from "../theme.js";
 import { UICss, useFX, ScrollChips, Hint } from "../ui";
@@ -133,7 +134,25 @@ function SmallToggle({ on, onChange, color }) {
   );
 }
 
-export function NumInput({ value, onChange, min=0, max=999, suffix="", step=1, compact }) {
+// Число можна вписати (крок −/+ незручний для великих цін); зберігаємо, коли поле залишили
+function NumTyped({ value, onChange, min, max, suffix, style }) {
+  const [txt, setTxt] = useState(null); // null — не редагується
+  const commit = () => {
+    if (txt === null) return;
+    const n = Math.round(Number(txt.replace(",", ".")));
+    if (txt.trim() !== "" && Number.isFinite(n)) onChange(Math.min(max, Math.max(min, n)));
+    setTxt(null);
+  };
+  return (
+    <span style={{...style,display:"inline-flex",alignItems:"baseline",justifyContent:"center"}}>
+      <input inputMode="numeric" value={txt ?? String(value)} onFocus={e=>{setTxt(String(value));e.target.select();}} onChange={e=>setTxt(e.target.value.replace(/[^\d.,]/g,""))}
+        onBlur={commit} onKeyDown={e=>{if(e.key==="Enter")e.target.blur();}}
+        style={{width:`${Math.max(2,(txt ?? String(value)).length)+0.5}ch`,background:"transparent",border:"none",outline:"none",color:"inherit",font:"inherit",textAlign:"right",padding:0}}/>{suffix}
+    </span>
+  );
+}
+
+export function NumInput({ value, onChange, min=0, max=999, suffix="", step=1, compact, input }) {
   const { BG_DEEP, SURF_HI, SURFACE, TEXT, SO, SI, FOG, ACC_HI } = useContext(ThemeContext);
   const bs = compact ? 22 : 26;
   if (FOG) {
@@ -141,7 +160,8 @@ export function NumInput({ value, onChange, min=0, max=999, suffix="", step=1, c
     return (
       <div style={{display:"flex",alignItems:"center",background:SURF_HI,borderRadius:14}}>
         <button onClick={()=>onChange(Math.max(min,value-step))} aria-label="Зменшити" style={fb}>−</button>
-        <span style={{fontSize:14,fontWeight:700,color:TEXT,minWidth:54,textAlign:"center"}}>{value}{suffix}</span>
+        {input ? <NumTyped value={value} onChange={onChange} min={min} max={max} suffix={suffix} style={{fontSize:14,fontWeight:700,color:TEXT,minWidth:54}}/>
+          : <span style={{fontSize:14,fontWeight:700,color:TEXT,minWidth:54,textAlign:"center"}}>{value}{suffix}</span>}
         <button onClick={()=>onChange(Math.min(max,value+step))} aria-label="Збільшити" style={fb}>+</button>
       </div>
     );
@@ -153,9 +173,10 @@ export function NumInput({ value, onChange, min=0, max=999, suffix="", step=1, c
         background:`linear-gradient(145deg,${SURF_HI},${SURFACE})`,color:TEXT,fontSize:compact?12:14,
         display:"flex",alignItems:"center",justifyContent:"center",flexShrink:0,boxShadow:SO,
       }}>−</button>
-      <span style={{fontSize:compact?11:13,fontWeight:700,color:TEXT,minWidth:compact?26:32,textAlign:"center"}}>
+      {input ? <NumTyped value={value} onChange={onChange} min={min} max={max} suffix={suffix} style={{fontSize:13,fontWeight:700,color:TEXT,minWidth:32}}/>
+        : <span style={{fontSize:compact?11:13,fontWeight:700,color:TEXT,minWidth:compact?26:32,textAlign:"center"}}>
         {value}{suffix}
-      </span>
+      </span>}
       <button onClick={()=>onChange(Math.min(max,value+step))} aria-label="Збільшити" style={{
         width:bs,height:bs,borderRadius:7,border:"none",cursor:"pointer",
         background:`linear-gradient(145deg,${SURF_HI},${SURFACE})`,color:TEXT,fontSize:compact?12:14,
@@ -244,9 +265,13 @@ function AutoSlotsRunButton() {
   const [msg, setMsg] = useState("");
   const run = () => {
     setState("busy");
-    let answered = false;
-    const done = (r) => {
+    let answered = false, sum = null;
+    const done = (res) => {
       answered = true;
+      // Салон, режим «Усі»: відповідає автовідкриття кожного майстра — показуємо суму
+      if (res?.days != null && sum && !res.error && !res.busy) sum = { days: sum.days + res.days, removed: (sum.removed || 0) + (res.removed || 0) };
+      else if (!sum || !res || res.error) sum = res;
+      const r = sum;
       setMsg(!r ? "Немає відповіді — оновіть сторінку й повторіть" : r.error ? `Помилка: ${r.error}` : r.busy ? "Вже виконується — зачекайте кілька секунд" : r.days || r.removed ? `Готово: оновлено днів — ${r.days}, прибрано вільних слотів — ${r.removed}` : "Усе вже заповнено — нових днів немає");
       setState("msg");
       setTimeout(() => setState("idle"), 6000);
@@ -317,7 +342,7 @@ function NavBarEditor({ settings: accSettings, setSettings: setAccSettings }) {
     navTabs: ord.filter(id => sh.has(id)), navPrimary: ord.filter(id => sh.has(id) && pr.includes(id)) }));
   const move = (i, d) => { const o = [...order]; const j = i + d; if (j < 0 || j >= o.length) return; [o[i], o[j]] = [o[j], o[i]]; save(o, shown, prim); };
   const toggleShow = id => { if (id === "settings") return; const sh = new Set(shown); sh.has(id) ? sh.delete(id) : sh.add(id); save(order, sh, prim); };
-  const togglePrim = id => { if (!shown.has(id)) return; const on = prim.includes(id); if (!on && prim.length >= NAV_PRIMARY_MAX) return; save(order, shown, on ? prim.filter(x => x !== id) : [...prim, id]); };
+  const togglePrim = id => { if (!shown.has(id)) return; const on = prim.includes(id); if (on && prim.length === 1) return; if (!on && prim.length >= NAV_PRIMARY_MAX) return; save(order, shown, on ? prim.filter(x => x !== id) : [...prim, id]); };
   const reset = () => setSettings(s => ({ ...s, navCustom: null, navPlus: null, navAccent: null, navTabs: TAB_IDS.map(t => t.id).filter(id => id !== "queue"), navPrimary: null }));
   const phone = order.filter(id => shown.has(id) && prim.includes(id)).map(id => tl(TAB_IDS.find(t => t.id === id).lk));
   const btn = (dis) => ({ width:30,height:30,borderRadius:8,border:`1px solid ${BORDER}`,background:"rgba(255,255,255,0.05)",color:dis?FAINT:TEXT,cursor:dis?"default":"pointer",fontSize:14,fontFamily:"inherit",padding:0,flexShrink:0,opacity:dis?0.4:1 });
@@ -457,10 +482,9 @@ function daySlotStarts(d) {
   const lS = (d.lunchStart ?? 12) * 60, lE = (d.lunchEnd ?? 13) * 60;
   const useL = !!d.lunchEnabled && lE > lS;
   const out = [];
-  let after = false;
   for (let m = Math.round(d.start * 60); m < Math.round(d.end * 60); m += 60) {
-    if (useL && m < lE && m + 60 > lS) { m = lE - 60; after = true; continue; }
-    if (after && m + 60 > d.end * 60) break;
+    if (useL && m < lE && m + 60 > lS) { m = lE - 60; continue; }
+    if (m + 60 > Math.round(d.end * 60)) break; // як у генераторі: слот, що не вміщається до кінця дня, не створюється
     out.push(m);
   }
   return out;
@@ -478,9 +502,9 @@ export function WeekScheduleEditor({ weekSchedule, updDay, setWeek, step = 30, s
   );
   const day = weekSchedule[sel];
   const lS = day.lunchStart ?? 12, lE = day.lunchEnd ?? 13;
-  const fmt = x => `${String(Math.floor(x)).padStart(2,"0")}:${x % 1 >= 0.5 ? "30" : "00"}`;
+  const fmt = x => { const m = Math.round(x * 60); return `${String(Math.floor(m / 60)).padStart(2,"0")}:${String(m % 60).padStart(2,"0")}`; };
   const fmtHM = durHoursText;
-  const hrs = d => d.enabled ? Math.max(0, d.end - d.start - (d.lunchEnabled ? Math.max(0, (d.lunchEnd ?? 13) - (d.lunchStart ?? 12)) : 0)) : 0;
+  const hrs = d => d.enabled ? Math.max(0, d.end - d.start - (d.lunchEnabled ? Math.max(0, Math.min(d.end, d.lunchEnd ?? 13) - Math.max(d.start, d.lunchStart ?? 12)) : 0)) : 0;
   const total = weekSchedule.reduce((s, d) => s + hrs(d), 0);
   const slots = day.enabled ? daySlotStarts(day) : [];
   const gaps = [];
@@ -837,7 +861,7 @@ function PhotoViewer({ photos, index, onClose }) {
 
 // ─── MAIN ────────────────────────────────────────────────────────
 // Вузли instructors/{iid}, що стираються при повному скиданні. НЕ чіпаємо: license, users (зв'язок з клієнтами), fcmTokens, invites.
-const RESET_PATHS = ["bookings","bookings_archive","remind_idx","remindIdxReady","bookings_by_phone","timeslots","slotBookings","queue","admin_settings","admin_data","chats","chatMeta","chats_m","chatMeta_m","dayNotes","studentColors","reviews","pushTemplates","adminPush","templatePush","push_tasks","pushLog"];
+const RESET_PATHS = ["bookings","bookings_archive","remind_idx","remindIdxReady","bookings_by_phone","timeslots","timeslots_m","slotBookings","slotBookings_m","autoSlotsDone","autoSlotsDone_m","masterClients","queue","admin_settings","admin_data","chats","chatMeta","chats_m","chatMeta_m","dayNotes","studentColors","reviews","pushTemplates","adminPush","templatePush","push_tasks","pushLog"];
 
 export default function SettingsView({ settings, setSettings }) {
   const [confirm, confirmNode] = useConfirm();
@@ -911,9 +935,10 @@ select{color-scheme:dark}
   };
   const copyBookingLink = () => {
     if (!bookingLink) return;
-    navigator.clipboard?.writeText(bookingLink).catch(() => {});
-    setSlugCopied(true);
-    setTimeout(() => setSlugCopied(false), 1500);
+    (navigator.clipboard ? navigator.clipboard.writeText(bookingLink) : Promise.reject()).then(() => {
+      setSlugCopied(true);
+      setTimeout(() => setSlugCopied(false), 1500);
+    }, () => toast("Не вдалося скопіювати. Виділіть посилання й скопіюйте вручну.", true));
   };
 
 
@@ -944,7 +969,7 @@ select{color-scheme:dark}
   const revMasterOf = (rv) => rv.masterId || revOwnerId;
   const shownReviews = revMaster ? reviews.filter(rv => revMasterOf(rv) === revMaster) : reviews;
   const toggleReviewHidden = (review) => {
-    update(iRef( `reviews/${review.uid}/${review.id}`), { status: review.status === "hidden" ? "approved" : "hidden" }).catch(() => {});
+    update(iRef( `reviews/${review.uid}/${review.id}`), { status: review.status === "hidden" ? "approved" : "hidden" }).catch(() => toast("Не вдалося зберегти", true));
   };
 
   // ── профіль майстра (фото, умови, telegram, точка зустрічі) ──
@@ -952,10 +977,19 @@ select{color-scheme:dark}
   // локальна копія admin_settings/profile — вантажимо раз, зберігаємо кнопкою.
   const [profile, setProfile] = useState(null);
   useEffect(() => {
-    get(iRef("admin_settings/profile")).then(snap => setProfile(snap.val() || {})).catch(() => setProfile({}));
+    // Збій мережі — повторюємо, а не показуємо порожній профіль: перша ж правка затерла б фото й тексти
+    let alive = true;
+    getRetry(iRef("admin_settings/profile"), () => alive).then(snap => { if (alive && snap) setProfile(profileRef.current = snap.val() || {}); });
+    return () => { alive = false; };
   }, []);
-  const profileDirtyRef = useRef(false);
-  const updProfile = (k, v) => { profileDirtyRef.current = true; setProfile(p => ({ ...(p || {}), [k]: v })); };
+  const profileRef = useRef(null);      // найсвіжіший профіль (без очікування рендера)
+  const dirtyRef = useRef(new Set());   // змінені поля: пишемо лише їх, щоб стара копія на іншому пристрої не затирала решту
+  const updProfile = (k, v, dirty = true) => {
+    if (!profileRef.current) return; // ще не завантажено
+    if (dirty) dirtyRef.current.add(k);
+    profileRef.current = { ...profileRef.current, [k]: v };
+    setProfile(profileRef.current);
+  };
   const allProfilePhotos = [profile?.photoUrl, ...((profile?.galleryPhotos||[]).map(p=>p.url))].filter(Boolean);
 
   // ── пошук адреси для мітки на карті (Nominatim/OSM — той самий провайдер,
@@ -978,6 +1012,8 @@ select{color-scheme:dark}
 
   const pickAddressSuggestion = (r) => {
     const lat = parseFloat(r.lat), lng = parseFloat(r.lon);
+    clearTimeout(addressDebounceRef.current);
+    addrReqRef.current++;
     updProfile("meetLat", lat);
     updProfile("meetLng", lng);
     updProfile("address", r.display_name);
@@ -990,11 +1026,14 @@ select{color-scheme:dark}
   // Підказки з'являються поки набирають текст (дебаунс 450мс, від 3 символів) —
   // клік по варіанту одразу ставить мітку. Enter/кнопка "Знайти" лишились як
   // запасний варіант, якщо підказки ще не встигли підвантажитись.
+  const addrReqRef = useRef(0); // відповіді попередніх запитів відкидаємо
   const fetchAddressSuggestions = async (q) => {
+    const my = ++addrReqRef.current;
     setAddressSearching(true);
     try {
       const resp = await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=5&accept-language=uk&q=${encodeURIComponent(q)}`);
       const results = await resp.json();
+      if (my !== addrReqRef.current) return;
       setAddressSuggestions(results || []);
       setSuggestionsOpen((results || []).length > 0);
     } catch {
@@ -1007,6 +1046,8 @@ select{color-scheme:dark}
   const onAddressInputChange = (val) => {
     setAddressQuery(val);
     setAddressError(null);
+    setAddressSuggestions([]); // підказки попереднього тексту: Enter не має взяти стару адресу
+    addrReqRef.current++;
     clearTimeout(addressDebounceRef.current);
     const q = val.trim();
     if (q.length < 3) { setAddressSuggestions([]); setSuggestionsOpen(false); return; }
@@ -1016,6 +1057,7 @@ select{color-scheme:dark}
   const searchAddress = async () => {
     const q = addressQuery.trim();
     if (!q || addressSearching) return;
+    clearTimeout(addressDebounceRef.current);
     if (addressSuggestions.length > 0) { pickAddressSuggestion(addressSuggestions[0]); return; }
     setAddressSearching(true); setAddressError(null);
     try {
@@ -1034,28 +1076,39 @@ select{color-scheme:dark}
   // адреса під картою на лендингу (Landing.jsx: instructorAddress) теж
   // повинна оновитись, а не лишатись від попереднього пошуку чи порожньою.
   const reverseGeocodeAddress = async (lat, lng) => {
+    const my = ++addrReqRef.current;
     try {
       const resp = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&accept-language=uk&lat=${lat}&lon=${lng}`);
       const data = await resp.json();
-      if (data?.display_name) { updProfile("address", data.display_name); setAddressQuery(data.display_name); }
+      if (data?.display_name && my === addrReqRef.current) { updProfile("address", data.display_name); setAddressQuery(data.display_name); }
     } catch { /* ignore */ }
   };
 
   const [profileSaving, setProfileSaving] = useState(false);
   const [profileSaved, setProfileSaved] = useState(false);
+  const [profileErr, setProfileErr] = useState(false);
+  const savingRef = useRef(false), aliveRef = useRef(true);
   const saveProfile = async () => {
-    if (profileSaving) return;
-    setProfileSaving(true);
-    await update(iRef("admin_settings/profile"), profile || {}).catch(() => {});
-    setProfileSaving(false); setProfileSaved(true);
-    setTimeout(() => setProfileSaved(false), 1500);
+    if (savingRef.current || !dirtyRef.current.size) return; // після поточного запису збережемо й нові зміни (нижче)
+    const keys = [...dirtyRef.current];
+    dirtyRef.current.clear();
+    savingRef.current = true; setProfileSaving(true);
+    let ok = true;
+    await update(iRef("admin_settings/profile"), Object.fromEntries(keys.map(k => [k, profileRef.current[k] ?? null])))
+      .catch(() => { ok = false; keys.forEach(k => dirtyRef.current.add(k)); });
+    savingRef.current = false;
+    if (!aliveRef.current) return;
+    setProfileSaving(false); setProfileErr(!ok); setProfileSaved(ok);
+    if (ok) { setTimeout(() => setProfileSaved(false), 1500); saveProfile(); }
   };
   // Автозбереження профілю: через 1 с після останньої зміни (як і решта налаштувань — без кнопки «Зберегти»)
   useEffect(() => {
-    if (!profileDirtyRef.current || !profile) return;
-    const tm = setTimeout(() => { profileDirtyRef.current = false; saveProfile(); }, 1000);
+    if (!dirtyRef.current.size || !profile) return;
+    const tm = setTimeout(saveProfile, 1000);
     return () => clearTimeout(tm);
   }, [profile]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Пішли з налаштувань раніше, ніж минула секунда, — дописуємо одразу
+  useEffect(() => { aliveRef.current = true; return () => { aliveRef.current = false; saveProfile(); }; }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const [photoUploading, setPhotoUploading] = useState(false);
   const [photoError, setPhotoError] = useState(null);
@@ -1064,7 +1117,7 @@ select{color-scheme:dark}
   const handlePhotoChange = (e) => {
     const file = e.target.files?.[0];
     e.target.value = "";
-    if (!file) return;
+    if (!file || !profileRef.current) return;
     setCropFile({ file, kind: "avatar" });
   };
   const uploadAvatarBlob = async (blob) => {
@@ -1074,8 +1127,8 @@ select{color-scheme:dark}
       await uploadBytes(sref, blob, { contentType: "image/jpeg" });
       const url = await getDownloadURL(sref);
       const withBuster = `${url}${url.includes("?") ? "&" : "?"}v=${Date.now()}`;
-      updProfile("photoUrl", withBuster);
-      await update(iRef("admin_settings/profile"), { photoUrl: withBuster }).catch(() => {});
+      await update(iRef("admin_settings/profile"), { photoUrl: withBuster });
+      updProfile("photoUrl", withBuster, false);
     } catch {
       setPhotoError("Не вдалося завантажити фото. Перевірте з'єднання і спробуйте ще раз.");
     } finally {
@@ -1098,22 +1151,21 @@ select{color-scheme:dark}
   const handleGalleryAdd = (e) => {
     const file = e.target.files?.[0];
     e.target.value = "";
-    if (!file) return;
+    if (!file || !profileRef.current) return;
     if ((profile?.galleryPhotos || []).length >= GALLERY_MAX) return;
     setCropFile({ file, kind: "gallery" });
   };
   const uploadGalleryBlob = async (blob) => {
-    const current = profile?.galleryPhotos || [];
-    if (current.length >= GALLERY_MAX) return;
+    if ((profileRef.current?.galleryPhotos || []).length >= GALLERY_MAX) return;
     setGalleryUploading(true); setGalleryError(null);
     try {
       const name = `${Date.now()}.jpg`;
       const gref = await iGalleryStorageRef(name);
       await uploadBytes(gref, blob, { contentType: "image/jpeg" });
       const url = await getDownloadURL(gref);
-      const next = [...current, { url, name }];
-      updProfile("galleryPhotos", next);
-      await update(iRef("admin_settings/profile"), { galleryPhotos: next }).catch(() => {});
+      const next = [...(profileRef.current?.galleryPhotos || []), { url, name }]; // свіжий список: поки вантажилось, могли видалити інше фото
+      await update(iRef("admin_settings/profile"), { galleryPhotos: next });
+      updProfile("galleryPhotos", next, false);
     } catch {
       setGalleryError("Не вдалося завантажити фото. Перевірте з'єднання і спробуйте ще раз.");
     } finally {
@@ -1121,13 +1173,14 @@ select{color-scheme:dark}
     }
   };
   const handleGalleryDelete = async (name) => {
-    const next = (profile?.galleryPhotos || []).filter(p => p.name !== name);
-    updProfile("galleryPhotos", next);
-    await update(iRef("admin_settings/profile"), { galleryPhotos: next }).catch(() => {});
+    const next = (profileRef.current?.galleryPhotos || []).filter(p => p.name !== name);
+    try { await update(iRef("admin_settings/profile"), { galleryPhotos: next }); }
+    catch { toast("Не вдалося видалити фото", true); return; } // список не змінився — файл лишаємо
+    updProfile("galleryPhotos", next, false);
     try { await deleteObject(await iGalleryStorageRef(name)); } catch { /* ignore */ }
   };
 
-  const [installPrompt, setInstallPrompt] = useState(null);
+  const [installPrompt, setInstallPrompt] = useState(() => window.__junoInstallPrompt || null); // подія приходить один раз, ще до відкриття налаштувань
   const [installed, setInstalled] = useState(false);
   useEffect(() => {
     setInstalled(window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true);
@@ -1366,7 +1419,7 @@ select{color-scheme:dark}
               <NumInput
                 value={amt}
                 onChange={v=>upd("surcharges", (settings.surcharges||[]).map((x,j)=>j===i?v:x))}
-                min={50} max={99999} suffix={curSym()} step={50}
+                min={0} max={99999} suffix={curSym()} step={10}
               />
               <button onClick={()=>upd("surcharges", (settings.surcharges||[]).filter((_,j)=>j!==i))} style={{
                 background:"none",border:"none",cursor:"pointer",
@@ -1436,7 +1489,8 @@ select{color-scheme:dark}
 
       case "packages": {
         const pkgs = Array.isArray(settings.packages) ? settings.packages : [];
-        const svcs = (settings.services || []).filter(sv => !sv.archived);
+        const allSvcs = settings.services || [];
+        const svcs = allSvcs.filter(sv => !sv.archived);
         const setPk = (list) => upd("packages", list);
         const patchPk = (i, p) => setPk(pkgs.map((x, j) => j === i ? { ...x, ...p } : x));
         const box = { padding:"10px 12px", borderRadius:10, border:`1px solid ${BORDER}`, background:"rgba(0,0,0,0.18)", color:TEXT, fontSize:14, fontFamily:"inherit", boxSizing:"border-box", minWidth:0, width:"100%" };
@@ -1459,7 +1513,8 @@ select{color-scheme:dark}
                 </div>
                 <div style={{...lbl,marginTop:9,minHeight:0}}>Діє на послуги {(!pk.serviceIds || !pk.serviceIds.length) && <span style={{textTransform:"none",letterSpacing:0,marginLeft:5}}>— на всі</span>}</div>
                 <div style={{display:"flex",flexWrap:"wrap",gap:6}}>
-                  {svcs.map(sv => { const on = (pk.serviceIds || []).includes(sv.id); return (
+                  {/* Архівна послуга, до якої прив'язано пакет, теж тут — інакше прив'язку не зняти */}
+                  {[...svcs, ...allSvcs.filter(sv => sv.archived && (pk.serviceIds || []).includes(sv.id))].map(sv => { const on = (pk.serviceIds || []).includes(sv.id); return (
                     <button key={sv.id} onClick={()=>patchPk(i,{serviceIds:on?(pk.serviceIds||[]).filter(x=>x!==sv.id):[...(pk.serviceIds||[]),sv.id]})} style={{flex:"1 1 auto",padding:"8px 10px",borderRadius:8,border:"none",cursor:"pointer",fontSize:11,fontWeight:700,fontFamily:"inherit",
                       background:on?`linear-gradient(145deg,${ACC_HI},${ACCENT})`:`linear-gradient(135deg,${SURF_HI},${SURFACE})`,color:on?(BTN_TX||"#fff"):TEXT,boxShadow:SO}}>{on?"✓ ":""}{sv.name}</button>
                   ); })}
@@ -1509,6 +1564,7 @@ select{color-scheme:dark}
                   <input value={f.optionsRaw ?? (Array.isArray(f.options) ? f.options.join(", ") : "")} maxLength={300} placeholder={uk ? "Варіанти через кому: Суха, Жирна, Комбінована" : "Options, comma separated"}
                     onChange={e=>patchField(i,{optionsRaw:e.target.value,options:e.target.value.split(",").map(x=>x.trim()).filter(Boolean)})} style={{...box,marginTop:8}}/>
                 )}
+                {f.type === "select" && (f.options || []).length > MAX_OPTIONS && <div style={{fontSize:11.5,color:RED,marginTop:5}}>{uk ? `Максимум ${MAX_OPTIONS} варіантів, решта не збережеться` : `Max ${MAX_OPTIONS} options`}</div>}
                 <div style={{display:"flex",alignItems:"center",gap:8,marginTop:8}}>
                   <Toggle color={f.required ? GREEN : DIM} on={!!f.required} onChange={v=>patchField(i,{required:v})}/>
                   <span style={{fontSize:12,color:DIM}}>{uk ? "Обов'язкове" : "Required"}</span>
@@ -1529,8 +1585,8 @@ select{color-scheme:dark}
           {showHint && <Info color={GREEN}
             title={lang==="en"?"Client notifications":"Сповіщення клієнтам"}
             text={lang==="en"
-              ? "These are messages the system sends to clients by itself, without you. You can change the texts on the «Templates» tab.\n\n• Reminders — how many hours before a lesson the client gets a reminder. You can set up to three, for example 24 and 2 hours. The switch on the left turns each one on or off. Reminders reduce missed lessons.\n• Cancellation message — the client gets a message if their booking was cancelled.\n• Queue offer — when a place frees up, a client from the queue automatically gets an offer to book (the first one or everyone, depending on the queue mode).\n• Slot freed notification — when a place frees up in the next 10 days, all clients find out at once."
-              : "Це повідомлення, які система надсилає клієнтам сама, без вашої участі. Самі тексти повідомлень можна змінити на вкладці «Шаблони».\n\n• Нагадування — за скільки годин до запису клієнт отримає нагадування. Можна задати до трьох, наприклад за 24 і за 2 години. Перемикач зліва вмикає або вимикає кожне окремо. Нагадування зменшують кількість пропущених записів.\n• Повідомлення про скасування — клієнт отримає повідомлення, якщо його запис скасували.\n• Пропозиція з черги — коли звільняється місце, клієнт із черги автоматично отримує пропозицію записатись (першому або всім, залежно від режиму черги).\n• Сповіщення при звільненні слоту — коли в найближчі 10 днів звільняється місце, про це одразу дізнаються всі клієнти."}
+              ? "These are messages the system sends to clients by itself, without you. You can change the texts on the «Templates» tab.\n\n• Reminders — how many hours before a lesson the client gets a reminder. The time and the text are set on the «Templates» tab. Reminders reduce missed lessons.\n• Cancellation message — the client gets a message if their booking was cancelled.\n• Queue offer — when a place frees up, a client from the queue automatically gets an offer to book (the first one or everyone, depending on the queue mode).\n• Slot freed notification — when a place frees up in the next 10 days, all clients find out at once."
+              : "Це повідомлення, які система надсилає клієнтам сама, без вашої участі. Самі тексти повідомлень можна змінити на вкладці «Шаблони».\n\n• Нагадування — за скільки годин до запису клієнт отримає нагадування. Час і текст — у розділі «Шаблони». Нагадування зменшують кількість пропущених записів.\n• Повідомлення про скасування — клієнт отримає повідомлення, якщо його запис скасували.\n• Пропозиція з черги — коли звільняється місце, клієнт із черги автоматично отримує пропозицію записатись (першому або всім, залежно від режиму черги).\n• Сповіщення при звільненні слоту — коли в найближчі 10 днів звільняється місце, про це одразу дізнаються всі клієнти."}
           />}
           {/* Нагадування клієнтам надсилаються за шаблонами (Шаблони → «Нагадування перед записом») — там і час, і текст */}
           <button onClick={()=>window.dispatchEvent(new CustomEvent("id4drive-nav",{detail:"templates"}))} style={{width:"100%",display:"flex",alignItems:"center",justifyContent:"space-between",gap:10,padding:"12px 14px",margin:"10px 0 6px",borderRadius:14,border:`1px solid ${BORDER}`,cursor:"pointer",fontFamily:"inherit",textAlign:"left",background:`linear-gradient(145deg,${SURF_HI},${SURFACE})`,boxShadow:SO,color:TEXT}}><span style={{minWidth:0}}><span style={{display:"block",fontSize:14,fontWeight:700}}>Нагадування перед записом</span><span style={{display:"block",fontSize:11.5,color:DIM,marginTop:2}}>Коли і що отримує клієнт — у розділі «Шаблони»</span></span><span style={{fontSize:20,color:DIM}}>›</span></button>
@@ -1821,12 +1877,12 @@ select{color-scheme:dark}
 
           {/* ЛОКАЦІЯ */}
           <ProfileCard color={TEAL} icon="pin" title="ЛОКАЦІЯ НА КАРТІ">
-            <LocationMap
+            {profile && <LocationMap
               lat={profile?.meetLat}
               lng={profile?.meetLng}
               flyTo={mapFlyTo}
               onPick={(lat,lng)=>{ updProfile("meetLat", lat); updProfile("meetLng", lng); reverseGeocodeAddress(lat, lng); }}
-            />
+            />}
             <div style={{position:"relative",marginTop:8}}>
               <div style={{display:"flex",gap:8}}>
                 <div style={{position:"relative",flex:1,minWidth:0}}>
@@ -1842,7 +1898,8 @@ select{color-scheme:dark}
                   {addressQuery && (
                     <button
                       onMouseDown={e=>e.preventDefault()}
-                      onClick={()=>{ setAddressQuery(""); setAddressSuggestions([]); setSuggestionsOpen(false); setAddressError(null); }}
+                      onClick={()=>{ setAddressQuery(""); setAddressSuggestions([]); setSuggestionsOpen(false); setAddressError(null);
+                        updProfile("address", null); updProfile("meetLat", null); updProfile("meetLng", null); }} // прибираємо й опубліковану точку
                       aria-label="Очистити"
                       style={{
                         position:"absolute",right:4,top:"50%",transform:"translateY(-50%)",
@@ -1874,7 +1931,7 @@ select{color-scheme:dark}
             {showHint && <Hint style={{marginTop:8}}>Знайдіть адресу чи перетягніть мітку — цю точку бачать клієнти</Hint>}
           </ProfileCard>
 
-          <div style={{textAlign:"center",fontSize:12,fontWeight:700,color:profileSaved?GREEN:DIM,minHeight:18}}>{profileSaving?"Зберігаємо…":profileSaved?"✓ Збережено":"Зміни зберігаються автоматично"}</div>
+          <div style={{textAlign:"center",fontSize:12,fontWeight:700,color:profileErr?RED:profileSaved?GREEN:DIM,minHeight:18}}>{profile===null?"Завантаження…":profileSaving?"Зберігаємо…":profileErr?"Не вдалося зберегти. Перевірте з'єднання.":profileSaved?"✓ Збережено":"Зміни зберігаються автоматично"}</div>
 
           {cropFile && (
             <PhotoCropModal
@@ -2136,11 +2193,12 @@ select{color-scheme:dark}
           rows.push(["Пробний період до", fmtDate(license.trialEndsAt)]);
           if (daysLeft != null) rows.push(["Залишилось днів", blocked ? "0 (сплив)" : String(daysLeft)]);
         } else {
-          rows.push(["Оплачено до", fmtDate(license.expiresAt)]);
+          if (license.expiresAt) rows.push(["Оплачено до", fmtDate(license.expiresAt)]);
+          else if (license.trialEndsAt) rows.push(["Пробний період до", fmtDate(license.trialEndsAt)]); // ще не платили
           if (daysLeft != null) rows.push(["Залишилось днів", blocked ? "0 (сплив)" : String(daysLeft)]);
           if (license.lastPaymentAt) rows.push(["Востаннє оплачено", fmtDate(license.lastPaymentAt)]);
           if (providerLabel) rows.push(["Спосіб оплати", providerLabel]);
-          rows.push(["Тариф", licensePlanLabel(license)]);
+          if (license.expiresAt) rows.push(["Тариф", licensePlanLabel(license)]);
         }
         return (
           <div style={{
@@ -2154,7 +2212,7 @@ select{color-scheme:dark}
             </div>
             <div style={{fontSize:14, fontWeight:700, color:statusColor}}>{statusLabel}</div>
             {blocked && (
-              <Hint tone="warn" style={{marginTop:2}}>Акаунт лише для читання — оплатіть підписку нижче, щоб працювати</Hint>
+              <Hint tone="warn" style={{marginTop:2}}>Акаунт лише для читання — оплатіть підписку вище, щоб працювати</Hint>
             )}
             <div style={{marginTop:10, paddingTop:10, borderTop:"1px solid rgba(255,255,255,0.1)", display:"flex", flexDirection:"column", gap:5}}>
               {rows.map(([label, value]) => (
@@ -2171,7 +2229,7 @@ select{color-scheme:dark}
       {active === "profile" && (
         <div style={{margin:"10px 14px 0"}}>
           <FeedbackButton iid={auth.currentUser?.uid} style={{marginBottom:10}}/>
-          <button onClick={async () => { if (await confirm({ title: "Вийти з акаунта?", okLabel: "Вийти", danger: true, icon: "logout" })) { skipAutoPasskeyOnce(); signOut(auth).catch(() => {}); } }} style={{
+          <button onClick={async () => { if (await confirm({ title: "Вийти з акаунта?", okLabel: "Вийти", danger: true, icon: "logout" })) { skipAutoPasskeyOnce(); await dropAdminPush(); signOut(auth).catch(() => {}); } }} style={{
             width:"100%", padding:"12px", borderRadius:14, cursor:"pointer", fontFamily:"inherit",
             background:"rgba(239,68,68,0.10)", border:"1px solid rgba(239,68,68,0.35)",
             color:"#f87171", fontSize:13, fontWeight:800,
@@ -2223,8 +2281,9 @@ select{color-scheme:dark}
                 <div style={{display:"flex",gap:8}}>
                   <button disabled={deleting || !okWord(delText,"ВИДАЛИТИ")} onClick={async()=>{
                     setDeleting(true);
+                    window.__junoDeleting = true; // налаштування більше не синхронізуємо (App.jsx)
                     try { await deleteAccountRequest({ type:"instructor", iid:auth.currentUser.uid }); try{localStorage.clear();}catch{/* ignore */} await signOut(auth).catch(()=>{}); window.location.href=import.meta.env.BASE_URL; }
-                    catch { setDeleting(false); toast("Не вдалося видалити акаунт. Спробуйте пізніше.", true); }
+                    catch { window.__junoDeleting = false; setDeleting(false); toast("Не вдалося видалити акаунт. Спробуйте пізніше.", true); }
                   }} style={{flex:1,padding:"10px",borderRadius:10,border:"none",cursor:"pointer",background:(deleting||!okWord(delText,"ВИДАЛИТИ"))?"rgba(239,68,68,0.25)":"#ef4444",color:"#fff",fontWeight:800,fontSize:13,fontFamily:"inherit"}}>{deleting?"Видалення…":"Видалити"}</button>
                   <button disabled={deleting} onClick={()=>{setDelOpen(false);setDelText("");}} style={{flex:1,padding:"10px",borderRadius:10,border:"1px solid rgba(255,255,255,0.18)",background:"transparent",color:"#fff",fontWeight:700,fontSize:13,cursor:"pointer",fontFamily:"inherit"}}>Скасувати</button>
                 </div>

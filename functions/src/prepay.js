@@ -6,11 +6,11 @@ const { db, iRef, localToMs, onSchedule, validTz } = require("./base");
 const HOUR = 3600000, MIN = 60000;
 const LINK_RE = /^https:\/\/\S{4,}$/;
 
-// 50% ціни, округлено до десятків (мінімум 10)
+// 50% ціни: від 200 — до десятків, менші суми (євро, злоті) — до одиниць, щоб не вийшло більше за половину
 function prepayAmount(price) {
   const p = Number(price) || 0;
   if (p <= 0) return 0;
-  return Math.max(10, Math.round(p * 0.5 / 10) * 10);
+  return p >= 200 ? Math.round(p * 0.5 / 10) * 10 : Math.max(1, Math.round(p * 0.5));
 }
 
 // Строк оплати за часом до візиту:
@@ -56,9 +56,12 @@ const cancelUnpaidBookings = onSchedule({ schedule: "every 5 minutes", region: "
   for (const key of Object.keys(due)) {
     const [iid, uid, bookingId] = key.split("~");
     const bRef = iid && uid && bookingId ? iRef(iid, `bookings/${uid}/${bookingId}`) : null;
-    const b = bRef ? (await bRef.get().catch(() => null))?.val() : null;
+    let b;
+    // Збій читання чи запису — строк лишаємо, спробуємо за 5 хв; інакше неоплачений запис тримав би час назавжди
+    try { b = bRef ? (await bRef.get()).val() : null; } catch (e) { console.error("cancelUnpaid read", key, e?.message || e); continue; }
     if (b && b.payStatus === "awaiting" && b.status !== "cancelled") {
-      await bRef.update({ status: "cancelled", cancelledBy: "unpaid", payStatus: "expired", cancelledAt: now }).catch((e) => console.error("cancelUnpaid", key, e?.message || e));
+      try { await bRef.update({ status: "cancelled", cancelledBy: "unpaid", payStatus: "expired", cancelledAt: now }); }
+      catch (e) { console.error("cancelUnpaid", key, e?.message || e); continue; }
       console.log(`cancelUnpaidBookings: cancelled iid=${iid} uid=${uid} id=${bookingId}`);
     }
     await db.ref(`system/payDue/${key}`).remove().catch(() => {});

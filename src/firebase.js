@@ -225,6 +225,16 @@ export async function registerAdminFCM() {
   }
 }
 
+// Перед виходом з акаунта прибираємо токен цього пристрою — інакше push про чужих клієнтів приходили б і після виходу
+export async function dropAdminPush() {
+  if (DEMO || !_iid) return;
+  const id = getDeviceId();
+  await Promise.race([
+    set(iRef(_masterToken ? `staffTokens/${_masterToken}/${id}` : `fcmTokens/${id}`), null).catch(() => {}),
+    new Promise(ok => setTimeout(ok, 2000)), // без мережі вихід не затримуємо
+  ]);
+}
+
 export function onAdminForegroundMessage(callback) {
   if (DEMO) return () => {};
   let unsub = null, cancelled = false;
