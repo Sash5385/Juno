@@ -379,7 +379,7 @@ exports.flushRescheduleQueue = onSchedule(
         let usedTpl = false;
         if (entry.date && hasTplTrigger(inst?.admin_data?.templates, "auto_reschedule")) {
           const nm = inst?.users?.[uid]?.profile?.name || "";
-          usedTpl = await sendActiveTemplates(iid, uid, "auto_reschedule", (L) => ({
+          usedTpl = await sendActiveTemplates(iid, uid, "auto_reschedule", (L) => ({ masterId: cur?.val()?.masterId || "",
             "ім'я": nm || t(L, "Клієнт"), "дата": fmtDateLong(L, entry.date), "час": entry.time,
             "стара дата": fmtDateLong(L, entry.oldDate), "старий час": entry.oldTime,
           })).catch(() => false);

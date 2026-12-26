@@ -478,6 +478,10 @@ export function buildDemoTree() {
       const master_settings = {};
       ids.forEach((mid, i) => { if (i % 2 === 0) master_settings[mid] = { ...(salonExtra.master_settings?.[mid] || {}), works: demoWorks(i, 3 + (i % 5) * 2, nowTs) }; });
       salonExtra = { master_settings, staff, masters: Object.fromEntries(Object.entries(staff).map(([id, m]) => [id, { name: m.name, color: m.color, owner: m.role === "owner" }])), ...(timeslotsM ? { timeslots_m: timeslotsM } : {}) };
+      // Клієнти кожного майстра (на живих даних індекс веде сервер): без нього «Чати» майстра порожні
+      const masterClients = {};
+      Object.entries(bookings).forEach(([u, l]) => Object.values(l || {}).forEach(b => { if (b?.masterId && users[u]) (masterClients[b.masterId] ||= {})[u] = true; }));
+      salonExtra.masterClients = masterClients;
     }
   } catch { /* лише демо */ }
 
@@ -491,7 +495,7 @@ export function buildDemoTree() {
         admin_settings,
         admin_data: { services: SERVICES },
         users, bookings, timeslots, queue, dayNotes, chats, chatMeta, reviews, notifications,
-        license: { status: "active", plan: "year", expiresAt: nowTs + 86400000 * 240 },
+        license: { status: "active", plan: "yearly", expiresAt: nowTs + 86400000 * 240 },
       },
     },
   };

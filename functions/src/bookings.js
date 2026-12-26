@@ -1,6 +1,6 @@
 // Тригер записів: новий, скасування, підтвердження, перенесення.
 // Частина Cloud Functions (точка входу — functions/index.js).
-const { db, fmtDateLong, iRef, isLicenseReadonly, onValueWritten, syncRemindIdx, t } = require("./base");
+const { db, fmtDateLong, iRef, isLicenseReadonly, localToMs, onValueWritten, syncRemindIdx, t, tzOf } = require("./base");
 const { buildAdminLink, buildNewBookingBody, buildRescheduleBody, pushAdmin, pushBookingStaff, pushStudent, saveNotification, sendActiveTemplates } = require("./notify");
 const { inviteForFreed } = require("./queueCore");
 const { buildRescheduleSlotUpdates, buildSlotUpdates, ensureGroupSeat, freeBookingSlots } = require("./slotOps");
@@ -19,6 +19,21 @@ async function returnMovedPackage(iid, uid, rejected, oldBooking = null) {
     if (x && x.packageId && `${x.date} ${x.time}` === from && x.status === "cancelled" && x.cancelledBy === "reschedule") await releasePackage(iid, uid, id, x);
   }
 }
+
+// Клієнт переніс запис: борг, мітка й ручна ціна, які майстер поставив на старий запис, переходять на новий
+async function moveMasterMarks(iid, uid, bookingId, b) {
+  const [d, tm] = String(b.rescheduledFrom).split(" ");
+  const all = (await iRef(iid, `bookings/${uid}`).orderByChild("date").equalTo(d).get()).val() || {};
+  const hit = Object.entries(all).find(([id, o]) => id !== bookingId && o && o.time === tm && (o.serviceId || null) === (b.serviceId || null)
+    && (Number(o.debtAmount) > 0 || o.tagManual || o.manualPrice != null) && (o.status !== "cancelled" || o.cancelledBy === "reschedule"));
+  if (!hit) return;
+  const [oldId, old] = hit, upd = {};
+  for (const k of ["debtAmount", "tag", "tagManual", "manualPrice"]) if (old[k] != null) upd[`${bookingId}/${k}`] = old[k];
+  if (Number(old.debtAmount) > 0) upd[`${oldId}/debtAmount`] = null; // борг один, а не на двох записах
+  await iRef(iid, `bookings/${uid}`).update(upd);
+}
+const vis = (b) => (b.manualPrice != null && b.manualPrice !== "" ? b.manualPrice : b.price); // ручна ціна майстра важливіша
+const tplVars = (b, L, name, date, time) => ({ "ім'я": name, "дата": fmtDateLong(L, date), "час": time, "послуга": b.serviceName || b.service || "", "ціна": vis(b) != null ? String(vis(b)) : "", masterId: b.masterId || "" });
 
 exports.onBookingChanged = onValueWritten(
   { ref: "instructors/{iid}/bookings/{uid}/{bookingId}", region: "europe-west1" },
@@ -63,7 +78,7 @@ exports.onBookingChanged = onValueWritten(
         const lic = (await iRef(iid, "license").get().catch(() => null))?.val();
         if (isLicenseReadonly(lic)) {
           console.warn(`onBookingChanged: booking rejected, license readonly iid=${iid} uid=${uid}`);
-          await iRef(iid, `bookings/${uid}/${bookingId}`).update({ status: "cancelled", cancelledBy: "license" }).catch(() => {});
+          await iRef(iid, `bookings/${uid}/${bookingId}`).update({ status: "cancelled", cancelledBy: "license", cancelledAt: Date.now() }).catch(() => {});
           await freeBookingSlots(iid, uid, bookingId, after);
           await pushStudent(iid, uid, (L) => t(L, "⚠️ Запис недоступний"), (L) => t(L, "Майстер тимчасово не приймає нові записи."), {
             url: "https://aldemi.com.ua/junoclient/cabinet/bookings",
@@ -78,7 +93,7 @@ exports.onBookingChanged = onValueWritten(
         const reason = await rejectStudentBookingReason(iid, uid, after, { group: !!after.groupKey, reschedule: realMove });
         if (reason) {
           console.warn(`onBookingChanged: booking rejected (${reason}) iid=${iid} uid=${uid} id=${bookingId}`);
-          await iRef(iid, `bookings/${uid}/${bookingId}`).update({ status: "cancelled", cancelledBy: "system" }).catch(() => {});
+          await iRef(iid, `bookings/${uid}/${bookingId}`).update({ status: "cancelled", cancelledBy: "system", cancelledAt: Date.now() }).catch(() => {});
           // Слот, який клієнт сам зайняв під цей запис (bookedBy = він), повертаємо; чужі слоти freeBookingSlots не чіпає
           if (reason !== "slot-taken" && reason !== "slot-blocked") await freeBookingSlots(iid, uid, bookingId, after).catch(() => {});
           if (realMove) await returnMovedPackage(iid, uid, after).catch(() => {});
@@ -105,6 +120,7 @@ exports.onBookingChanged = onValueWritten(
           }
         }
       }
+      if (realMove) await moveMasterMarks(iid, uid, bookingId, after).catch((e) => console.error("moveMasterMarks", e?.message || e));
       const slotUpd = await buildSlotUpdates(iid, after, false);
       if (Object.keys(slotUpd).length) await iRef(iid).update(slotUpd).catch(() => {});
       if (after.groupKey && after.status !== "personal" && !(await ensureGroupSeat(iid, uid, bookingId, after).catch((e) => { console.error("ensureGroupSeat failed", e); return true; }))) return;
@@ -185,7 +201,8 @@ exports.onBookingChanged = onValueWritten(
     if (after.cancelledBy === "student" && before.cancelledBy !== "student") {
       console.log(`onBookingChanged: student cancel iid=${iid} uid=${uid}`);
       const freed = await freeBookingSlots(iid, uid, bookingId, before);
-      await releasePackage(iid, uid, bookingId, before);
+      // Візит уже почався — заняття з пакета використане, скасування заднім числом його не повертає
+      if (localToMs(before.date, before.time, await tzOf(iid)) > Date.now()) await releasePackage(iid, uid, bookingId, before);
       await pushBookingStaff(iid, before, (L) => t(L, "❌ Запис скасовано"), (L) => t(L, "{name} · {date} о {time}", { name: nameFor(L), date: fmtDateLong(L, date), time }), { url: adminLink() });
       if (freed) await inviteForFreed(iid, before).catch((e) => console.error("inviteForFreed", e?.message || e));
       return;
@@ -195,7 +212,7 @@ exports.onBookingChanged = onValueWritten(
     // (зняли помилкову «неявку» на візиті, що вже минув, — це не підтвердження, клієнту не пишемо)
     if (after.status === "confirmed" && before.status !== "confirmed" && before.status !== "noshow") {
       console.log(`onBookingChanged: admin confirmed iid=${iid} uid=${uid}`);
-      const vars = (L) => ({ "ім'я": nameFor(L), "дата": fmtDateLong(L, date), "час": time, "послуга": after.serviceName || after.service || "", "ціна": after.price != null ? String(after.price) : "" });
+      const vars = (L) => tplVars(after, L, nameFor(L), date, time);
       const usedTpl = await sendActiveTemplates(iid, uid, "auto_confirm", vars).catch(() => false);
       if (!usedTpl) {
         const tTitle = (L) => t(L, "✅ Запис підтверджено"), tBody = (L) => t(L, "{date} о {time}", { date: fmtDateLong(L, date), time });
@@ -220,7 +237,7 @@ exports.onBookingChanged = onValueWritten(
       console.log(`onBookingChanged: admin cancelled iid=${iid} uid=${uid}`);
       const freed = await freeBookingSlots(iid, uid, bookingId, before);
       await releasePackage(iid, uid, bookingId, before);
-      const cancelVars = (L) => ({ "ім'я": nameFor(L), "дата": fmtDateLong(L, date), "час": time });
+      const cancelVars = (L) => tplVars(before, L, nameFor(L), date, time);
       // «Повідомлення про скасування» вимкнено — без push і чату; у «Подіях» клієнта запис про скасування лишається
       const silent = (await iRef(iid, "admin_settings/autoCancel/enabled").get().catch(() => null))?.val() === false;
       const usedCancelTpl = silent ? false : await sendActiveTemplates(iid, uid, "auto_cancel", cancelVars).catch(() => false);

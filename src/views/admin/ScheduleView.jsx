@@ -500,8 +500,6 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
     if (!cur && (option === "reset" || /_remove$/.test(String(option)))) return; // скидати нічого
     update(slotRefAt(dateStr, time), { ...patch, time }).catch(() => {});
   };
-  // Меню закрито будь-яким способом — розгорнуті поля ціни й надбавки не переходять на наступний слот
-  useEffect(() => { if (!slotOptions) { setFixedPriceEditing(false); setSurchargeEditing(false); setFixedPriceInput(""); } }, [slotOptions]);
 
   // Скидаємо transform після зміни dayOffset (контент оновився — повертаємо в 0)
   useLayoutEffect(() => {
@@ -2011,6 +2009,8 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
   const [fixedPriceEditing, setFixedPriceEditing] = useState(false);
   const [fixedPriceInput, setFixedPriceInput] = useState("");
   const [surchargeEditing, setSurchargeEditing] = useState(false);
+  // Меню закрито будь-яким способом — розгорнуті поля ціни й надбавки не переходять на наступний слот
+  useEffect(() => { if (!slotOptions) { setFixedPriceEditing(false); setSurchargeEditing(false); setFixedPriceInput(""); } }, [slotOptions]);
   const [personalEventData, setPersonalEventData] = useState(null); // { dateStr, time }
   const [longTapMenu, setLongTapMenu] = useState(null); // { dateStr, startMin, clientX, clientY }
   const [ltmClosing, setLtmClosing] = useState(false);

@@ -915,7 +915,8 @@ export function SuperAdminScreen() {
         .sort((a, b) => a.li.sort - b.li.sort)
     : [];
   const counts = allRows.reduce((acc, r) => { acc[r.li.key] = (acc[r.li.key] || 0) + 1; return acc; }, {});
-  const paying = allRows.filter(r => licenses[r.iid]?.status === "active" && r.li.key !== "readonly" && r.li.key !== "grace");
+  const isPaying = r => licenses[r.iid]?.status === "active" && r.li.key !== "readonly" && r.li.key !== "grace"; // разом із тими, кому лишилось ≤3 дні
+  const paying = allRows.filter(isPaying);
   const mrr = paying.reduce((sum, r) => sum + licenseMonthly(licenses[r.iid]), 0);
   const statsReady = allRows.length > 0 && allRows.every(r => bookingsCache[r.iid]);
   // Неактивний: акаунт старший за INACTIVE_DAYS, а нових записів за цей час не було
@@ -937,7 +938,7 @@ export function SuperAdminScreen() {
   const FILTERS = [
     ["all", "Усі", allRows.length],
     ["attention", "Потребують уваги", (counts.warning || 0) + (counts.grace || 0) + (counts.readonly || 0)],
-    ["active", "Активні", counts.active || 0],
+    ["active", "Активні", paying.length],
     ["trial", "Trial", counts.trial || 0],
     ["readonly", "Читання", counts.readonly || 0],
     ["inactive", "Неактивні", inactiveCount == null ? "?" : inactiveCount],
@@ -946,6 +947,7 @@ export function SuperAdminScreen() {
     filter === "all" ? true
     : filter === "attention" ? ["warning", "grace", "readonly"].includes(r.li.key)
     : filter === "inactive" ? isInactive(r.iid, r.info)
+    : filter === "active" ? isPaying(r)
     : r.li.key === filter);
 
   const TABS = [

@@ -44,6 +44,7 @@ function VirtualCols({ vRangeRef, subRef, colW, nDays, renderCol }) {
 const phoneDigits = (p) => {
   let d = String(p || "").replace(/\D/g, "");
   if (!d) return "";
+  if (String(p).trim()[0] === "+") return d; // код країни вже вказано
   if (d.length === 10 && d[0] === "0") d = "38" + d;       // 0671234567 → 380671234567
   else if (d.length === 9) d = "380" + d;                  // 671234567 → 380671234567
   return d;
@@ -135,7 +136,7 @@ function LessonRatePanel({ b, cx, cy, title, onSave, onClose }) {
           ))}
         </div>
         <textarea value={note} maxLength={500} rows={3} onChange={e => setNote(e.target.value)}
-          placeholder={"Коментар до уроку"} style={{
+          placeholder={"Коментар до уроку (бачить клієнт)"} style={{
             width:"100%", boxSizing:"border-box", resize:"none", borderRadius:10, padding:8, fontSize:16,
             background:"rgba(0,0,0,0.35)", color:"#fff", border:"1px solid rgba(255,255,255,0.14)", fontFamily:"inherit", outline:"none",
           }}/>

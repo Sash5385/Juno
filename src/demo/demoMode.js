@@ -29,13 +29,14 @@ function detect() {
   try {
     const q = new URLSearchParams(window.location.search);
     const d = q.get("demo");
-    if (d === "0") { [KEY, TKEY, PKEY("salon"), PKEY("as")].forEach((k) => sessionStorage.removeItem(k)); return false; }
+    if (d === "0") { [KEY, TKEY, PKEY("salon"), PKEY("as"), "dp_demo_preset"].forEach((k) => sessionStorage.removeItem(k)); return false; }
     if (d === "1") {
       sessionStorage.setItem(KEY, "1");
       ["salon", "as"].forEach((n) => { const v = q.get(n); if (v) sessionStorage.setItem(PKEY(n), v); else sessionStorage.removeItem(PKEY(n)); });
     }
     const pr = q.get("preset");
     if (pr) sessionStorage.setItem("dp_demo_preset", pr);
+    else if (d === "1") sessionStorage.removeItem("dp_demo_preset"); // нове посилання без сфери — звичайне демо
     const th = q.get("theme");
     if (th === "light" || th === "dark") sessionStorage.setItem(TKEY, th);
     return sessionStorage.getItem(KEY) === "1";

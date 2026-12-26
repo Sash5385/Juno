@@ -21,7 +21,8 @@ export function reportError(error, extra = "") {
   try {
     if (DEMO || sent >= MAX_PER_SESSION) return;
     const message = String((error && error.message) || error || "").slice(0, 300);
-    const stack = String((error && error.stack) || extra || "").slice(0, 1500);
+    const trace = String((error && error.stack) || "").slice(0, 1200);
+    const stack = [trace, String(extra || "").slice(0, 290)].filter(Boolean).join("\n");
     if (!message || IGNORE.some((re) => re.test(message) || re.test(stack))) return;
     const key = message + stack.slice(0, 80);
     if (seen.has(key)) return;

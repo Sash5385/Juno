@@ -1320,7 +1320,7 @@ select{color-scheme:dark}
               <div style={{padding:"4px 2px 2px"}}>
                 <input value={link} maxLength={300} inputMode="url" placeholder="https://send.monobank.ua/…" onChange={e=>upd("prepayLink",e.target.value.trim())}
                   style={{padding:"10px 12px",borderRadius:10,border:`1px solid ${bad?RED:BORDER}`,background:"rgba(0,0,0,0.18)",color:TEXT,fontSize:16,fontFamily:"inherit",width:"100%",boxSizing:"border-box"}}/>
-                <div style={{fontSize:11,color:bad?RED:FAINT,margin:"5px 2px 0",lineHeight:1.35}}>{bad ? "Посилання має починатися з https://" : "Посилання на оплату (Monobank, LiqPay). Оплату позначаєте в записі; повернення — самі"}</div>
+                <div style={{fontSize:11,color:bad?RED:FAINT,margin:"5px 2px 0",lineHeight:1.35}}>{bad ? "Посилання має починатися з https://" : !link ? "Без посилання передоплата не діє. Вставте посилання на оплату (Monobank, LiqPay)" : "Посилання на оплату (Monobank, LiqPay). Оплату позначаєте в записі; повернення — самі"}</div>
               </div>
             );
           })()}
@@ -2170,7 +2170,7 @@ select{color-scheme:dark}
           <MetalIcon name="card" size={24}/>
           <span style={{fontSize:12, fontWeight:800, color:"#fff"}}>ОПЛАТА ПІДПИСКИ</span>
         </div>
-        <LicensePayPanel/>
+        <LicensePayPanel salon={accountTypeOf(settings) === ACCOUNT_SALON}/>
       </div>
       )}
       {active === "profile" && license && (() => {

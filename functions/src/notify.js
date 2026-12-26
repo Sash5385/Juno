@@ -223,7 +223,7 @@ const WELCOME_DEFAULTS_UK = [
   "👋 Привіт, {ім'я}! Раді бачити тебе в Juno!\nЯ — {майстер}, твій майстер.\nОбирай зручний час і записуйся онлайн — будемо раді тебе бачити! 🙂",
   "👋 Вітаємо, {ім'я}! Раді бачити Вас у Juno!\nЯ — {майстер}, Ваш майстер.\nОбирайте зручний час і записуйтесь онлайн — будемо раді Вас бачити! 🙂",
 ];
-const WELCOME_SALON_UK = "👋 Привіт, {ім'я}! Раді бачити тебе в {майстер}!\nОбирай послугу й зручний час та записуйся онлайн — будемо раді тебе бачити! 🙂";
+const WELCOME_SALON_UK = "👋 Вітаємо, {ім'я}! Раді бачити Вас у {майстер}!\nОбирайте послугу й зручний час та записуйтесь онлайн — будемо раді Вас бачити! 🙂";
 async function sendActiveTemplates(iid, uid, triggerId, vars = {}, filterFn = null) {
   const snap = await iRef(iid, "admin_data/templates").get();
   const list = snap.val();
@@ -236,7 +236,10 @@ async function sendActiveTemplates(iid, uid, triggerId, vars = {}, filterFn = nu
   const curSym = await getCurrencySym(iid);
   // Мова клієнта: типові (не змінені майстром) шаблони перекладаємо, текст майстра лишається як є
   const L = await studentLang(iid, uid);
-  const fullVars = { ...(typeof vars === "function" ? vars(L) : vars), "майстер": masterName, "інструктор": masterName };
+  // Салон: запис до конкретного майстра — його ім'я, а не назва салону
+  const given = typeof vars === "function" ? vars(L) : vars;
+  const own = given.masterId && given.masterId !== iid ? (await iRef(iid, `staff/${given.masterId}/name`).get().catch(() => null))?.val() : null;
+  const fullVars = { ...given, "майстер": own || masterName, "інструктор": own || masterName };
   let delivered = false;
   // Салон: типове вітання («твій майстер», «перший запис») — нейтральний текст; змінений майстром шаблон лишається як є
   const salonWelcome = triggerId === "auto_welcome" && (await iRef(iid, "admin_settings/accountType").get().then((x) => x.val()).catch(() => null)) === "salon";

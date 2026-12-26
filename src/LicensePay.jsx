@@ -10,10 +10,10 @@ import { useConfirm } from "./ConfirmModal";
 
 // Вибір тарифу (Соло / Салон / Про), періоду, доплати за бот + кнопки LiqPay/Monobank
 // (використовується в Налаштуваннях, у модалці банера і в замку функції PlanLock)
-export function LicensePayPanel({ initialTier }) {
+export function LicensePayPanel({ initialTier, salon }) {
   const lic = usePlanLicense();
   const curTier = licenseTier(lic);
-  const [tier, setTier] = useState(() => (validTier(initialTier) ? initialTier : curTier || "solo"));
+  const [tier, setTier] = useState(() => (validTier(initialTier) ? initialTier : curTier || (salon ? "salon" : "solo")));
   const [period, setPeriod] = useState(() => (lic?.plan === "yearly" ? "year" : "month"));
   const [tg, setTg] = useState(() => lic?.addons?.tgbot === true);
   const [paying, setPaying] = useState(null);

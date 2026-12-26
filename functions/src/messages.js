@@ -4,6 +4,12 @@ const { iRef, onValueCreated, t } = require("./base");
 const { getInstructorName, pushAdmin, pushMaster, pushStudent, saveNotification, studentMsgVerdict } = require("./notify");
 const clip = (v) => (typeof v === "string" ? v.trim().slice(0, 40) : "");
 
+// Зайве повідомлення прибираємо разом із лічильником непрочитаних, який уже збільшив клієнт
+async function dropMsg(msgRef, unreadRef) {
+  await msgRef.remove().catch(() => {});
+  await unreadRef.transaction((n) => (n === null ? n : Math.max(0, (Number(n) || 0) - 1))).catch(() => {});
+}
+
 // Студент надіслав повідомлення → пуш адміну
 exports.onStudentMessage = onValueCreated(
   { ref: "instructors/{iid}/chats/{uid}/{msgId}", region: "europe-west1" },
@@ -13,7 +19,7 @@ exports.onStudentMessage = onValueCreated(
 
     const { iid, uid } = event.params;
     const verdict = uid === "general" ? "push" : await studentMsgVerdict(iid, uid);
-    if (verdict === "drop") { await event.data.ref.remove().catch(() => {}); return; } // флуд — не зберігаємо
+    if (verdict === "drop") { await dropMsg(event.data.ref, iRef(iid, `chatMeta/${uid}/unreadForAdmin`)); return; } // флуд — не зберігаємо
     if (verdict !== "push") return;
     // Ім'я — з анкети клієнта (поле name у повідомленні клієнт може підмінити); загальний чат (uid="general")
     // кладе ім'я прямо в повідомлення — users/general/profile не існує.
@@ -38,7 +44,7 @@ exports.onInstructorMessage = onValueCreated(
     if (!msg || msg.from !== "admin" || msg.auto) return;
 
     const { iid, uid } = event.params;
-    if (uid === "general") return;
+    if (uid === "general" || uid === "__broadcast__") return; // історія розсилок — не чат клієнта
 
     const text = msg.text || "";
     if (!text) return;
@@ -61,7 +67,7 @@ exports.onStudentMasterMessage = onValueCreated(
     if (!msg || msg.from !== "student") return;
     const { iid, mid, uid } = event.params;
     const verdict = await studentMsgVerdict(iid, uid);
-    if (verdict === "drop") { await event.data.ref.remove().catch(() => {}); return; } // флуд — не зберігаємо
+    if (verdict === "drop") { await dropMsg(event.data.ref, iRef(iid, `chatMeta_m/${mid}/${uid}/unreadForAdmin`)); return; } // флуд — не зберігаємо
     if (verdict !== "push") return;
     const name = (await iRef(iid, `users/${uid}/profile`).get()).val()?.name || clip(msg.name);
     const text = msg.text || "";

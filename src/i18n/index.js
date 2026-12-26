@@ -59,7 +59,11 @@ export function tr(text) {
   if (lang === 'uk' || !text || !CY.test(text)) return text
   // Валюта майстра: словник містить «₴» — шукаємо з ₴ і повертаємо поточний символ
   const cs = cur()
-  if (cs !== '₴' && text.includes(cs)) return trRaw(text.split(cs).join('₴')).split('₴').join(cs)
+  if (cs !== '₴' && text.includes(cs)) {
+    // лише окремий символ, а не літери всередині слова («ден» у «день», «сом» у «сомелье»)
+    const re = new RegExp('(^|[^\\p{L}])' + esc(cs) + '(?!\\p{L})', 'gu')
+    return trRaw(text.replace(re, (m, p) => p + '₴')).split('₴').join(cs)
+  }
   return trRaw(text)
 }
 

@@ -32,7 +32,7 @@ exports.sendLessonReminders = onSchedule(
           const sent = sentOf(uid, bookingId);
           const L = normLang(langOf(uid));
           const dateFmt = fmtDateLong(L, b.date);
-          const reminderVars = { "ім'я": b.studentName || t(L, "Клієнт"), "дата": dateFmt, "час": b.time, "послуга": b.serviceName || b.service || "", "ціна": b.price != null ? String(b.price) : "" };
+          const reminderVars = { "ім'я": b.studentName || t(L, "Клієнт"), "дата": dateFmt, "час": b.time, "послуга": b.serviceName || b.service || "", "ціна": String((b.manualPrice != null && b.manualPrice !== "" ? b.manualPrice : b.price) ?? ""), masterId: b.masterId || "" };
           // Позначку пишемо одразу: якщо функцію зупинять посередині, вже надіслане не піде вдруге
           const markSent = (key) => iRef(iid, `sentReminders/${uid}/${bookingId}/${key}`).set(true).catch(() => {});
 
@@ -292,7 +292,7 @@ exports.onPushTask = onValueCreated(
         body: await tr(iid, `${fmtDateLong(L, date)} ${t(L, "о {time}", { time: slotsStr })}${comment ? " — " + comment : ""}`, L),
       };
     };
-    const url = `https://aldemi.com.ua/junoclient/cabinet?date=${date}${slotsArr[0] ? `&time=${encodeURIComponent(slotsArr[0])}` : ""}`;
+    const url = `https://aldemi.com.ua/junoclient/cabinet?date=${date}${slotsArr[0] ? `&time=${encodeURIComponent(slotsArr[0])}` : ""}${task.masterId && task.masterId !== iid ? `&master=${encodeURIComponent(task.masterId)}` : ""}`;
     const notifiedUids = [...new Set([...tokened.map(({ uid }) => uid), ...tgUids])];
     const langOf = Object.fromEntries(await Promise.all(notifiedUids.map(async (uid) => [uid, await studentLang(iid, uid)])));
     const byLang = {};

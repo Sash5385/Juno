@@ -22,7 +22,11 @@
 
   var TEXT = {
     uk: { title: 'Оновлення застосунку', done: 'Готово', stages: ['Завантаження…', 'Перевірка…', 'Встановлення…'] },
-    en: { title: 'Updating the app', done: 'Done', stages: ['Downloading…', 'Verifying…', 'Installing…'] }
+    en: { title: 'Updating the app', done: 'Done', stages: ['Downloading…', 'Verifying…', 'Installing…'] },
+    pl: { title: 'Aktualizacja aplikacji', done: 'Gotowe', stages: ['Pobieranie…', 'Sprawdzanie…', 'Instalowanie…'] },
+    de: { title: 'App wird aktualisiert', done: 'Fertig', stages: ['Herunterladen…', 'Prüfen…', 'Installieren…'] },
+    es: { title: 'Actualizando la aplicación', done: 'Listo', stages: ['Descargando…', 'Comprobando…', 'Instalando…'] },
+    fr: { title: "Mise à jour de l’application", done: 'Terminé', stages: ['Téléchargement…', 'Vérification…', 'Installation…'] }
   };
 
   var CSS =
@@ -44,8 +48,8 @@
 
   function lang() {
     try {
-      var l = localStorage.getItem('id4lang') || document.documentElement.lang || '';
-      return /^en/i.test(l) ? 'en' : 'uk';
+      var l = String(localStorage.getItem('dp_lang') || localStorage.getItem('id4lang') || document.documentElement.lang || '').slice(0, 2).toLowerCase();
+      return TEXT[l] ? l : 'uk';
     } catch (e) {// старі WebView без optional catch binding
       return 'uk';
     }

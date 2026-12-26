@@ -1,6 +1,6 @@
 // Перевірка нового запису клієнта: ціна, підробки, ліміти.
 // Частина Cloud Functions (точка входу — functions/index.js).
-const { BOOKINGS_PER_DAY, admin, bookingRange, db, hitRate, iRef, localDateKey, slotIdAt, t, tzOf } = require("./base");
+const { BOOKINGS_PER_DAY, admin, bookingRange, db, hitRate, iRef, localDateKey, slotIdAt, tzOf } = require("./base");
 
 // Антиспам гостьових записів (без реєстрації): на номер — 3 на добу, анонімний гість — 2 на добу,
 // усіх гостьових записів у майстра — не більше 20 за годину (захист від масового флуду ботами)
@@ -38,7 +38,7 @@ async function expectedBookingPrice(iid, uid, b, { fullTime = false } = {}) {
   if (!svc) return null; // запасні послуги без ціни / видалена послуга — не звіряємо
   if (typeof b.masterId === "string" && b.masterId) {
     const o = (await iRef(iid, `master_settings/${b.masterId}/svc/${svc.id}`).get()).val();
-    if (o && Number.isFinite(Number(o.price)) && Number(o.price) >= 0) svc = { ...svc, price: Number(o.price) };
+    if (o && Number.isFinite(Number(o.price)) && Number(o.price) >= 0) svc = { ...svc, price: Number(o.price), nextPrice: null, nextPriceFrom: null }; // своя ціна майстра не змінюється разом із салоном
     if (o && Number.isFinite(Number(o.duration)) && Number(o.duration) > 0) svc = { ...svc, duration: Number(o.duration) };
   }
   const user = (await iRef(iid, `users/${uid}`).get()).val() || {};

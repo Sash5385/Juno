@@ -128,7 +128,7 @@ async function ensureGroupSeat(iid, uid, bookingId, b) {
   });
   if (!reason) return true;
   console.warn(`ensureGroupSeat: ${reason} iid=${iid} uid=${uid} booking=${bookingId}`);
-  await iRef(iid, `bookings/${uid}/${bookingId}`).update({ status: "cancelled", cancelledBy: "group", groupError: reason }).catch(() => {});
+  await iRef(iid, `bookings/${uid}/${bookingId}`).update({ status: "cancelled", cancelledBy: "group", cancelledAt: Date.now(), groupError: reason }).catch(() => {});
   // Місце, якщо було, прибираємо; групи не лишилось — слоти, які зайняв САМЕ цей запис, повертаємо (чужі не чіпаємо).
   // Інша група на цей час є — її слоти лишаються закритими (час групи серед зайнятих записів).
   await freeBookingSlots(iid, uid, bookingId, b).catch(() => {});

@@ -266,10 +266,52 @@ const ev = (params, before, after) => ({ params, data: { before: { val: () => be
   for (let i = 0; i < 31; i++) {
     const p = `instructors/${I}/chats/fl/m${String(i).padStart(2, "0")}`;
     await db.ref(p).set({ from: "student", text: `msg ${i}`, ts: Date.now() });
+    await db.ref(`instructors/${I}/chatMeta/fl/unreadForAdmin`).set(i + 1);
     await fns.onStudentMessage.run({ params: { iid: I, uid: "fl", msgId: p.split("/").pop() }, data: await snap(p) });
   }
   const kept = Object.keys((await val(`instructors/${I}/chats/fl`)) || {});
   check("30 збережено, 31-ше видалено", kept.length === 30 && !kept.includes("m30"), `kept=${kept.length}`);
+
+  check("лічильник непрочитаних без видаленого", (await val(`instructors/${I}/chatMeta/fl/unreadForAdmin`)) === 30);
+
+  console.log("── перенесення клієнтом: борг, мітка й ручна ціна переходять на новий запис");
+  const D2 = new Date(Date.now() + 4 * 86400000).toLocaleDateString("sv-SE", { timeZone: "Europe/Kyiv" });
+  const bk0 = { studentName: "Борг", phone: "+380671112233", serviceId: "s1", durationHours: 1, status: "pending" };
+  await db.ref(`instructors/${I}/bookings/dbt`).set({
+    o1: { ...bk0, date: D, time: "08:00", status: "cancelled", cancelledBy: "reschedule", debtAmount: 200, tag: "debt", tagManual: true, manualPrice: 300 },
+    n1: { ...bk0, date: D2, time: "08:00", rescheduledFrom: `${D} 08:00` },
+  });
+  await fns.onBookingChanged.run(ev({ iid: I, uid: "dbt", bookingId: "n1" }, null, await val(`instructors/${I}/bookings/dbt/n1`)));
+  const moved = await val(`instructors/${I}/bookings/dbt`);
+  check("новий запис має борг, мітку й ціну", moved.n1.debtAmount === 200 && moved.n1.tag === "debt" && moved.n1.manualPrice === 300, JSON.stringify(moved.n1));
+  check("на старому записі боргу вже немає", moved.o1.debtAmount == null);
+
+  console.log("── пакет: скасування заднім числом візит не повертає");
+  const PD = new Date(Date.now() - 86400000).toLocaleDateString("sv-SE", { timeZone: "Europe/Kyiv" });
+  await db.ref(`instructors/${I}/users/pk/packages/p1`).set({ name: "П", total: 5, uses: { past: 1, fut: 1 } });
+  for (const [id, date] of [["past", PD], ["fut", D]]) {
+    const b = { ...bk0, date, time: "10:00", packageId: "p1", packageUsed: true, packageUseKey: id };
+    await fns.onBookingChanged.run(ev({ iid: I, uid: "pk", bookingId: id }, b, { ...b, status: "cancelled", cancelledBy: "student" }));
+  }
+  const uses = (await val(`instructors/${I}/users/pk/packages/p1/uses`)) || {};
+  check("минулий візит лишився використаним, майбутній повернуто", !!uses.past && !uses.fut, JSON.stringify(uses));
+
+  console.log("── ліцензія: дзеркало тарифу й ліміт майстрів");
+  await db.ref("instructors/lic").set({ license: { status: "active", tier: "salon", plan: "monthly", expiresAt: Date.now() + 20 * 86400000 }, plan: { suspended: true } });
+  await fns.checkLicenseExpiry.run({});
+  const mir = await val("instructors/lic/plan");
+  check("застаріле «призупинено» виправлено", mir?.tier === "salon" && !mir.suspended, JSON.stringify(mir));
+  await db.ref("instructors/lic/license/expiresAt").set(Date.now() - 3 * 86400000);
+  await fns.checkLicenseExpiry.run({});
+  check("прострочену — у режим читання", (await val("instructors/lic/license/status")) === "suspended");
+  await db.ref("instructors/lic/license").update({ status: "active", expiresAt: Date.now() + 86400000 * 20 });
+  const st = { lic: { role: "owner", joinedAt: 1 } };
+  for (let i = 1; i <= 3; i++) st[`m${i}`] = { role: "master", joinedAt: i + 1 };
+  st.zA = { role: "master", joinedAt: 50 }; st.zB = { role: "master", joinedAt: 40 };
+  await db.ref("instructors/lic/staff").set(st); // власник + 3 + двоє нових = 6 із 5
+  for (const m of ["zA", "zB"]) await fns.enforceMastersLimit.run({ params: { iid: "lic", mid: m }, data: { val: () => st[m] } });
+  const after = (await val("instructors/lic/staff")) || {};
+  check("двоє на одне місце — лишається перший", !!after.zB && !after.zA, Object.keys(after).join());
 
   console.log(failed ? `${failed} FAILED` : "ALL PASS");
   process.exit(failed ? 1 : 0);

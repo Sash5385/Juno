@@ -57,7 +57,8 @@ async function doExtend(iid, provider, dedupeKey, extra = {}, plan = "month", ti
   const snap = await iRef(iid, "license").get();
   const lic = snap.val() || {};
   // Оплачений період починається після поточного: активної підписки або невикористаного пробного періоду
-  const curUntil = lic.status === "active" ? lic.expiresAt : lic.status === "trial" ? lic.trialEndsAt : null;
+  // (призупинили вручну, а оплачений строк ще не минув — залишок теж не згорає)
+  const curUntil = lic.status === "trial" ? lic.trialEndsAt : lic.expiresAt || (lic.status === "suspended" ? lic.trialEndsAt : null);
   const base = curUntil > now ? curUntil : now;
   const periodMs = plan === "year" ? LICENSE_YEAR_PERIOD_MS : LICENSE_PERIOD_MS;
   const newExpiresAt = base + periodMs;
