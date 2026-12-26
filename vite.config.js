@@ -58,9 +58,11 @@ function versionGuard() {
         'function rl(){location.reload()}' +
         'var done_=false;function done(){if(done_)return;done_=true;anim.then(rl,rl)}' +
         // Якщо unregister/caches.delete зависне (буває у старих WebView-обгортках
-        // PWA на телефоні) — все одно перезавантажуємо через 2.5с, а не лишаємось
+        // PWA на телефоні) — все одно перезавантажуємо через 8 с, а не лишаємось
         // застряглими назавжди на старій версії.
-        'setTimeout(done,2500);' +
+        // Перезавантаження — лише коли старий SW уже знято: інакше браузер міг віддати сторінку через напівзнятий SW
+        // і показати «Немає зв'язку із сайтом». Запасний таймер — на випадок, коли unregister зависне.
+        'setTimeout(done,8000);' +
         'if("serviceWorker"in navigator){' +
         'navigator.serviceWorker.getRegistrations().then(function(rs){' +
         'return Promise.all(rs.filter(function(r){return new URL(r.scope).pathname.indexOf('+JSON.stringify(base)+')===0}).map(function(r){return r.unregister()}))})' +
@@ -163,8 +165,9 @@ export default defineConfig({
         // Serve navigations network-first so an online client always gets the
         // freshest index.html (and thus the freshest bundle) through the SW,
         // instead of an indefinitely stale precached shell.
-        navigateFallback: BASE + 'index.html',
-        navigateFallbackDenylist: [/\/legal\//], // статичні сторінки оферти й політики — не підміняти застосунком
+        // Без navigateFallback: його відповідь із кешу ламала відкриття, якщо кеш стерли під час оновлення (ERR_FAILED).
+        // Відкриття сторінок веде правило html-navigations нижче (null — інакше плагін ставить index.html сам).
+        navigateFallback: null,
         runtimeCaching: [
           {
             // Словник мови вантажиться лише тим, хто її обрав, і кешується після першого разу
@@ -173,11 +176,17 @@ export default defineConfig({
             options: { cacheName: 'i18n-dict', expiration: { maxEntries: 10, maxAgeSeconds: 60 * 60 * 24 * 60 } }
           },
           {
-            urlPattern: ({ request }) => request.mode === 'navigate',
+            // Відкриття сторінки: з мережі (свіжа версія), без мережі за 5 с — збережена копія; якщо й її нема —
+            // збережений застосунок. Порожньої помилки браузера («Немає зв'язку із сайтом») SW не віддає ніколи.
+            urlPattern: ({ request, url }) => request.mode === 'navigate' && !/\/legal\//.test(url.pathname),
             handler: 'NetworkFirst',
             options: {
               cacheName: 'html-navigations',
-              networkTimeoutSeconds: 5
+              networkTimeoutSeconds: 5,
+              plugins: [{
+                handlerDidError: async () => (await caches.match(self.registration.scope + 'index.html', { ignoreSearch: true }))
+                  || fetch(self.registration.scope, { cache: 'reload' }).catch(() => Response.redirect(self.registration.scope, 302)),
+              }],
             }
           },
           {
