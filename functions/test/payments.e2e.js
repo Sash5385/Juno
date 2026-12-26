@@ -106,6 +106,19 @@ const lic = async (iid) => (await db.ref(`instructors/${iid}/license`).get()).va
 
   console.log("── Тарифи (Соло, Салон, Про, доплата за бот)");
   const { parsePaymentRef, buildPaymentRef, orderFromBody } = require("../src/payments")._test;
+  // Зміна тарифу: оплачений залишок перераховується за ціною дня
+  {
+    const { untilAfterPay } = require("../src/plans");
+    const n = Date.now();
+    const a = untilAfterPay({ status: "active", tier: "solo", plan: "yearly", expiresAt: n + 300 * DAY }, "pro", "month", false, n);
+    check("Соло рік (300 дн) → Про місяць ≈ 107 дн", Math.abs((a - n) / DAY - 107) < 1, String((a - n) / DAY));
+    const b = untilAfterPay({ status: "active", tier: "pro", plan: "yearly", expiresAt: n + 200 * DAY }, "solo", "month", false, n);
+    check("Про рік (200 дн) → Соло місяць ≈ 597 дн", Math.abs((b - n) / DAY - 597) < 1, String((b - n) / DAY));
+    const c = untilAfterPay({ status: "active", tier: "salon", plan: "monthly", expiresAt: n + 10 * DAY }, "salon", "year", false, n);
+    check("той самий тариф — дні додаються", Math.abs((c - n) / DAY - 376) < 0.01);
+    const d = untilAfterPay({ status: "trial", trialEndsAt: n + 3 * DAY }, "pro", "month", false, n);
+    check("пробний період — дні додаються", Math.abs((d - n) / DAY - 34) < 0.01);
+  }
   check("ref: Салон на рік", JSON.stringify(parsePaymentRef(buildPaymentRef("iX", "year", "salon", false))) === JSON.stringify({ iid: "iX", plan: "year", tier: "salon", tg: false }));
   check("ref: Соло з ботом на місяць", JSON.stringify(parsePaymentRef(buildPaymentRef("iX", "month", "solo", true))) === JSON.stringify({ iid: "iX", plan: "month", tier: "solo", tg: true }));
   check("ref: бот не додається до Про", parsePaymentRef(buildPaymentRef("iX", "month", "pro", true)).tg === false);

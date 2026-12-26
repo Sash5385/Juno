@@ -1,12 +1,11 @@
 import { useState, useContext, useEffect } from "react";
 import { Modal } from "./ui";
 import { LIQPAY_ENABLED, startLicensePayment } from "./licensePayApi";
-import { TIERS, PERIODS, PLAN_INFO, PLAN_FEATURES, TG_ADDON, FEATURE_LABEL, featureTier, licenseTier, planPrice, validTier } from "./plans";
+import { TIERS, PERIODS, PLAN_INFO, PLAN_FEATURES, TG_ADDON, FEATURE_LABEL, featureTier, licenseTier, planPrice, untilAfterPay, validTier } from "./plans";
 import { usePlanLicense } from "./hooks/usePlan";
 import { ThemeContext } from "./theme.js";
 import { MetalIcon } from "./MetalIcon";
 import { useToast } from "./Toast";
-import { useConfirm } from "./ConfirmModal";
 
 // Вибір тарифу (Соло / Салон / Про), періоду, доплати за бот + кнопки LiqPay/Monobank
 // (використовується в Налаштуваннях, у модалці банера і в замку функції PlanLock)
@@ -18,14 +17,14 @@ export function LicensePayPanel({ initialTier, salon }) {
   const [tg, setTg] = useState(() => lic?.addons?.tgbot === true);
   const [paying, setPaying] = useState(null);
   const [toast, toastNode] = useToast();
-  const [confirm, confirmNode] = useConfirm();
   const withTg = tier === "solo" && tg;
   const total = planPrice(tier, period, withTg);
+  // Строк після оплати (та сама формула, що на сервері): при зміні тарифу оплачений залишок перераховується
+  const until = untilAfterPay(lic, tier, period, withTg);
+  const recalc = !!curTier && lic?.status !== "trial" && lic?.expiresAt > Date.now() && (tier !== curTier || withTg !== (lic.addons?.tgbot === true));
+  const untilText = new Date(until).toLocaleDateString("uk-UA", { day: "numeric", month: "long", year: "numeric" });
 
   const pay = async (provider) => {
-    // Нижчий тариф діє одразу й на вже оплачені дні — попереджаємо, щоб не вибрали випадково
-    if (curTier && lic?.status === "active" && lic.expiresAt > Date.now() && TIERS.indexOf(tier) < TIERS.indexOf(curTier)
-      && !(await confirm({ title: `Перейти на тариф «${PLAN_INFO[tier].label}»?`, text: "Нижчий тариф почне діяти одразу, і на вже оплачені дні теж.", okLabel: "Перейти" }))) return;
     setPaying(provider);
     try { await startLicensePayment(provider, { plan: period, tier, tg: withTg }); }
     catch { toast(`Не вдалося відкрити оплату ${provider === "liqpay" ? "LiqPay" : "Monobank"}. Спробуйте пізніше.`, true); }
@@ -72,6 +71,9 @@ export function LicensePayPanel({ initialTier, salon }) {
         <span>До сплати</span>
         <span style={{ fontSize: 17, fontWeight: 800 }}>{total}₴</span>
       </div>
+      <div style={{ color: "rgba(255,255,255,0.85)", fontSize: 12, marginBottom: 8, lineHeight: 1.4 }}>
+        {`Діятиме до ${untilText}`}{recalc ? <div style={{ opacity: 0.8 }}>Оплачені дні, що лишились, перераховано за ціною нового тарифу</div> : null}
+      </div>
       <div style={{ display: "flex", gap: 8 }}>
         {LIQPAY_ENABLED && <button onClick={() => pay("liqpay")} disabled={!!paying} style={{
           flex: 1, padding: "11px", borderRadius: 12, border: "none", cursor: paying ? "default" : "pointer",
@@ -87,7 +89,7 @@ export function LicensePayPanel({ initialTier, salon }) {
       <div style={{ fontSize: 11, color: "rgba(255,255,255,0.82)", marginTop: 8, lineHeight: 1.4 }}>
         {period === "year" ? "366 днів доступу" : (LIQPAY_ENABLED ? "Автосписання щомісяця (LiqPay)" : "31 день доступу")}. Новий тариф діє одразу після оплати. Apple Pay / Google Pay / картка.{LIQPAY_ENABLED ? " Monobank — разовий платіж (без автосписання)." : " Разовий платіж, без автосписання."}
       </div>
-      {toastNode}{confirmNode}
+      {toastNode}
     </div>
   );
 }

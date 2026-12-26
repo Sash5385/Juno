@@ -73,6 +73,27 @@ export function planPrice(tier, period, tg = false) {
   return p[per] + (tier === "solo" && tg ? TG_ADDON[per] : 0);
 }
 
+// Строк дії після оплати (днів доступу: місяць — 31, рік — 366). Змінюється тариф (або доплата за бот) —
+// невикористаний оплачений залишок перераховується за ціною дня: старий тариф і період → новий тариф і період.
+// Той самий тариф або пробний період — дні просто додаються. Повернень грошей немає: залишок завжди стає днями.
+export const PERIOD_DAYS = { month: 31, year: 366 };
+const DAY_MS = 86400000;
+export function untilAfterPay(lic, tier, period, tg = false, now = Date.now()) {
+  const per = period === "year" ? "year" : "month";
+  const add = PERIOD_DAYS[per] * DAY_MS;
+  const cur = lic?.status === "trial" ? lic.trialEndsAt : lic?.expiresAt || (lic?.status === "suspended" ? lic.trialEndsAt : null);
+  if (!(cur > now)) return now + add;
+  const paidTier = lic.status === "trial" || !lic.expiresAt ? null : validTier(lic.tier) ? lic.tier : "solo"; // оплата до тарифів — за ціною Соло
+  const newTier = validTier(tier) ? tier : paidTier;
+  const oldTg = paidTier === "solo" && lic.addons?.tgbot === true;
+  const newTg = validTier(tier) ? newTier === "solo" && !!tg : oldTg;
+  if (!paidTier || (newTier === paidTier && newTg === oldTg)) return cur + add;
+  const oldPer = lic.plan === "yearly" ? "year" : "month";
+  const oldRate = planPrice(paidTier, oldPer, oldTg) / PERIOD_DAYS[oldPer];
+  const newRate = planPrice(newTier, per, newTg) / PERIOD_DAYS[per];
+  return now + Math.round(((cur - now) * oldRate) / newRate) + add;
+}
+
 // Публічне дзеркало тарифу instructors/{iid}/plan = { tier, addons } (пише лише сервер) — для кабінету клієнта.
 // Немає дзеркала — повний доступ (як licenseTier → null).
 export const planMirrorLicense = (mirror) => (mirror && validTier(mirror.tier) ? { status: "active", tier: mirror.tier, addons: mirror.addons || {} } : null);

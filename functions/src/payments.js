@@ -2,7 +2,7 @@
 // Частина Cloud Functions (точка входу — functions/index.js).
 const { admin, crypto, db, defineSecret, iRef, onRequest, t } = require("./base");
 const { pushAdmin } = require("./notify");
-const { PLAN_INFO, planPrice, validTier } = require("./plans");
+const { PLAN_INFO, planPrice, untilAfterPay, validTier } = require("./plans");
 
 // ─── Оплата підписки: LiqPay + Monobank ───────────────────────────
 // Обидва провайдери дають готовий hosted-чекаут з Apple Pay/Google Pay/карткою.
@@ -56,12 +56,10 @@ async function doExtend(iid, provider, dedupeKey, extra = {}, plan = "month", ti
   }
   const snap = await iRef(iid, "license").get();
   const lic = snap.val() || {};
-  // Оплачений період починається після поточного: активної підписки або невикористаного пробного періоду
-  // (призупинили вручну, а оплачений строк ще не минув — залишок теж не згорає)
-  const curUntil = lic.status === "trial" ? lic.trialEndsAt : lic.expiresAt || (lic.status === "suspended" ? lic.trialEndsAt : null);
-  const base = curUntil > now ? curUntil : now;
+  // Оплачений період іде після поточного (активна підписка, невикористаний пробний період, призупинена з оплаченим
+  // строком); при зміні тарифу залишок перераховується за ціною дня (plans.js untilAfterPay)
   const periodMs = plan === "year" ? LICENSE_YEAR_PERIOD_MS : LICENSE_PERIOD_MS;
-  const newExpiresAt = base + periodMs;
+  const newExpiresAt = untilAfterPay(lic, tier, plan, tg, now);
   const patch = {
     status: "active",
     plan: plan === "year" ? "yearly" : "monthly",
