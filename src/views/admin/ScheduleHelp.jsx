@@ -61,7 +61,7 @@ const HELP_GLASS = {
   item:  { background:"rgba(255,255,255,0.07)", border:"1px solid rgba(45,212,191,0.25)" },
   ico:   { background:"rgba(45,212,191,0.10)" },
 };
-function ScheduleHelpBase({ onClose, onPick }) {
+function ScheduleHelpBase({ onClose, onPick, salon }) {
   const hv = HELP_GLASS;
   const { BG_DEEP, SURFACE, SURF_HI, BORDER, TEXT, DIM } = useContext(ThemeContext);
   const SECTIONS = [
@@ -97,6 +97,11 @@ function ScheduleHelpBase({ onClose, onPick }) {
       { ico: <HelpDot bg={BLUE} color="#fff" size={26}>‹</HelpDot>, h: "todayarrow", t: "Стрілка внизу справа", d: "Повернутися до сьогоднішнього дня. З'являється, коли ви гортаєте далеко від сьогодні." },
       { ico: <HelpChip bg="rgba(126,217,87,0.15)" color={GREEN} w={44}>{`6 000${curSym()}`}</HelpChip>, h: "daysum", t: "Сума внизу колонки", d: "Скільки заробляєте за цей день за записами." },
     ] },
+    ...(salon ? [{ title: "Салон", items: [
+      { ico: <HelpChip bg="rgba(148,163,184,0.25)" w={40}>Усі</HelpChip>, t: "Вкладки майстрів", d: "«Усі» — розклади всіх майстрів поряд. Ім'я майстра — лише його розклад: тут можна записати клієнта саме до нього." },
+      { ico: <MetalIcon name="users" size={24}/>, t: "Хто що бачить", d: "Майстер салону має розклад, клієнтів, чати й свої налаштування. Послуги, статистика й оплата — лише у власника." },
+      { ico: <MetalIcon name="gear" size={24}/>, t: "Майстри й запрошення", d: "Налаштування → Майстри: запросити майстра посиланням, задати йому графік і ціни, прибрати зі складу." },
+    ] }] : []),
     { title: "Нижнє меню", items: [
       { ico: <div style={{ position:"relative", width:24, height:24, fontSize:18, lineHeight:"24px", textAlign:"center" }}><MetalIcon name="list" size={24}/><span style={{ position:"absolute", top:-4, right:-8, background:ACCENT, color:"#fff", borderRadius:10, padding:"0 5px", fontSize:9, fontWeight:800, lineHeight:"14px" }}>14</span></div>, h: "navbadge", t: "Червоне число на «Журнал» / «Чати»", d: "Журнал — непрочитані події (нові записи, скасування, перенесення). Чати — непрочитані повідомлення від клієнтів." },
     ] },

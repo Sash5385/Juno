@@ -40,6 +40,7 @@ import { cur as curSym, CURRENCIES, currencyName } from "../currency";
 import { normTz, deviceTz, tzCity, tzList, tzOffsetLabel, tzOffsetMin } from "../tz";
 import { getLang } from "../i18n";
 import { LEGAL_READY } from "../legal.js";
+import { markFirstStep } from "../FirstSteps";
 
 const DAY_NAMES = ["Пн","Вт","Ср","Чт","Пт","Сб","Нд"];
 // Стартові послуги й мітки для напрямків (додаються до наявних, нічого не замінюють)
@@ -500,6 +501,9 @@ export function WeekScheduleEditor({ weekSchedule, updDay, setWeek, step = 30, s
       <MetalIc id={icon} size={22}/>{text}
     </div>
   );
+  // «Перші кроки»: графік змінили — крок виконано
+  const wsJson = JSON.stringify(weekSchedule), ws0 = useRef(wsJson);
+  useEffect(() => { if (wsJson !== ws0.current) markFirstStep("plan"); }, [wsJson]);
   const day = weekSchedule[sel];
   const lS = day.lunchStart ?? 12, lE = day.lunchEnd ?? 13;
   const fmt = x => { const m = Math.round(x * 60); return `${String(Math.floor(m / 60)).padStart(2,"0")}:${String(m % 60).padStart(2,"0")}`; };
@@ -897,7 +901,7 @@ select{color-scheme:dark}
   }));
 
 
-  const [active, setActive] = useState(() => hasUnreadReplies() ? "profile" : "plan"); // є непрочитана відповідь — одразу «Профіль»
+  const [active, setActive] = useState(() => { const s = window.__settingsSection; window.__settingsSection = null; return s || (hasUnreadReplies() ? "profile" : "plan"); }); // є непрочитана відповідь — одразу «Профіль»
   const [showHint, setShowHint] = useState(false);
   const [curSheet, setCurSheet] = useState(false); // вікно «Інша валюта» з пошуком
   const [curQ, setCurQ] = useState("");
@@ -931,12 +935,13 @@ select{color-scheme:dark}
     return () => { alive = false; };
   }, [bookingLink]);
   const shareBookingLink = () => {
+    markFirstStep("link");
     if (navigator.share) navigator.share({ title: "Запис онлайн", url: bookingLink }).catch(() => {});
   };
   const copyBookingLink = () => {
     if (!bookingLink) return;
     (navigator.clipboard ? navigator.clipboard.writeText(bookingLink) : Promise.reject()).then(() => {
-      setSlugCopied(true);
+      setSlugCopied(true); markFirstStep("link");
       setTimeout(() => setSlugCopied(false), 1500);
     }, () => toast("Не вдалося скопіювати. Виділіть посилання й скопіюйте вручну.", true));
   };
@@ -2228,6 +2233,8 @@ select{color-scheme:dark}
       {active === "profile" && <PasskeySettings/>}
       {active === "profile" && (
         <div style={{margin:"10px 14px 0"}}>
+          <a href="https://juno-booking.web.app/help" target="_blank" rel="noopener noreferrer" style={{ width:"100%", boxSizing:"border-box", padding:"10px 12px", borderRadius:14, marginBottom:10, background:SURFACE, border:`1px solid ${BORDER}`, color:TEXT,
+            fontSize:14, fontWeight:700, display:"flex", alignItems:"center", justifyContent:"center", gap:8, textDecoration:"none" }}><MetalIcon name="info" size={24}/>Інструкція з користування</a>
           <FeedbackButton iid={auth.currentUser?.uid} style={{marginBottom:10}}/>
           <button onClick={async () => { if (await confirm({ title: "Вийти з акаунта?", okLabel: "Вийти", danger: true, icon: "logout" })) { skipAutoPasskeyOnce(); await dropAdminPush(); signOut(auth).catch(() => {}); } }} style={{
             width:"100%", padding:"12px", borderRadius:14, cursor:"pointer", fontFamily:"inherit",

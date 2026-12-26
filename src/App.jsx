@@ -1,7 +1,6 @@
 import React, { useState, useEffect, lazy, Suspense, createContext, useContext, startTransition } from "react";
 import { hoursText, plural, HOURS, MASTERS } from "./units.js";
 import { useAllCols, setAllCols, allColsEffective, DAY_OPTS, COL_OPTS, clampDays } from "./allCols";
-import { tr as trI18n } from "./i18n";
 import { MetalIcon } from "./MetalIcon";
 import { ref, onValue, update, remove, get, set } from "firebase/database";
 import { iRef, db, auth, watchBookings, watchChatMeta, watchChatMetaM, slotRoot, setActiveMaster, setMasterTokenUid, setCurrentIid, registerAdminFCM, onAdminForegroundMessage } from "./firebase";
@@ -11,6 +10,9 @@ import { useAppUpdate } from "./hooks/useAppUpdate"
 import { useLicense, useLicenseState } from "./hooks/useLicense"
 import { setLicenseReadOnly } from "./firebaseDbGuard"
 import { LicenseBanner, PlanLock } from "./LicensePay"
+const FirstSteps = lazy(() => import("./FirstSteps"));
+const ScreenHelp = lazy(() => import("./ScreenHelp"));
+const HELP_TABS = ["bookings", "queue", "students", "services", "chats", "stats", "journal"];
 import { setPlanLicense, useFeature } from "./hooks/usePlan"
 import { setGlobalLang, createT } from "./lang";
 import { readUiScale, uiScaleZoom, UI_SCALE_EVENT } from "./uiScale.js";
@@ -430,23 +432,6 @@ function QueueStrip({ tab, onChange }) {
   );
 }
 
-// ─── TAB INSTRUCTIONS ───────────────────────────────────────────
-const INSTR_ICONS = { "☰": "list", "✏️": "edit", "⚡": "bolt", "➤": "share", "🗑": "trash" };
-// Перекладаємо весь рядок ДО розбиття на шматки (переклад шукає точний збіг цілого тексту)
-const renderInstruction = (t) => trI18n(t).split(/(☰|✏️|⚡|➤|🗑)/).map((p, i) => INSTR_ICONS[p]
-  ? <MetalIcon key={i} name={INSTR_ICONS[p]} size={16} style={{ margin: "0 2px" }}/> : p);
-const INSTRUCTIONS = {
-  schedule: "Розклад записів. Клік на порожнє місце — записати клієнта, VIP-слот або заблокувати час. Утримати слот — видалити.",
-  bookings: "Список записів клієнтів. Натисніть на картку — деталі, телефон, кнопки дій. Черга авто-відкривається якщо є очікуючі.",
-  queue:    "Черга очікування. Перетягуй ⠿ для зміни пріоритету. Запросити → статус «Запрошено». Архів зберігає історію.",
-  students: "Список клієнтів. Клік на картку — телефон, знижка, прогрес, записи. Пошук і фільтр за типом.",
-  services: "Типи записів з ціною і тривалістю. Перемикач — вкл/вимк. ☰ — порядок. ✏️ — редагувати.",
-  chats:    "Листування з клієнтами. Клік на контакт — розгортає чат. ⚡ — швидкі відповіді.",
-  templates:"Шаблони повідомлень. ➤ надіслати · ✏️ редагувати · 🗑 видалити.",
-  stats:    "Статистика записів, доходу і клієнтів за обраний період.",
-  journal:  "Журнал змін графіку. Нові записи, скасування, перенесення — з датою та часом події.",
-  settings: "Налаштування розкладу, послуг, черги та автоматичних повідомлень.",
-};
 
 // ─── TOP BAR ─────────────────────────────────────────────────────
 // «день/дні/днів» за правилами української (21 день, 22 дні, 11 днів)
@@ -460,7 +445,6 @@ function TopBar({ tab, onChange, settings, setSettings, allCount = 0 }) {
   const tabLabel = tabLabel0.endsWith(".") && TAB_TITLES[tab] ? TAB_TITLES[tab] : tabLabel0;
   const [showInfo, setShowInfo] = useState(false);
   const [pick, setPick] = useState(null); // розклад: відкритий вибір «Масштаб» (h) / «Днів» (d)
-  const instruction = INSTRUCTIONS[tab];
 
   // reset when tab changes
   useEffect(() => { setShowInfo(false); }, [tab]);
@@ -498,8 +482,8 @@ function TopBar({ tab, onChange, settings, setSettings, allCount = 0 }) {
         display:"flex",alignItems:"center",
         background:navBg,
         backdropFilter:"blur(20px)",
-        borderBottom:`1px solid ${showInfo ? "transparent" : theme.BORDER}`,
-        borderRadius: showInfo ? 0 : "0 0 16px 16px",
+        borderBottom:`1px solid ${theme.BORDER}`,
+        borderRadius:"0 0 16px 16px",
         minHeight:42,
       }}>
         {tab==="schedule" && settings && setSettings ? (
@@ -574,23 +558,16 @@ function TopBar({ tab, onChange, settings, setSettings, allCount = 0 }) {
                 <div onClick={forceUpdate} style={{fontSize:11,fontWeight:700,color:btnInactiveColor,cursor:"pointer",flexShrink:0}}>{APP_VERSION}</div>
               </>
             )}
+            {HELP_TABS.includes(tab) && (
+              <button onClick={()=>setShowInfo(true)} aria-label="Підказка" style={{width:32,height:32,borderRadius:10,border:"none",cursor:"pointer",flexShrink:0,padding:0,
+                background:showInfo?`${theme.GOLD}33`:`linear-gradient(145deg,${theme.SURF_HI},${theme.SURFACE})`,boxShadow:theme.SO,display:"flex",alignItems:"center",justifyContent:"center"}}><MetalIcon name="info" size={22}/></button>
+            )}
             {/* Портал для кнопки «Місячний календар» — рендериться з Journal/Bookings через createPortal, той самий слот що і в Розкладі */}
             <div id="topbar-key-portal" style={{flex:"0 0 auto",display:"flex",justifyContent:"center",alignItems:"center",minWidth:0}}/>
           </div>
         )}
       </div>
-      {showInfo && instruction && (
-        <div style={{
-          padding:"8px 14px 10px",
-          background:navBg,
-          backdropFilter:"blur(20px)",
-          borderBottom:`1px solid ${theme.BORDER}`,
-          borderRadius:"0 0 16px 16px",
-          fontSize:12,color:theme.DIM,lineHeight:1.55,
-        }}>
-          <span style={{color:theme.GOLD,fontWeight:700,marginRight:6,display:"inline-flex",verticalAlign:"middle"}}><MetalIcon name="info" size={18}/></span>{renderInstruction(instruction)}
-        </div>
-      )}
+      {showInfo && <Suspense fallback={null}><ScreenHelp tab={tab} onClose={()=>setShowInfo(false)}/></Suspense>}
     </div>
   );
 }
@@ -1675,6 +1652,7 @@ const pendingDeletesRef = React.useRef(new Set());
         <div id="app-main" style={{flex:1, minHeight:0, minWidth:0, display:"flex", flexDirection:"column"}}>
         <TopBar tab={tab} onChange={switchTab} settings={navSettings} setSettings={setSettings} allCount={allMode ? staffList.length : 0}/>
         <FogScope><LicenseBanner state={licState} canPay={!ws}/></FogScope>
+        {displayedTab === "schedule" && settingsLoaded && !ws && !vendor && <Suspense fallback={null}><FirstSteps settings={settings} bookings={bookings} onNav={switchTab}/></Suspense>}
         <div className="tab-anim" key={`${displayedTab}-${tabVisits[displayedTab]||0}`} style={{
           position:"relative",
           flex:1, minHeight:0,

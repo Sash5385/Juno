@@ -3450,7 +3450,7 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
         }}><MetalIcon name="info" size={38}/></button>,
         document.getElementById("app-shell") || document.body
       )}
-      {helpOpen && <ScheduleHelp onClose={()=>setHelpOpen(false)} onPick={key=>{ setHelpOpen(false); setTimeout(()=>highlightHelp(key), 280); }}/>}
+      {helpOpen && <ScheduleHelp salon={isSalon(settings)} onClose={()=>setHelpOpen(false)} onPick={key=>{ setHelpOpen(false); setTimeout(()=>highlightHelp(key), 280); }}/>}
       </div>{/* /outer flex */}
 
     </Card>
