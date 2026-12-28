@@ -247,6 +247,27 @@ try {
   await masterSees(pM, "Ірина Клієнтка", false);
   step("скасований запис зник з розкладу майстра");
 
+  // 5б) Межа «не пізніше ніж за N годин» (тут 100 год, а візит за два дні): час сховано від усіх, крім запрошеного з черги
+  const pL = lose === B ? pB : pC;
+  const openDay = async () => {
+    await pL.goto(`${CLIENT}/cabinet/`);
+    if (day.getMonth() !== new Date().getMonth()) await pL.getByRole("button", { name: "›", exact: true }).click();
+    await pL.getByRole("button", { name: new RegExp(`^${day.getDate()} \\S+: `) }).click();
+  };
+  await setSt({ bookCutoffHours: 100 });
+  await openDay();
+  await sleep(1500);
+  assert.equal(await pL.getByRole("button", { name: /^12:00/ }).count(), 0, "час у межах bookCutoffHours показано без запрошення");
+  const put = (path, v) => fetch(`${DB}/instructors/${MID}/${path}.json?ns=${NS}`, { method: "PUT", headers: owner, body: JSON.stringify(v) });
+  await put(`queue/${DATE}_12:00/entries/${lose.uid}`, { uid: lose.uid, status: "offered", addedAt: Date.now(), offeredAt: Date.now() });
+  await put(`timeslots/${DATE}/slot1200/offeredTo/${lose.uid}`, { until: Date.now() + 30 * 60000 });
+  await openDay();
+  await pL.getByRole("button", { name: /^12:00/ }).click({ timeout: 8000 });
+  await pL.getByRole("button", { name: new RegExp(`Записатись ${DDMM.replace(".", "\\.")} о 12:00`) }).click();
+  await until(async () => (await activeAt("12:00"))[0]?.uid === lose.uid, "запис за запрошенням із черги");
+  await setSt({ bookCutoffHours: null });
+  step("межа «за N годин» ховає час, а запрошений із черги його бачить і записується");
+
   // 6) Підписка на календар: секрет посилання зберігається в базі, кнопки підписки з'являються; відкликання його видаляє
   await pA.getByRole("button", { name: "Профіль", exact: true }).click();
   const calSec = pA.locator(".profile-section", { hasText: "Календар" });
