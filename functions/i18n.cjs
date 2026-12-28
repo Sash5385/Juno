@@ -39,6 +39,8 @@ const DICT = Object.fromEntries([
   E("📋 Запис заплановано", "📋 Appointment scheduled", "📋 Wizyta zaplanowana", "📋 Termin eingeplant", "📋 Cita programada", "📋 Rendez-vous planifié"),
   E("✅ Запис підтверджено", "✅ Appointment confirmed", "✅ Wizyta potwierdzona", "✅ Termin bestätigt", "✅ Cita confirmada", "✅ Rendez-vous confirmé"),
   E("❌ Запис скасовано", "❌ Appointment cancelled", "❌ Wizyta odwołana", "❌ Termin abgesagt", "❌ Cita cancelada", "❌ Rendez-vous annulé"),
+  E("⚠️ Пізнє скасування", "⚠️ Late cancellation", "⚠️ Późne odwołanie", "⚠️ Kurzfristige Absage", "⚠️ Cancelación tardía", "⚠️ Annulation tardive"),
+  E("{name} · {date} о {time} — менше ніж за {h} год", "{name} · {date} at {time} — less than {h} h before", "{name} · {date} o {time} — mniej niż {h} godz. wcześniej", "{name} · {date} um {time} — weniger als {h} Std. vorher", "{name} · {date} a las {time} — menos de {h} h antes", "{name} · {date} à {time} — moins de {h} h avant"),
   E("🔄 Запис перенесено", "🔄 Appointment rescheduled", "🔄 Wizyta przeniesiona", "🔄 Termin verschoben", "🔄 Cita reprogramada", "🔄 Rendez-vous déplacé"),
   E("Новий час: {date} о {time} (було {oldDate} о {oldTime})", "New time: {date} at {time} (was {oldDate} at {oldTime})", "Nowy termin: {date} o {time} (było {oldDate} o {oldTime})", "Neue Zeit: {date} um {time} (vorher {oldDate} um {oldTime})", "Nueva hora: {date} a las {time} (antes {oldDate} a las {oldTime})", "Nouvelle heure : {date} à {time} (avant : {oldDate} à {oldTime})"),
   E("🎉 Слот зарезервовано для вас!", "🎉 A slot is reserved for you!", "🎉 Termin zarezerwowany dla Ciebie!", "🎉 Ein Termin ist für Sie reserviert!", "🎉 ¡Hay un hueco reservado para ti!", "🎉 Un créneau est réservé pour vous !"),

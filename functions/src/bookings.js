@@ -201,9 +201,16 @@ exports.onBookingChanged = onValueWritten(
     if (after.cancelledBy === "student" && before.cancelledBy !== "student") {
       console.log(`onBookingChanged: student cancel iid=${iid} uid=${uid}`);
       const freed = await freeBookingSlots(iid, uid, bookingId, before);
+      // Пізнє скасування (ближче за «не пізніше ніж за N годин»; застосунок такого не дає — лише запит повз нього):
+      // запис не повертаємо (слот уже могли зайняти), а позначаємо й окремо повідомляємо майстра
+      const cutH = Number((await iRef(iid, "admin_settings/bookCutoffHours").get().catch(() => null))?.val() ?? 2) || 0;
+      const leftMs = localToMs(before.date, before.time, await tzOf(iid)) - (Number(after.cancelledAt) || Date.now());
+      const late = cutH > 0 && leftMs < cutH * 3600000 - 10 * 60000;
+      if (late) await iRef(iid, `bookings/${uid}/${bookingId}`).update({ lateCancel: true }).catch(() => {});
       // Візит уже почався — заняття з пакета використане, скасування заднім числом його не повертає
       if (localToMs(before.date, before.time, await tzOf(iid)) > Date.now()) await releasePackage(iid, uid, bookingId, before);
-      await pushBookingStaff(iid, before, (L) => t(L, "❌ Запис скасовано"), (L) => t(L, "{name} · {date} о {time}", { name: nameFor(L), date: fmtDateLong(L, date), time }), { url: adminLink() });
+      if (late) await pushBookingStaff(iid, before, (L) => t(L, "⚠️ Пізнє скасування"), (L) => t(L, "{name} · {date} о {time} — менше ніж за {h} год", { name: nameFor(L), date: fmtDateLong(L, date), time, h: cutH }), { url: adminLink() });
+      else await pushBookingStaff(iid, before, (L) => t(L, "❌ Запис скасовано"), (L) => t(L, "{name} · {date} о {time}", { name: nameFor(L), date: fmtDateLong(L, date), time }), { url: adminLink() });
       if (freed) await inviteForFreed(iid, before).catch((e) => console.error("inviteForFreed", e?.message || e));
       return;
     }

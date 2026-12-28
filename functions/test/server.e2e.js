@@ -313,6 +313,20 @@ const ev = (params, before, after) => ({ params, data: { before: { val: () => be
   const after = (await val("instructors/lic/staff")) || {};
   check("двоє на одне місце — лишається перший", !!after.zB && !after.zA, Object.keys(after).join());
 
+  console.log("── пізнє скасування клієнтом (повз застосунок)");
+  {
+    const kyiv = (ms) => { const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Kyiv", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(ms).map((x) => [x.type, x.value])); return { date: `${p.year}-${p.month}-${p.day}`, time: `${p.hour}:${p.minute}` }; };
+    await db.ref("instructors/lc").set({ admin_settings: { bookCutoffHours: 3 } });
+    const mk = (id, ms) => ({ id, ...kyiv(ms), durationHours: 1, status: "confirmed" });
+    const soon = mk("soon", Date.now() + 3600000), far = mk("far", Date.now() + 5 * 3600000);
+    for (const b of [soon, far]) {
+      await db.ref(`instructors/lc/bookings/u1/${b.id}`).set({ ...b, status: "cancelled", cancelledBy: "student", cancelledAt: Date.now() });
+      await fns.onBookingChanged.run(ev({ iid: "lc", uid: "u1", bookingId: b.id }, b, { ...b, status: "cancelled", cancelledBy: "student", cancelledAt: Date.now() }));
+    }
+    check("за 1 год при межі 3 год — позначено пізнім", (await val("instructors/lc/bookings/u1/soon/lateCancel")) === true);
+    check("за 5 год — без позначки", !(await val("instructors/lc/bookings/u1/far/lateCancel")));
+  }
+
   console.log(failed ? `${failed} FAILED` : "ALL PASS");
   process.exit(failed ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

@@ -111,7 +111,7 @@ function buildEvents(data, ownerUid) {
       const fromSlot = fromDate ? " " + tr(`(було ${fromDate.slice(8,10)}.${fromDate.slice(5,7)}${fromTime ? " " + fromTime : ""})`) : "";
       if (b.createdAt && b.rescheduledFrom) evs.push({ id: `${key}_reschedule_new`, type: "reschedule", ts: b.createdAt, name, slot: slot + fromSlot, mid, uid, by: "client" });
       else if (b.createdAt) evs.push({ id: `${key}_new`,        type: "new",        ts: b.createdAt,     name, slot, mid, uid, by: b.createdBy === "admin" ? "admin" : "client" });
-      if (b.cancelledAt && b.cancelledBy !== "reschedule") evs.push({ id: `${key}_cancel`,     type: "cancel",     ts: b.cancelledAt,   name, slot, mid, uid, by: b.cancelledBy  || "" });
+      if (b.cancelledAt && b.cancelledBy !== "reschedule") evs.push({ id: `${key}_cancel`,     type: "cancel",     ts: b.cancelledAt,   name, slot, mid, uid, by: b.cancelledBy  || "", late: !!b.lateCancel });
       if (b.rescheduledAt) evs.push({ id: `${key}_reschedule`, type: "reschedule", ts: b.rescheduledAt, name, slot, mid, uid, by: "admin" });
     });
   });
@@ -439,6 +439,7 @@ export default function JournalView({ onViewStudent, navTo } = {}) {
                 <div style={{display:"flex",flexDirection:"column",alignItems:"flex-end",gap:3,flexShrink:0}}>
                   <span style={{fontSize:11,color:DIM,fontVariantNumeric:"tabular-nums"}}>{formatTime(ev.ts)}</span>
                   {byLabel && <span style={{fontSize:10,fontWeight:700,padding:"1px 6px",borderRadius:6,color:ev.by==="admin"?theme.GOLD:DIM,border:`1px solid ${BORDER}`}}>{byLabel}</span>}
+                  {ev.late && <span style={{fontSize:10,fontWeight:700,padding:"1px 6px",borderRadius:6,color:theme.RED,border:`1px solid ${theme.RED}`}}>пізно</span>}
                 </div>
               </div>
             );
