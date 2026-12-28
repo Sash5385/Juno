@@ -99,7 +99,7 @@ exports.onBookingChanged = onValueWritten(
           if (realMove) await returnMovedPackage(iid, uid, after).catch(() => {});
           // Застосунок уже показав клієнту «записано» — кажемо, що запису немає
           const say = reason === "rate-limit" ? [(L) => t(L, "⚠️ Забагато заявок"), (L) => t(L, "Дочекайтесь підтвердження попередніх записів або напишіть майстру.")]
-            : ["slot-taken", "slot-blocked", "past-date", "no-phone"].includes(reason) ? [(L) => t(L, "⚠️ Запис недоступний"), (L) => t(L, "{date} о {time} — цей час уже недоступний. Оберіть інший.", { date: fmtDateLong(L, date), time })] : null;
+            : ["slot-taken", "slot-blocked", "past-date", "cutoff", "no-phone"].includes(reason) ? [(L) => t(L, "⚠️ Запис недоступний"), (L) => t(L, "{date} о {time} — цей час уже недоступний. Оберіть інший.", { date: fmtDateLong(L, date), time })] : null;
           if (say) {
             await pushStudent(iid, uid, say[0], say[1], { url: "https://aldemi.com.ua/junoclient/cabinet/bookings" }).catch(() => {});
             await saveNotification(iid, uid, say[0], say[1], "booking_cancelled").catch(() => {});

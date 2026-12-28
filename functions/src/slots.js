@@ -305,7 +305,7 @@ exports.flushSlotFreedQueue = onSchedule(
         const slot = slotSnap.val();
         if (!slot || slot.available !== true || slot.adminBlocked) continue;
         if (slot.vipOnly || slot.privateOnly) continue; // відкритий не для всіх — усім не пишемо
-        const cutoffMs = (Number(inst?.admin_settings?.bookCutoffHours) || 0) * 3600000;
+        const cutoffMs = (Number(inst?.admin_settings?.bookCutoffHours ?? 2) || 0) * 3600000;
         if (localToMs(date, time, tz) <= now + cutoffMs) continue; // час уже минув або запис на нього вже закрито
         // Слот зараз тримається за запрошеним із черги — повідомимо всіх, якщо він не скористається
         const until = Math.max(0, ...Object.values(slot.offeredTo || {}).map((o) => Number(o?.until) || 0));

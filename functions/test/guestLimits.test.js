@@ -120,3 +120,18 @@ test("номер гостя з Telegram звіряється з тим, яким
   assert.equal(await unverifiedPhone("anon1", { phone: "+380671112233" }), true);
   assert.equal(await unverifiedPhone("reg1", { phone: "+380990000000" }), false);
 });
+
+
+test("час запису: минулий і ближче за bookCutoffHours — відмова", async () => {
+  const kyiv = (ms) => { const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Kyiv", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(ms).map((x) => [x.type, x.value])); return { date: `${p.year}-${p.month}-${p.day}`, time: `${p.hour}:${p.minute}` }; };
+  const at = (ms) => ({ ...kyiv(ms), durationHours: 1 });
+  const H = 3600000, now = Date.now();
+  assert.equal(await rejectStudentBookingReason("i3", "cut1", at(now - 2 * H)), "past-date");
+  assert.equal(await rejectStudentBookingReason("i3", "cut2", at(now + 1 * H)), "cutoff"); // типово 2 год
+  assert.equal(await rejectStudentBookingReason("i3", "cut3", at(now + 3 * H)), null);
+  setAt("instructors/i3/admin_settings/bookCutoffHours", 0);
+  assert.equal(await rejectStudentBookingReason("i3", "cut4", at(now + 20 * 60000)), null);
+  setAt("instructors/i3/admin_settings/bookCutoffHours", 5);
+  assert.equal(await rejectStudentBookingReason("i3", "cut5", at(now + 4 * H)), "cutoff");
+  assert.equal(await rejectStudentBookingReason("i3", "cut6", at(now + 6 * H)), null);
+});

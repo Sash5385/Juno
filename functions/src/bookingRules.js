@@ -1,6 +1,6 @@
 // Перевірка нового запису клієнта: ціна, підробки, ліміти.
 // Частина Cloud Functions (точка входу — functions/index.js).
-const { BOOKINGS_PER_DAY, admin, bookingRange, db, hitRate, iRef, localDateKey, slotIdAt, tzOf } = require("./base");
+const { BOOKINGS_PER_DAY, admin, bookingRange, db, hitRate, iRef, localDateKey, localToMs, slotIdAt, tzOf } = require("./base");
 
 // Антиспам гостьових записів (без реєстрації): на номер — 3 на добу, анонімний гість — 2 на добу,
 // усіх гостьових записів у майстра — не більше 20 за годину (захист від масового флуду ботами)
@@ -113,8 +113,15 @@ async function rejectStudentBookingReason(iid, uid, b, { group = false, reschedu
     else if (guest === "anon" && (await hitRate(iid, uid, "anon", 24 * 3600000)) > ANON_PER_DAY) return "rate-limit";
     else if ((await hitRate(iid, "_guests", "bk", 3600000)) > GUESTS_PER_HOUR) return "rate-limit";
   }
-  const today = localDateKey(Date.now(), await tzOf(iid));
+  const tz = await tzOf(iid);
+  const today = localDateKey(Date.now(), tz);
   if (b.date < today) return "past-date";
+  // Час початку: не в минулому і не ближче за «не пізніше ніж за N годин» майстра (типово 2, як в адмінці).
+  // Запас 35 хв: запрошення з черги діє 30 хв і могло бути надіслане ще до межі; 10 хв — на розбіжність годинника
+  const startMs = localToMs(b.date, b.time, tz);
+  if (startMs < Date.now() - 10 * 60000) return "past-date";
+  const cutH = Number((await iRef(iid, "admin_settings/bookCutoffHours").get().catch(() => null))?.val() ?? 2) || 0;
+  if (cutH > 0 && startMs < Date.now() + cutH * 3600000 - 35 * 60000) return "cutoff";
   const r = bookingRange(b);
   if (!r) return "bad-range";
   const day = await readSlotDay(iid, r.date, r.master);
