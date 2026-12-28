@@ -23,6 +23,9 @@ export function detectLang() {
 }
 let lang = 'uk'
 export const getLang = () => lang
+// Локаль для дат (toLocaleDateString): «8 березня 2028 р.» словник цілком не перекладає
+const DATE_LOC = { uk: 'uk-UA', en: 'en-GB', pl: 'pl-PL', de: 'de-DE', es: 'es-ES', fr: 'fr-FR' }
+export const dateLoc = () => DATE_LOC[lang] || 'uk-UA'
 export function setLang(l) {
   if (!LANGS.includes(l)) return
   try { localStorage.setItem('dp_lang', l) } catch { /* ігноруємо */ }

@@ -10,6 +10,7 @@ import { useFX } from "../../ui";
 import { FOG_STYLE } from "../../uiStyles";
 import { cur as curSym, money } from "../../currency";
 import { getDayInfo, fmtTime, fmtDur } from "./shared.jsx";
+import { dateLoc } from "../../i18n";
 
 // Модалка блокування часу
 export function BlockModal({ blockModal, blockModalClosing, setBlockModal, setBlockModalClosing, setBookings }) {
@@ -110,7 +111,7 @@ export function LongTapMenu({ isTakenAt, longTapMenu, ltmClosing, ltmScatter, ov
         setTimeout(() => { setLtmScatter(false); setLongTapMenu(null); if(cb) cb(); }, 400);
       };
       const _ltmD = _menu.dateStr ? new Date(_menu.dateStr + "T12:00:00") : new Date();
-      const _ltmLabel = _ltmD.toLocaleDateString("uk", { weekday:"long", day:"numeric", month:"long" });
+      const _ltmLabel = _ltmD.toLocaleDateString(dateLoc(), { weekday:"long", day:"numeric", month:"long" });
       const _anyClose = ltmClosing || ltmScatter;
       return (
       <>

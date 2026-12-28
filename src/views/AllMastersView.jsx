@@ -12,6 +12,7 @@ import { money } from "../currency";
 import { serviceColorOf } from "../svcPalette";
 import { contentW } from "../allCols";
 import { mergeMasterServices } from "../masterSettings";
+import { dateLoc } from "../i18n";
 
 const MonthCalendarSheet = lazy(() => import("./id4drive-admin-v5").then(m => ({ default: m.MonthCalendarSheet })));
 
@@ -139,7 +140,7 @@ export default function AllMastersView({ bookings, staff: staffNow, settings, on
   const COL_W = Math.max(44, Math.floor((box?.w || (win.w - 36 - AXIS_W)) / cols));
   const total = all.filter((b) => b.type !== "block").length;
   const isToday = day === ymd(new Date());
-  const label = date.toLocaleDateString("uk-UA", { weekday: "long", day: "numeric", month: "long" });
+  const label = date.toLocaleDateString(dateLoc(), { weekday: "long", day: "numeric", month: "long" });
 
   return (
     // Вкладка розкладу не прокручується (overflow hidden) — свій скрол, щоб підказка внизу не ховалась під нижнім меню

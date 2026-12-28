@@ -18,6 +18,7 @@ import { normDirection } from "../terms";
 import { cur as curSym, money } from "../currency";
 import { useToast } from "../Toast";
 import { useConfirm } from "../ConfirmModal";
+import { dateLoc } from "../i18n";
 
 const UK_MONTHS     = ["Січень","Лютий","Березень","Квітень","Травень","Червень","Липень","Серпень","Вересень","Жовтень","Листопад","Грудень"];
 const UK_WEEK_LABELS= ["Пн","Вт","Ср","Чт","Пт","Сб","Нд"];
@@ -491,7 +492,7 @@ export default function StatsView({ onViewStudent, direction } = {}) {
   const calMonthData = computeCalendarMonthData(bookings, calViewY, calViewM, svcsOf);
   const calFirstDow  = (new Date(calViewY, calViewM, 1).getDay() + 6) % 7;
   const calDaysInMonth = new Date(calViewY, calViewM + 1, 0).getDate();
-  const calMonthLabel = new Date(calViewY, calViewM, 1).toLocaleDateString("uk-UA", { month: "long", year: "numeric" }).replace(/\s*р\.?$/i, "");
+  const calMonthLabel = new Date(calViewY, calViewM, 1).toLocaleDateString(dateLoc(), { month: "long", year: "numeric" }).replace(/\s*р\.?$/i, "");
   const calGoMonth = (delta) => {
     let m = calViewM + delta, y = calViewY;
     if (m < 0) { m = 11; y--; } else if (m > 11) { m = 0; y++; }

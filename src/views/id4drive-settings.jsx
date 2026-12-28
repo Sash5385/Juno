@@ -41,6 +41,7 @@ import { normTz, deviceTz, tzCity, tzList, tzOffsetLabel, tzOffsetMin } from "..
 import { getLang } from "../i18n";
 import { LEGAL_READY } from "../legal.js";
 import { markFirstStep } from "../FirstSteps";
+import { dateLoc } from "../i18n";
 
 const DAY_NAMES = ["Пн","Вт","Ср","Чт","Пт","Сб","Нд"];
 // Стартові послуги й мітки для напрямків (додаються до наявних, нічого не замінюють)
@@ -2187,7 +2188,7 @@ select{color-scheme:dark}
         const blocked = lvl === "readonly";
         const statusColor = blocked ? RED : (lvl === "grace" || lvl === "warning" ? GOLD : GREEN);
         const statusLabel = blocked ? "Режим читання" : lvl === "grace" ? "Пільгова доба — оплатіть" : license.status === "trial" ? "Пробний період" : "Активна";
-        const fmtDate = ts => ts ? new Date(ts).toLocaleDateString("uk", { day:"numeric", month:"long", year:"numeric" }) : "—";
+        const fmtDate = ts => ts ? new Date(ts).toLocaleDateString(dateLoc(), { day:"numeric", month:"long", year:"numeric" }) : "—";
         const providerLabel = { liqpay:"LiqPay", monobank:"Monobank", manual:"вручну (підтримка)" }[license.provider] || null;
         const rows = [
           ["Ім'я",  profile?.name || "—"],

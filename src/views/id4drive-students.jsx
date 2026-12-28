@@ -18,6 +18,7 @@ import { computeBookingPrice } from "../pricing.js";
 import { useToast } from "../Toast";
 import { DEMO } from "../demo/demoMode";
 import { watchBooking, isCancelledCheck } from "../bookingWatch.js";
+import { dateLoc } from "../i18n";
 
 const M = ["","Січ","Лют","Бер","Кві","Тра","Чер","Лип","Сер","Вер","Жов","Лис","Гру"];
 const fmtS = d => { if(!d) return "—"; const [,m,day]=d.split("-"); return `${parseInt(day)} ${M[parseInt(m)]}`; };
@@ -567,7 +568,7 @@ function StudentDetailSheet({ settings, s, st, onClose, onUpdate, onDelete, onBl
                     <div style={{display:"flex",alignItems:"center",gap:10,padding:"10px 12px",borderTop:`1px solid ${BORDER}`}}>
                       <MetalIcon name="calendar" size={20}/>
                       <div style={{flex:1,fontSize:12.5,fontWeight:700,color:TEXT}}>Клієнт з</div>
-                      <span style={{fontSize:12,color:DIM}}>{d.toLocaleDateString("uk-UA",{day:"numeric",month:"long",year:"numeric"})}</span>
+                      <span style={{fontSize:12,color:DIM}}>{d.toLocaleDateString(dateLoc(),{day:"numeric",month:"long",year:"numeric"})}</span>
                     </div>); })()}
                 </div>
 

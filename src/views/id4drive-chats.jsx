@@ -11,6 +11,7 @@ import { DEMO, DEMO_USER } from "../demo/demoMode";
 import { ThemeContext } from "../theme.js";
 import { UICss, useFX } from "../ui";
 import { useConfirm } from "../ConfirmModal";
+import { dateLoc } from "../i18n";
 
 const QUICK = ["Підтверджую запис ✅","Запис скасовано ❌","Нагадую: завтра","Будь ласка, підтвердіть","До зустрічі 👋"];
 const HUES = [160, 220, 30, 280, 340, 200, 40, 300, 100, 180];
@@ -31,7 +32,7 @@ const dayLabel = (ts) => {
   const d = new Date(ts), now = new Date(), y = new Date(now); y.setDate(now.getDate() - 1);
   if (ymdOf(d) === ymdOf(now)) return "Сьогодні";
   if (ymdOf(d) === ymdOf(y)) return "Вчора";
-  return d.toLocaleDateString("uk-UA", { day: "numeric", month: "long", ...(d.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}) });
+  return d.toLocaleDateString(dateLoc(), { day: "numeric", month: "long", ...(d.getFullYear() !== now.getFullYear() ? { year: "numeric" } : {}) });
 };
 // «24 клієнти» / «5 клієнтів» / «1 клієнт»
 const klientiv = (n) => { const a = n % 100, b = n % 10; return a > 10 && a < 20 ? `${n} клієнтів` : b === 1 ? `${n} клієнт` : b >= 2 && b <= 4 ? `${n} клієнти` : `${n} клієнтів`; };
@@ -125,7 +126,7 @@ function Conversation({ contact, messages, onSend, isBroadcast, unreadForStudent
             <div key={m.id} className="msg-in" style={{display:"flex",justifyContent:isMe?"flex-end":"flex-start",padding:"1px 10px"}}>
               <div className={isMe?(m.broadcast?"bubble-broadcast":"bubble-out"):"bubble-in"} style={{maxWidth:"72%",padding:"8px 12px"}}>
                 {isMe && m.senderName && !m.broadcast && <div style={{fontSize:11,fontWeight:700,color:"rgba(255,255,255,0.75)",marginBottom:2}}>{m.senderName}</div>}
-                <div style={{fontSize:13,color:isMe?"#fff":TEXT,lineHeight:1.4,wordBreak:"break-word"}}>{m.text}</div>
+                <div data-no-i18n data-notrans style={{fontSize:13,color:isMe?"#fff":TEXT,lineHeight:1.4,wordBreak:"break-word"}}>{m.text}</div>
                 <div style={{fontSize:11,color:isMe?"rgba(255,255,255,0.75)":FAINT,marginTop:3,textAlign:"right",whiteSpace:"nowrap"}}>
                   {m.ts ? new Date(m.ts).toLocaleTimeString("uk", {hour:"2-digit", minute:"2-digit"}) : m.time}{ticks && <span aria-label={ticks.length > 2 ? "Прочитано" : "Надіслано"} style={{marginLeft:3,color:ticks.length > 2 ? "#93c5fd" : "rgba(255,255,255,0.6)",fontWeight:700}}>{ticks.trim()}</span>}
                 </div>
@@ -587,7 +588,7 @@ export default function ChatsView({ bookings = [], onViewStudent, navTo } = {}) 
                 <div style={{flex:1,minWidth:0}}>
                   <div style={{fontSize:13,fontWeight:800,color:"#fff",overflowWrap:"anywhere",marginBottom:2}}>{c.name || c.phone}</div>
                   <div style={{fontSize:11,color:cUnread?"#fff":"rgba(255,255,255,0.75)",fontWeight:cUnread?600:400,overflow:"hidden",display:"-webkit-box",WebkitLineClamp:2,WebkitBoxOrient:"vertical",overflowWrap:"anywhere"}}>
-                    {c.lastMsg ? `${c.lastFrom === "admin" ? "Ви: " : ""}${c.lastMsg}` : (c.phone || "Почати переписку")}
+                    {c.lastMsg ? <>{c.lastFrom === "admin" ? "Ви: " : ""}<span data-no-i18n data-notrans>{c.lastMsg}</span></> : (c.phone || "Почати переписку")}
                   </div>
                 </div>
                 <div style={{display:"flex",flexDirection:"column",alignItems:"flex-end",gap:4,flexShrink:0}}>

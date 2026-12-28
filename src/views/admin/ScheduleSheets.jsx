@@ -9,6 +9,7 @@ import { ThemeContext, GOLD } from "../../theme.js";
 import { useFX, useBackClose, Hint } from "../../ui";
 import FogScope from "../../FogScope";
 import { fmtTime } from "./shared.jsx";
+import { dateLoc } from "../../i18n";
 
 // ═══════════════════════════════════════════════════════════════
 // BROADCAST MODAL — ручна розсилка повідомлень клієнтам
@@ -35,7 +36,7 @@ function BroadcastModalBase({ initialDate, initialSlot, onClose }) {
   const preview = (() => {
     if (!date || !slot1) return null;
     try {
-      const fmt = new Date(date + "T00:00:00").toLocaleDateString("uk", { day: "numeric", month: "long", weekday: "short" });
+      const fmt = new Date(date + "T00:00:00").toLocaleDateString(dateLoc(), { day: "numeric", month: "long", weekday: "short" });
       return `${fmt} о ${slotsArr.join(" та ")}${comment ? " — " + comment : ""}`;
     } catch { return null; }
   })();
@@ -199,7 +200,7 @@ function MonthCalendarSheetBase({ bookings, onClose, onPickDate, unit }) {
 
   const firstDow = (new Date(viewY, viewM, 1).getDay() + 6) % 7;
   const daysInMonth = new Date(viewY, viewM + 1, 0).getDate();
-  const monthLabel = new Date(viewY, viewM, 1).toLocaleDateString("uk-UA", { month: "long", year: "numeric" }).replace(/\s*р\.?$/i, "");
+  const monthLabel = new Date(viewY, viewM, 1).toLocaleDateString(dateLoc(), { month: "long", year: "numeric" }).replace(/\s*р\.?$/i, "");
   const isCurMonth = viewY === today0.getFullYear() && viewM === today0.getMonth();
 
   const touchRef = useRef({ x: 0, y: 0 });

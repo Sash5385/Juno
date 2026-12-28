@@ -6,6 +6,7 @@ import { usePlanLicense } from "./hooks/usePlan";
 import { ThemeContext } from "./theme.js";
 import { MetalIcon } from "./MetalIcon";
 import { useToast } from "./Toast";
+import { getLang } from "./i18n";
 
 // Вибір тарифу (Соло / Салон / Про), періоду, доплати за бот + кнопки LiqPay/Monobank
 // (використовується в Налаштуваннях, у модалці банера і в замку функції PlanLock)
@@ -24,7 +25,8 @@ export function LicensePayPanel({ initialTier, salon }) {
   // Оплата до тарифів (без tier) рахується як Соло — так само, як на сервері
   const paidTier = curTier || "solo";
   const recalc = lic?.status !== "trial" && lic?.expiresAt > Date.now() && (tier !== paidTier || withTg !== (paidTier === "solo" && lic.addons?.tgbot === true));
-  const untilText = new Date(until).toLocaleDateString("uk-UA", { day: "numeric", month: "long", year: "numeric" });
+  // Дата мовою інтерфейсу (DOM-переклад не перекладає «8 березня 2028 р.» цілком)
+  const untilText = new Date(until).toLocaleDateString({ en: "en-GB", pl: "pl-PL", de: "de-DE", es: "es-ES", fr: "fr-FR" }[getLang()] || "uk-UA", { day: "numeric", month: "long", year: "numeric" });
 
   const pay = async (provider) => {
     setPaying(provider);
