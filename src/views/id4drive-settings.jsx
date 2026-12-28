@@ -491,7 +491,10 @@ function daySlotStarts(d) {
   return out;
 }
 
-export function WeekScheduleEditor({ weekSchedule, updDay, setWeek, step = 30, setStep }) {
+export function WeekScheduleEditor({ weekSchedule, updDay: updDay0, setWeek: setWeek0, step = 30, setStep }) {
+  // «Перші кроки»: графік змінив сам майстер (не довантаження з бази) — крок виконано
+  const updDay = (...a) => { markFirstStep("plan"); return updDay0(...a); };
+  const setWeek = (...a) => { markFirstStep("plan"); return setWeek0(...a); };
   const { BG_DEEP, SURF_HI, SURFACE, TEXT, DIM, FAINT, GREEN, RED, GOLD, ACCENT, SI, SO, BTN_TX, INK } = useContext(ThemeContext);
   const [sel, setSel] = useState(0);
   // «Скло» (варіант 1): напівпрозорі картки з розмиттям і підписом з металевою іконкою
@@ -501,9 +504,6 @@ export function WeekScheduleEditor({ weekSchedule, updDay, setWeek, step = 30, s
       <MetalIc id={icon} size={22}/>{text}
     </div>
   );
-  // «Перші кроки»: графік змінили — крок виконано
-  const wsJson = JSON.stringify(weekSchedule), ws0 = useRef(wsJson);
-  useEffect(() => { if (wsJson !== ws0.current) markFirstStep("plan"); }, [wsJson]);
   const day = weekSchedule[sel];
   const lS = day.lunchStart ?? 12, lE = day.lunchEnd ?? 13;
   const fmt = x => { const m = Math.round(x * 60); return `${String(Math.floor(m / 60)).padStart(2,"0")}:${String(m % 60).padStart(2,"0")}`; };
