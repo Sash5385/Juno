@@ -91,6 +91,9 @@ async function isRealReschedule(iid, uid, bookingId, b) {
   return Object.entries(used).filter(([id, o]) => id !== bookingId && o && o.rescheduledFrom === b.rescheduledFrom && o.cancelledBy !== "system").length < olds.length;
 }
 
+// «Не пізніше ніж за N годин» (admin_settings/bookCutoffHours); не збережено — 2 год, як показує адмінка
+const bookCutoffH = async (iid) => Number((await iRef(iid, "admin_settings/bookCutoffHours").get().catch(() => null))?.val() ?? 2) || 0;
+
 // Перевірка нового запису клієнта на сервері; повертає причину відмови або null
 // reschedule — справжнє перенесення: не новий запис, тож ліміти кількості не діють (інакше клієнт лишився б без обох записів)
 async function rejectStudentBookingReason(iid, uid, b, { group = false, reschedule = false } = {}) {
@@ -120,8 +123,14 @@ async function rejectStudentBookingReason(iid, uid, b, { group = false, reschedu
   // Запас 35 хв: запрошення з черги діє 30 хв і могло бути надіслане ще до межі; 10 хв — на розбіжність годинника
   const startMs = localToMs(b.date, b.time, tz);
   if (startMs < Date.now() - 10 * 60000) return "past-date";
-  const cutH = Number((await iRef(iid, "admin_settings/bookCutoffHours").get().catch(() => null))?.val() ?? 2) || 0;
-  if (cutH > 0 && startMs < Date.now() + cutH * 3600000 - 35 * 60000) return "cutoff";
+  // Перенесення не відхиляємо (старий запис уже знято — клієнт лишився б без обох), а запрошеного з черги кличемо
+  // аж до початку: статус offered ставить лише сервер або майстер (booked — після нього)
+  const cutH = await bookCutoffH(iid);
+  if (!reschedule && cutH > 0 && startMs < Date.now() + cutH * 3600000 - 35 * 60000) {
+    const master = b.masterId && b.masterId !== iid ? `${b.masterId}~` : "";
+    const st = (await iRef(iid, `queue/${master}${b.date}_${b.time}/entries/${uid}/status`).get().catch(() => null))?.val();
+    if (st !== "offered" && st !== "booked") return "cutoff";
+  }
   const r = bookingRange(b);
   if (!r) return "bad-range";
   const day = await readSlotDay(iid, r.date, r.master);
@@ -132,4 +141,4 @@ async function rejectStudentBookingReason(iid, uid, b, { group = false, reschedu
 }
 
 // Для інших модулів functions/src
-Object.assign(exports, { PRICE_AUDIT_ONLY, auditBookingPrice, expectedBookingPrice, guestKindOf, isRealReschedule, rejectStudentBookingReason, unverifiedPhone });
+Object.assign(exports, { PRICE_AUDIT_ONLY, auditBookingPrice, bookCutoffH, expectedBookingPrice, guestKindOf, isRealReschedule, rejectStudentBookingReason, unverifiedPhone });

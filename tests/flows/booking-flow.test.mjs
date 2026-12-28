@@ -128,13 +128,13 @@ const mm = (t) => { const [h, m] = t.split(":").map(Number); return h * 60 + m; 
   d = clean(await day(D2));
   check("після скасування phantom видалено, день як був", JSON.stringify(d) === JSON.stringify(pr2), JSON.stringify(d));
 
-  console.log("── 5. Перенесення запису клієнтом (claim нового → cancel старого → новий запис)");
+  console.log("── 5. Перенесення запису клієнтом (claim нового → новий запис → cancel старого)");
   const b1 = await book(UA, D1, "10:00", 1);
-  // як BookingsTab: 1) claimSlot новий 2) cancelBooking(isReschedule) 3) createBooking(rescheduledFrom)
+  // як BookingsTab (з v25.12.2): 1) claimSlot новий 2) createBooking(rescheduledFrom) 3) cancelBooking(isReschedule)
   const okNew = await C.claimSlot(D1, "12:00", 1, 30);
-  await act(UA, b1, () => C.cancelBooking(UA, b1, { isReschedule: true }));
   const b2 = await C.createBooking(UA, { date: D1, time: "12:00", serviceType: "private", durationHours: 1, price: 600, studentName: "X", phone: "1", rescheduledFrom: `${D1} 10:00` });
   await fire(UA, b2, null, await bk(UA, b2));
+  await act(UA, b1, () => C.cancelBooking(UA, b1, { isReschedule: true }));
   d = clean(await day(D1));
   console.log("   слоти:", show(d));
   check("новий час зайнято клієнтом A", okNew && d.slot1200.available === false && d.slot1230.available === false && d.slot1200.bookedBy === UA);
@@ -211,9 +211,9 @@ const mm = (t) => { const [h, m] = t.split(":").map(Number); return h * 60 + m; 
   const bL2 = await C.createBooking(UA, { date: D1, time: "10:00", serviceType: "private", durationHours: 1, price: 600, studentName: "X", phone: "1" });
   await fire(UA, bL2, null, await bk(UA, bL2));
   const okN = await C.claimSlot(D1, "12:00", 1, 30);
-  await act(UA, bL2, () => C.cancelBooking(UA, bL2, { isReschedule: true }));
   const b5 = await C.createBooking(UA, { date: D1, time: "12:00", serviceType: "private", durationHours: 1, price: 600, studentName: "X", phone: "1", rescheduledFrom: `${D1} 10:00` });
   await fire(UA, b5, null, await bk(UA, b5));
+  await act(UA, bL2, () => C.cancelBooking(UA, bL2, { isReschedule: true }));
   d = clean(await day(D1));
   console.log("   слоти:", show(d));
   check("ПЕРЕНОС старого запису (без bookedBy): старе місце звільняється", okN && d.slot1000.available === true && d.slot1030.available === true, `старе місце лишилось зайнятим: ${show(d)}`);

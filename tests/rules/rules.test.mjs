@@ -308,6 +308,18 @@ await t("student sets cancelledBy admin", X, () => update(R(S1, B + "/new1"), { 
   await update(R(I1, "instructors/inst1/admin_settings"), { studentCanCancel: false, studentCanReschedule: null });
   await t("instructor cancels when studentCanCancel=false", A, () => update(R(I1, B + "/nc1"), { status: "cancelled", cancelledBy: "admin" }));
   await update(R(I1, "instructors/inst1/admin_settings"), { studentCanCancel: null });
+  // Скасування має бути повним: без cancelledBy сервер його не помітить, а cancelledBy без статусу звільнить слот чинного запису
+  await mk("nc4"); await mk("nc5"); await mk("nc6");
+  await t("student cancels w/o cancelledBy", X, () => update(R(S1, B + "/nc4"), { status: "cancelled", cancelledAt: NOW }));
+  await t("student sets cancelledBy on active booking", X, () => update(R(S1, B + "/nc4"), { cancelledBy: "student" }));
+  await t("student sets cancelledAt on active booking", X, () => update(R(S1, B + "/nc4"), { cancelledAt: NOW }));
+  await update(R(I1, B + "/nc5"), { status: "cancelled", cancelledBy: "admin", cancelledAt: NOW });
+  await t("student rewrites admin cancel as own", X, () => update(R(S1, B + "/nc5"), { cancelledBy: "student" }));
+  await update(R(I1, B + "/nc6"), { status: "cancelled", cancelledBy: "reschedule", cancelledAt: NOW });
+  await t("student repeats reschedule cancel already done by server", A, () => update(R(S1, B + "/nc6"), { status: "cancelled", cancelledBy: "reschedule", cancelledAt: NOW + 5 }));
+  await update(R(I1, B + "/nc6"), { lateCancel: true });
+  await t("student removes lateCancel", X, () => update(R(S1, B + "/nc6"), { lateCancel: null }));
+  await t("student sets lateCancel false", X, () => update(R(S1, B + "/nc6"), { lateCancel: false }));
 }
 await t("instructor edits student booking", A, () => update(R(I1, B + "/own"), { price: 700, status: "completed", debtAmount: 0 }));
 await t("instructor deletes student booking", A, () => remove(R(I1, B + "/own")));

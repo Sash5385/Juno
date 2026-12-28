@@ -5,7 +5,7 @@ const { buildAdminLink, buildNewBookingBody, buildRescheduleBody, pushAdmin, pus
 const { inviteForFreed } = require("./queueCore");
 const { buildRescheduleSlotUpdates, buildSlotUpdates, ensureGroupSeat, freeBookingSlots } = require("./slotOps");
 const { consumePackage, releasePackage } = require("./packages");
-const { PRICE_AUDIT_ONLY, auditBookingPrice, isRealReschedule, rejectStudentBookingReason, unverifiedPhone } = require("./bookingRules");
+const { PRICE_AUDIT_ONLY, auditBookingPrice, bookCutoffH, isRealReschedule, rejectStudentBookingReason, unverifiedPhone } = require("./bookingRules");
 const { dueKey, movePaidPrepay, prepayFieldsFor } = require("./prepay");
 
 // Перенесення запису за пакетом, яке сервер відхилив: старий запис знято як перенесений, тож повертаємо його візит у пакет.
@@ -18,6 +18,17 @@ async function returnMovedPackage(iid, uid, rejected, oldBooking = null) {
   for (const [id, x] of Object.entries(all)) {
     if (x && x.packageId && `${x.date} ${x.time}` === from && x.status === "cancelled" && x.cancelledBy === "reschedule") await releasePackage(iid, uid, id, x);
   }
+}
+
+// Чи є запис, на який перенесли цей (rescheduledFrom = його «дата час»)
+// Застосунок до v25.12.2 (ще може бути в кеші телефона) спершу знімав старий запис — тож за кілька секунд дивимось ще раз
+const MOVE_WAIT_MS = Number(process.env.MOVE_WAIT_MS ?? 8000);
+async function hasMovedCopy(iid, uid, bookingId, b) {
+  const look = async () => Object.entries((await iRef(iid, `bookings/${uid}`).get()).val() || {})
+    .some(([id, x]) => id !== bookingId && x?.rescheduledFrom === `${b.date} ${b.time}`);
+  if (await look()) return true;
+  await new Promise((r) => setTimeout(r, MOVE_WAIT_MS));
+  return look();
 }
 
 // Клієнт переніс запис: борг, мітка й ручна ціна, які майстер поставив на старий запис, переходять на новий
@@ -198,13 +209,18 @@ exports.onBookingChanged = onValueWritten(
     }
 
     // Клієнт скасував — звільняємо слоти
-    if (after.cancelledBy === "student" && before.cancelledBy !== "student") {
+    // «Перенесення» без нового запису — те саме скасування (застосунок спершу створює новий запис, потім знімає старий)
+    const fakeMove = after.status === "cancelled" && after.cancelledBy === "reschedule" && before.cancelledBy !== "reschedule"
+      && !(await hasMovedCopy(iid, uid, bookingId, before).catch(() => true));
+    if (fakeMove) await iRef(iid, `bookings/${uid}/${bookingId}`).update({ cancelledBy: "student" }).catch(() => {});
+    else if (after.cancelledBy === "student" && before.cancelledBy === "reschedule") return; // це наша ж правка вище — усе вже зроблено
+    if (fakeMove || (after.status === "cancelled" && after.cancelledBy === "student" && before.cancelledBy !== "student")) {
       console.log(`onBookingChanged: student cancel iid=${iid} uid=${uid}`);
       const freed = await freeBookingSlots(iid, uid, bookingId, before);
       // Пізнє скасування (ближче за «не пізніше ніж за N годин»; застосунок такого не дає — лише запит повз нього):
       // запис не повертаємо (слот уже могли зайняти), а позначаємо й окремо повідомляємо майстра
-      const cutH = Number((await iRef(iid, "admin_settings/bookCutoffHours").get().catch(() => null))?.val() ?? 2) || 0;
-      const leftMs = localToMs(before.date, before.time, await tzOf(iid)) - (Number(after.cancelledAt) || Date.now());
+      const cutH = await bookCutoffH(iid);
+      const leftMs = localToMs(before.date, before.time, await tzOf(iid)) - Date.now(); // cancelledAt пише клієнт — не довіряємо
       const late = cutH > 0 && leftMs < cutH * 3600000 - 10 * 60000;
       if (late) await iRef(iid, `bookings/${uid}/${bookingId}`).update({ lateCancel: true }).catch(() => {});
       // Візит уже почався — заняття з пакета використане, скасування заднім числом його не повертає

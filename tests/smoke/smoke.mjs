@@ -62,6 +62,14 @@ for (const tab of TABS[kind]) {
   await page.waitForTimeout(700);
   check(`tab «${tab}» renders`, (await textLen()) > 30);
   check(`tab «${tab}» fits 320px`, await noOverflow());
+  // Вікно, що змінює інше вікно (послуга → «Видалити?»), має лишитись відкритим: «крок назад» першого його не закриває
+  if (kind === "admin" && tab === "Послуги") {
+    await page.locator('[data-drag-idx="0"]').click(); await page.waitForTimeout(700);
+    await page.getByLabel("Видалити послугу").click(); await page.waitForTimeout(700);
+    check("кошик послуги відкриває «Видалити назавжди»", (await page.getByText("Видалити назавжди").count()) === 1);
+    await page.goBack(); await page.waitForTimeout(500);
+    check("«назад» закриває лише вікно, вкладка та сама", (await page.getByText("Видалити назавжди").count()) === 0 && (await page.locator('[data-drag-idx="0"]').count()) === 1);
+  }
 }
 
 if (kind === "admin") {

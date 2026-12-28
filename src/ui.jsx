@@ -13,6 +13,9 @@ import { ThemeContext } from "./theme.js";
 //    instead of navigating away from the app ─────────────────────
 // Стек відкритих вікон: Escape на клавіатурі закриває лише верхнє (як системна «назад»)
 const escStack = [];
+// Запис історії щойно закритого вікна: якщо в ту ж мить відкрилось інше (форма → підтвердження видалення), воно забирає
+// цей запис собі. Інакше history.back() від першого вікна спрацював би вже після відкриття другого й закрив би його.
+let freeEntry = null;
 export function useBackClose(active, onClose) {
   const pushedRef = useRef(false);
   const closeRef = useRef(onClose);
@@ -37,7 +40,10 @@ export function useBackClose(active, onClose) {
     if (!active) return;
     // власна позначка запису в історії: закриваємо/відкочуємо лише СВІЙ запис, а глибину вкладок (ui4Tab) зберігаємо
     const id = Math.random().toString(36).slice(2);
-    window.history.pushState({ ui4Modal: id, ui4Tab: window.history.state?.ui4Tab }, "");
+    const st = { ui4Modal: id, ui4Tab: window.history.state?.ui4Tab };
+    if (freeEntry && window.history.state?.ui4Modal === freeEntry) window.history.replaceState(st, "");
+    else window.history.pushState(st, "");
+    freeEntry = null;
     pushedRef.current = true;
     const onPop = () => {
       if (window.history.state?.ui4Modal === id) return; // наш запис ще на місці — «назад» стосувалась іншого вікна
@@ -50,7 +56,13 @@ export function useBackClose(active, onClose) {
       if (pushedRef.current) {
         pushedRef.current = false;
         // відкочуємо лише якщо наш запис нагорі (інакше, напр. після переходу на іншу вкладку, зняли б чужий крок)
-        if (window.history.state?.ui4Modal === id) window.history.back();
+        if (window.history.state?.ui4Modal !== id) return;
+        freeEntry = id;
+        queueMicrotask(() => {
+          if (freeEntry !== id) return;
+          freeEntry = null;
+          if (window.history.state?.ui4Modal === id) window.history.back();
+        });
       }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -186,35 +198,35 @@ export function Chip({ active, color, onClick, children, style = {} }) {
 }
 
 // ── Btn: primary (accent) / ghost / danger / dashed ──────────────────────────────
-export function Btn({ children, onClick, variant = "primary", accent, disabled = false, flex, style = {} }) {
+export function Btn({ children, onClick, variant = "primary", accent, disabled = false, flex, style = {}, "aria-label": ariaLabel }) {
   const { SURF_HI, SURFACE, DIM, FAINT, ACCENT, RED, SO, BTN_R, BTN_GRAD, BTN_TX, BTN_SH } = useContext(ThemeContext);
   const { glow } = useFX();
   const c = accent || ACCENT;
   const base = { border: "none", cursor: disabled ? "default" : "pointer", borderRadius: BTN_R ?? RADIUS.button, padding: PAD.button, fontSize: 13, fontWeight: 700, fontFamily: "inherit", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, ...(flex != null ? { flex } : {}), ...style };
   if (variant === "danger") {
     return (
-      <button onClick={disabled ? undefined : onClick} style={{ ...base, opacity: disabled ? 0.5 : 1,
+      <button aria-label={ariaLabel} onClick={disabled ? undefined : onClick} style={{ ...base, opacity: disabled ? 0.5 : 1,
         background: "rgba(239,68,68,0.10)", border: "1px solid rgba(239,68,68,0.35)", color: RED,
       }}>{children}</button>
     );
   }
   if (variant === "dashed") {
     return (
-      <button onClick={disabled ? undefined : onClick} style={{ ...base, opacity: disabled ? 0.5 : 1,
+      <button aria-label={ariaLabel} onClick={disabled ? undefined : onClick} style={{ ...base, opacity: disabled ? 0.5 : 1,
         background: "transparent", border: `1px dashed ${c}88`, color: c,
       }}>{children}</button>
     );
   }
   if (variant === "primary" && !disabled) {
     return (
-      <button onClick={onClick} style={{ ...base,
+      <button aria-label={ariaLabel} onClick={onClick} style={{ ...base,
         background: BTN_GRAD && !accent ? BTN_GRAD : `linear-gradient(165deg,${c},color-mix(in srgb,${c} 65%,#000))`,
         color: BTN_GRAD && !accent ? BTN_TX : "#fff", boxShadow: BTN_SH && !accent ? BTN_SH : `0 4px 14px ${softA(c, 0.4)},inset 1px 1px 0 ${glow(0.2)}`,
       }}>{children}</button>
     );
   }
   return (
-    <button onClick={disabled ? undefined : onClick} style={{ ...base,
+    <button aria-label={ariaLabel} onClick={disabled ? undefined : onClick} style={{ ...base,
       background: `linear-gradient(145deg,${SURF_HI},${SURFACE})`, color: disabled ? FAINT : DIM, boxShadow: SO,
     }}>{children}</button>
   );

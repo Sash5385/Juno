@@ -3,6 +3,7 @@
 process.env.GCLOUD_PROJECT = "demo-orph";
 process.env.FIREBASE_DATABASE_EMULATOR_HOST = process.env.FIREBASE_DATABASE_EMULATOR_HOST || "127.0.0.1:9000";
 process.env.FIREBASE_AUTH_EMULATOR_HOST = "127.0.0.1:1";
+process.env.MOVE_WAIT_MS = "300";
 process.env.LIQPAY_PRIVATE_KEY = "k"; process.env.LIQPAY_PUBLIC_KEY = "k"; process.env.MONOBANK_TOKEN = "k";
 
 const admin = require("firebase-admin");
@@ -325,6 +326,53 @@ const ev = (params, before, after) => ({ params, data: { before: { val: () => be
     }
     check("за 1 год при межі 3 год — позначено пізнім", (await val("instructors/lc/bookings/u1/soon/lateCancel")) === true);
     check("за 5 год — без позначки", !(await val("instructors/lc/bookings/u1/far/lateCancel")));
+    // Підроблений cancelledAt (ніби скасували вчора) позначку не знімає
+    const run = async (id, b, patch) => { const a = { ...b, ...patch }; await db.ref(`instructors/lc/bookings/u1/${id}`).set(a); await fns.onBookingChanged.run(ev({ iid: "lc", uid: "u1", bookingId: id }, b, a)); };
+    const s2 = mk("s2", Date.now() + 3600000);
+    await run("s2", s2, { status: "cancelled", cancelledBy: "student", cancelledAt: Date.now() - 86400000 });
+    check("підроблений cancelledAt — все одно пізнє", (await val("instructors/lc/bookings/u1/s2/lateCancel")) === true);
+    // «Перенесення» без нового запису — це скасування
+    const s3 = mk("s3", Date.now() + 90 * 60000);
+    await run("s3", s3, { status: "cancelled", cancelledBy: "reschedule", cancelledAt: Date.now() });
+    const r3 = await val("instructors/lc/bookings/u1/s3");
+    check("фальшиве перенесення — скасування клієнтом, пізнє", r3.cancelledBy === "student" && r3.lateCancel === true, JSON.stringify(r3));
+    // Справжнє перенесення лишається перенесенням
+    const s4 = mk("s4", Date.now() + 100 * 60000);
+    await db.ref("instructors/lc/bookings/u1/n4").set({ ...mk("n4", Date.now() + 50 * 3600000), rescheduledFrom: `${s4.date} ${s4.time}` });
+    await run("s4", s4, { status: "cancelled", cancelledBy: "reschedule", cancelledAt: Date.now() });
+    const r4 = await val("instructors/lc/bookings/u1/s4");
+    check("справжнє перенесення не змінено", r4.cancelledBy === "reschedule" && !r4.lateCancel);
+    // Стара версія застосунку: спершу зняла старий запис, новий створила трохи згодом
+    const s6 = mk("s6", Date.now() + 110 * 60000);
+    setTimeout(() => db.ref("instructors/lc/bookings/u1/n6").set({ ...mk("n6", Date.now() + 60 * 3600000), rescheduledFrom: `${s6.date} ${s6.time}` }), 100);
+    await run("s6", s6, { status: "cancelled", cancelledBy: "reschedule", cancelledAt: Date.now() });
+    check("новий запис з'явився за мить — це перенесення", (await val("instructors/lc/bookings/u1/s6/cancelledBy")) === "reschedule");
+    // cancelledBy без статусу слот чинного запису не звільняє
+    const s5 = mk("s5", Date.now() + 30 * 3600000), sl = `instructors/lc/timeslots/${s5.date}/slot${s5.time.replace(":", "")}`;
+    await db.ref(sl).set({ time: s5.time, available: false, bookedBy: "u1" });
+    await run("s5", s5, { cancelledBy: "student" });
+    check("cancelledBy без status — слот лишається зайнятим", (await val(sl))?.available === false);
+  }
+
+  console.log("── межа «за N годин»: запрошений із черги й перенесення не відхиляються");
+  {
+    const kyiv = (ms) => { const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Kyiv", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(ms).map((x) => [x.type, x.value])); return { date: `${p.year}-${p.month}-${p.day}`, time: `${p.hour}:${p.minute}` }; };
+    await db.ref("instructors/ct").set({ admin_settings: { bookCutoffHours: 3 }, license: { status: "active", expiresAt: Date.now() + 9e9 } });
+    const near = { ...kyiv(Date.now() + 3600000), durationHours: 1, status: "pending", studentName: "Q" };
+    const create = async (uid, id, b) => { await db.ref(`instructors/ct/bookings/${uid}/${id}`).set(b); await fns.onBookingChanged.run(ev({ iid: "ct", uid, bookingId: id }, null, b)); return val(`instructors/ct/bookings/${uid}/${id}/status`); };
+    check("без запрошення — відхилено", (await create("c1", "b1", near)) === "cancelled");
+    await db.ref("instructors/ct/timeslots").set(null);
+    await db.ref(`instructors/ct/queue/${near.date}_${near.time}/entries/c2`).set({ uid: "c2", status: "waiting", addedAt: 1 });
+    check("лише чекає в черзі — відхилено", (await create("c2", "b2", near)) === "cancelled");
+    await db.ref("instructors/ct/timeslots").set(null);
+    await db.ref(`instructors/ct/queue/${near.date}_${near.time}/entries/c3`).set({ uid: "c3", status: "offered", addedAt: 1, offeredAt: Date.now() });
+    check("запрошений із черги — записано", (await create("c3", "b3", near)) === "pending");
+    await db.ref("instructors/ct/timeslots").set(null);
+    await db.ref(`instructors/ct/queue/mB~${near.date}_${near.time}/entries/c4`).set({ uid: "c4", status: "offered", addedAt: 1, offeredAt: Date.now() });
+    check("запрошений із черги майстра салону — записано", (await create("c4", "b4", { ...near, masterId: "mB" })) === "pending");
+    const old = { ...kyiv(Date.now() + 40 * 3600000), durationHours: 1, status: "confirmed" };
+    await db.ref("instructors/ct/bookings/c5/o5").set(old);
+    check("перенесення — записано", (await create("c5", "b5", { ...near, time: near.time, rescheduledFrom: `${old.date} ${old.time}`, masterId: "mC" })) === "pending");
   }
 
   console.log(failed ? `${failed} FAILED` : "ALL PASS");
