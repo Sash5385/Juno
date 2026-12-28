@@ -294,6 +294,21 @@ await t("student saves note", A, () => update(R(S1, B + "/own"), { studentNote: 
 await t("student cancels (cancelBooking)", A, () => update(R(S1, B + "/own"), { status: "cancelled", cancelledAt: NOW, cancelledBy: "student" }));
 await t("student cancels as reschedule", A, () => update(R(S1, B + "/new1"), { status: "cancelled", cancelledAt: NOW, cancelledBy: "reschedule" }));
 await t("student sets cancelledBy admin", X, () => update(R(S1, B + "/new1"), { cancelledBy: "admin" }));
+// Заборона майстра «клієнт скасовує / переносить» діє і на прямий запис у базу (не лише в інтерфейсі)
+{
+  const mk = k => set(R(I1, B + "/" + k), { id: k, date: "2026-12-20", time: "10:00", status: "pending" });
+  await mk("nc1"); await mk("nc2"); await mk("nc3");
+  await update(R(I1, "instructors/inst1/admin_settings"), { studentCanCancel: false });
+  await t("student cancels when studentCanCancel=false", X, () => update(R(S1, B + "/nc1"), { status: "cancelled", cancelledAt: NOW, cancelledBy: "student" }));
+  await t("student cancel w/o cancelledBy when studentCanCancel=false", X, () => update(R(S1, B + "/nc1"), { status: "cancelled" }));
+  await t("student reschedules when only cancel is off", A, () => update(R(S1, B + "/nc2"), { status: "cancelled", cancelledAt: NOW, cancelledBy: "reschedule" }));
+  await update(R(I1, "instructors/inst1/admin_settings"), { studentCanCancel: true, studentCanReschedule: false });
+  await t("student reschedules when studentCanReschedule=false", X, () => update(R(S1, B + "/nc3"), { status: "cancelled", cancelledAt: NOW, cancelledBy: "reschedule" }));
+  await t("student cancels when only reschedule is off", A, () => update(R(S1, B + "/nc3"), { status: "cancelled", cancelledAt: NOW, cancelledBy: "student" }));
+  await update(R(I1, "instructors/inst1/admin_settings"), { studentCanCancel: false, studentCanReschedule: null });
+  await t("instructor cancels when studentCanCancel=false", A, () => update(R(I1, B + "/nc1"), { status: "cancelled", cancelledBy: "admin" }));
+  await update(R(I1, "instructors/inst1/admin_settings"), { studentCanCancel: null });
+}
 await t("instructor edits student booking", A, () => update(R(I1, B + "/own"), { price: 700, status: "completed", debtAmount: 0 }));
 await t("instructor deletes student booking", A, () => remove(R(I1, B + "/own")));
 await t("student reads own bookings", A, () => get(R(S1, B)));
