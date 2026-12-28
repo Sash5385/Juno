@@ -12,6 +12,10 @@ const IGNORE = [
   /AbortError/,
   /Failed to fetch|Load failed|NetworkError|network error/i, // немає мережі — не баг застосунку
   /chrome-extension:|moz-extension:|safari-extension:/,
+  // Браузер (вбудований у застосунок, режим економії, розширення) відмовив у реєстрації service worker:
+  // застосунок працює й без нього (лише без офлайну), не наш баг
+  /registerSW\.js/,
+  /Failed to update a ServiceWorker/i, // перевірка оновлення під час закриття сторінки — браузер відмовляє, наступна спрацює
 ];
 
 const seen = new Set();
@@ -39,6 +43,8 @@ export function reportError(error, extra = "") {
 
 export function initErrorReporter() {
   if (DEMO || typeof window === "undefined") return;
+  // Роботи (Google Read Aloud, пошукові рендерери) — їхні обмеження браузера не помилки застосунку
+  if (/bot|crawler|spider|Google-Read-Aloud|Google-InspectionTool|Lighthouse|HeadlessChrome/i.test(navigator.userAgent || "")) return;
   if (location.hostname === "localhost" || location.hostname === "127.0.0.1") return;
   window.addEventListener("error", (e) => reportError(e.error || e.message, e.filename ? `${e.filename}:${e.lineno}` : ""));
   window.addEventListener("unhandledrejection", (e) => reportError(e.reason));
