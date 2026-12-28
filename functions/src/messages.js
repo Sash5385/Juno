@@ -27,7 +27,7 @@ exports.onStudentMessage = onValueCreated(
     if (!name) name = (await iRef(iid, `users/${uid}/profile`).get()).val()?.name || clip(msg.name);
 
     const text = msg.text || "";
-    await pushAdmin(iid, (L) => `💬 ${name || t(L, "Студент")}`, text.length > 100 ? text.slice(0, 100) + "…" : text);
+    await pushAdmin(iid, (L) => `💬 ${name || t(L, "Клієнт")}`, text.length > 100 ? text.slice(0, 100) + "…" : text);
   }
 );
 
@@ -71,7 +71,7 @@ exports.onStudentMasterMessage = onValueCreated(
     if (verdict !== "push") return;
     const name = (await iRef(iid, `users/${uid}/profile`).get()).val()?.name || clip(msg.name);
     const text = msg.text || "";
-    await pushMaster(iid, mid, (L) => `💬 ${name || t(L, "Студент")}`, text.length > 100 ? text.slice(0, 100) + "…" : text);
+    await pushMaster(iid, mid, (L) => `💬 ${name || t(L, "Клієнт")}`, text.length > 100 ? text.slice(0, 100) + "…" : text);
   }
 );
 
@@ -103,8 +103,9 @@ exports.onTemplatePush = onValueCreated(
     const req = event.data.val();
     const { iid, uid, pushId } = event.params;
     if (req && req.title) {
-      await pushStudent(iid, uid, req.title, req.body || "", {});
-      await saveNotification(iid, uid, req.title, req.body || "", "template").catch(() => {});
+      const title = (L) => t(L, req.title); // типові заголовки шаблонів — мовою клієнта
+      await pushStudent(iid, uid, title, req.body || "", {});
+      await saveNotification(iid, uid, title, req.body || "", "template").catch(() => {});
     }
     await iRef(iid, `templatePush/${uid}/${pushId}`).remove().catch(() => {});
   }

@@ -18,7 +18,7 @@ import { computeBookingPrice } from "../pricing.js";
 import { useToast } from "../Toast";
 import { DEMO } from "../demo/demoMode";
 import { watchBooking, isCancelledCheck } from "../bookingWatch.js";
-import { dateLoc } from "../i18n";
+import { dateLoc, tr } from "../i18n";
 
 const M = ["","Січ","Лют","Бер","Кві","Тра","Чер","Лип","Сер","Вер","Жов","Лис","Гру"];
 const fmtS = d => { if(!d) return "—"; const [,m,day]=d.split("-"); return `${parseInt(day)} ${M[parseInt(m)]}`; };
@@ -237,7 +237,7 @@ function StudentDetailSheet({ settings, s, st, onClose, onUpdate, onDelete, onBl
   const [confirmDel,   setConfirmDel]  = useState(false);
   const [pendingDelete,setPendingDelete] = useState(false);
   const [pushOpen,     setPushOpen]    = useState(false);
-  const [pushTitle,    setPushTitle]   = useState("Повідомлення");
+  const [pushTitle,    setPushTitle]   = useState(() => tr("Повідомлення"));
   const [pushBody,     setPushBody]    = useState("");
   const [pushSending,  setPushSending] = useState(false);
   const [pushSent,     setPushSent]    = useState(false);
@@ -311,7 +311,7 @@ function StudentDetailSheet({ settings, s, st, onClose, onUpdate, onDelete, onBl
     setPushSending(true); setPushError(null);
     try {
       await push(iRef(`templatePush/${s.id}`), {
-        title: pushTitle.trim() || "Повідомлення",
+        title: pushTitle.trim() && pushTitle.trim() !== tr("Повідомлення") ? pushTitle.trim() : "Повідомлення", // типовий заголовок сервер перекладе мовою клієнта
         body: pushBody.trim(),
         ts: Date.now(),
       });

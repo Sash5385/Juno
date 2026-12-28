@@ -1463,7 +1463,7 @@ select{color-scheme:dark}
               <div key={t.id} style={{marginBottom:7,padding:"10px 12px",borderRadius:14,background:`linear-gradient(145deg,${SURF_HI},${SURFACE})`,boxShadow:SO}}>
                 <div style={{display:"flex",alignItems:"center",gap:8}}>
                   <button onClick={()=>setTagIconOpen(tagIconOpen===t.id?null:t.id)} aria-label="Змінити іконку" style={{width:40,height:40,borderRadius:11,border:`1.5px solid ${TAG_COLORS[t.colorId]}`,background:"rgba(0,0,0,0.2)",fontSize:20,cursor:"pointer",flexShrink:0}}>{t.icon}</button>
-                  <input value={t.label} maxLength={20} onChange={e=>patch(t.id,{label:e.target.value})} onBlur={e=>{ if(!e.target.value.trim()) patch(t.id,{label:"Мітка"}); }}
+                  <input value={tr(t.label)} maxLength={20} onChange={e=>patch(t.id,{label:e.target.value})} onBlur={e=>{ if(!e.target.value.trim()) patch(t.id,{label:"Мітка"}); }}
                     style={{flex:1,minWidth:0,alignSelf:"stretch",padding:"10px 12px",borderRadius:10,border:`1px solid ${BORDER}`,background:"rgba(0,0,0,0.18)",color:TEXT,fontSize:14,fontFamily:"inherit"}}/>
                   {!AUTO_TAG_IDS.includes(t.id) && (
                     <button onClick={()=>setTagList(tags.filter(x=>x.id!==t.id))} title="Видалити" aria-label="Видалити" style={{background:"none",border:"none",cursor:"pointer",color:"#f87171",padding:0,minWidth:32,minHeight:32,alignSelf:"stretch",display:"flex",alignItems:"center",justifyContent:"center"}}><MetalIcon name="cross" size={28}/></button>
@@ -2042,7 +2042,7 @@ select{color-scheme:dark}
                 // як плитки панелі «Ще» (App.jsx): легкий відтінок акценту, без суцільної заливки
                 border:`1px solid ${isActive?`color-mix(in srgb,${ACCENT} 60%,transparent)`:"rgba(255,255,255,0.08)"}`,
                 background:isActive?`color-mix(in srgb,${ACCENT} 20%,transparent)`:"rgba(255,255,255,0.05)",color:isActive?"#eef0f7":DIM,
-              }}><MetalIc id={sec.id} size={22}/><span style={{maxWidth:"100%",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{sec.label}</span></button>
+              }}><MetalIc id={sec.id} size={22}/><span data-menu="" style={{maxWidth:"100%",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{sec.label}</span></button>
             );
           })}
         </div>}
@@ -2115,7 +2115,7 @@ select{color-scheme:dark}
             <input autoFocus value={curQ} onChange={e=>setCurQ(e.target.value)} placeholder="Пошук: долар, CHF, злотий…"
               style={{width:"100%",boxSizing:"border-box",padding:"11px 13px",borderRadius:12,border:"1px solid rgba(255,255,255,0.14)",background:"rgba(0,0,0,0.25)",color:"#fff",fontSize:14,fontFamily:"inherit",outline:"none",marginBottom:10}}/>
             <div style={{overflowY:"auto",display:"flex",flexDirection:"column",gap:4}}>
-              {CURRENCIES.map(([code,sym]) => ({ code, sym, name: currencyName(code) }))
+              {CURRENCIES.map(([code,sym]) => ({ code, sym, name: currencyName(code, getLang()) }))
                 .filter(c => { const q = curQ.trim().toLowerCase(); return !q || c.code.toLowerCase().includes(q) || c.name.toLowerCase().includes(q) || c.sym.toLowerCase().includes(q); })
                 .map(c => {
                   const on = (settings.currency || "UAH") === c.code;

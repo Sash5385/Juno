@@ -3,6 +3,7 @@ import { getAuth, connectAuthEmulator } from "firebase/auth";
 import { getDatabase, connectDatabaseEmulator, goOffline, ref, set, onValue, get, query, orderByChild, equalTo } from "firebase/database";
 import { DEMO } from "./demo/demoMode.js";
 import { markArchived } from "./firebaseDbGuard.js";
+import { detectLang } from "./i18n/index.js";
 
 // Multi-tenant: iid — це uid майстра, що зараз залогінений. Кожен
 // майстер бачить і пише тільки у свій instructors/{iid}/... (rules).
@@ -121,6 +122,7 @@ const firebaseConfig = {
 const BASE = import.meta.env.BASE_URL;
 const app = BASE === '/' ? initializeApp(firebaseConfig) : initializeApp(firebaseConfig, 'juno-admin');
 export const auth = getAuth(app);
+auth.languageCode = detectLang(); // листи Firebase (відновлення пароля) — мовою інтерфейсу
 export const db = getDatabase(app);
 // Тестова збірка (VITE_EMULATOR=1, див. tests/e2e): вхід і база — локальні емулятори Firebase.
 // У звичайній збірці умова завжди хибна, і цей блок вирізається.

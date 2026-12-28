@@ -18,7 +18,22 @@ import { normDirection } from "../terms";
 import { cur as curSym, money } from "../currency";
 import { useToast } from "../Toast";
 import { useConfirm } from "../ConfirmModal";
-import { dateLoc } from "../i18n";
+import { dateLoc, tr } from "../i18n";
+
+// «Давно не були»: [початок, із посиланням, без посилання] — мовою клієнта (users/{uid}/lang)
+const MISS_YOU = {
+  uk: ["давно не бачились! Будемо раді вам знову — ", "оберіть зручний час: ", "напишіть, коли вам зручно."],
+  en: ["it's been a while! We'd love to see you again — ", "pick a time that suits you: ", "message us when it suits you."],
+  pl: ["dawno się nie widzieliśmy! Zapraszamy ponownie — ", "wybierz dogodny termin: ", "napisz, kiedy Ci pasuje."],
+  de: ["lange nicht gesehen! Wir freuen uns auf Sie — ", "wählen Sie eine passende Zeit: ", "schreiben Sie uns, wann es Ihnen passt."],
+  es: ["¡cuánto tiempo! Nos encantará verte de nuevo: ", "elige la hora que te venga bien: ", "escríbenos cuándo te viene bien."],
+  fr: ["cela fait longtemps ! Nous serons ravis de vous revoir — ", "choisissez un horaire : ", "écrivez-nous quand cela vous convient."],
+};
+function missYouText(lang, first, link) {
+  const [head, withLink, noLink] = MISS_YOU[lang] || MISS_YOU.uk;
+  const s = head + (link ? withLink + link : noLink);
+  return first ? `${first}, ${s}` : s.replace(/\p{L}/u, (x) => x.toUpperCase());
+}
 
 const UK_MONTHS     = ["Січень","Лютий","Березень","Квітень","Травень","Червень","Липень","Серпень","Вересень","Жовтень","Листопад","Грудень"];
 const UK_WEEK_LABELS= ["Пн","Вт","Ср","Чт","Пт","Сб","Нд"];
@@ -51,7 +66,7 @@ function IncomeBars({ data, title, todayKey, c, detail }) {
           const future = todayKey && /^\d{4}-\d{2}-\d{2}$/.test(d.key || "") && d.key > todayKey;
           const h = d.income ? Math.max(4, Math.round((d.income / max) * 72)) : 2;
           return (
-            <button key={i} type="button" onClick={() => setPick(pick === i ? null : i)} aria-label={`${d.label}: ${d.income ? fmtK(d.income) : "—"}`}
+            <button key={i} type="button" onClick={() => setPick(pick === i ? null : i)} aria-label={`${tr(d.label)}: ${d.income ? fmtK(d.income) : "—"}`}
               style={{flex:1,minWidth:0,height:"100%",display:"flex",alignItems:"flex-end",padding:0,border:"none",background:"transparent",cursor:"pointer"}}>
               <span style={{display:"block",width:"100%",height:h,borderRadius:3,
                 background: d.income ? `linear-gradient(180deg,${c.GOLD},${c.GREEN})` : "rgba(255,255,255,.12)",
@@ -620,9 +635,7 @@ export default function StatsView({ onViewStudent, direction } = {}) {
   const remindedAt = (uid) => Number(users?.[uid]?.remindedAt) || 0;
   const remind = async (c) => {
     const first = String(c.name || "").trim().split(/\s+/)[0] || "";
-    const text = bookingLink
-      ? `${first ? first + ", д" : "Д"}авно не бачились! Будемо раді вам знову — оберіть зручний час: ${bookingLink}`
-      : `${first ? first + ", д" : "Д"}авно не бачились! Будемо раді вам знову — напишіть, коли вам зручно.`;
+    const text = missYouText(users?.[c.uid]?.lang, first, bookingLink); // мовою клієнта, а не майстра
     if (!(await confirm({ title: `Нагадати: ${showName(c.name)}?`, text, okLabel: "Надіслати" }))) return;
     const ts = Date.now(), time = new Date(ts).toLocaleTimeString("uk-UA", { hour: "2-digit", minute: "2-digit" });
     try {

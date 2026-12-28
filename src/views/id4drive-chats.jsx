@@ -11,7 +11,7 @@ import { DEMO, DEMO_USER } from "../demo/demoMode";
 import { ThemeContext } from "../theme.js";
 import { UICss, useFX } from "../ui";
 import { useConfirm } from "../ConfirmModal";
-import { dateLoc } from "../i18n";
+import { dateLoc, tr } from "../i18n";
 
 const QUICK = ["Підтверджую запис ✅","Запис скасовано ❌","Нагадую: завтра","Будь ласка, підтвердіть","До зустрічі 👋"];
 const HUES = [160, 220, 30, 280, 340, 200, 40, 300, 100, 180];
@@ -626,7 +626,7 @@ export default function ChatsView({ bookings = [], onViewStudent, navTo } = {}) 
           const next = isB ? null : bookings
             .filter(b => b.userId === c.id && b.status !== "cancelled" && b.date && `${b.date} ${String(b.time||"").padStart(5,"0")}` >= now)
             .sort((x, y) => `${x.date} ${x.time}`.localeCompare(`${y.date} ${y.time}`))[0];
-          const nextTxt = next ? (() => { const d = new Date(next.date + "T00:00:00"); return `Наступний запис: ${WD[d.getDay()]} ${String(d.getDate()).padStart(2,"0")}.${String(d.getMonth()+1).padStart(2,"0")} · ${next.time}`; })() : "";
+          const nextTxt = next ? (() => { const d = new Date(next.date + "T00:00:00"); return `Наступний запис: ${tr(WD[d.getDay()])} ${String(d.getDate()).padStart(2,"0")}.${String(d.getMonth()+1).padStart(2,"0")} · ${next.time}`; })() : "";
           const phone = String(c?.phone || "").replace(/[^\d+]/g, "");
           const narrowHdr = window.innerWidth < 380; // вузький екран: без аватарки й телефону в шапці — місце для імені
           const act = { width:narrowHdr?32:36,height:narrowHdr?32:36,borderRadius:12,border:`1px solid ${BORDER}`,background:SURFACE,display:"flex",alignItems:"center",justifyContent:"center",cursor:"pointer",flexShrink:0,padding:0,textDecoration:"none" };

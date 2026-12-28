@@ -6,6 +6,7 @@ const { build } = await import(resolve(CLIENT, "node_modules/esbuild/lib/main.js
 await build({
   entryPoints: [resolve(HERE, "entry.js")], bundle: true, platform: "node", format: "esm", outfile: resolve(HERE, "client.bundle.mjs"),
   nodePaths: [resolve(CLIENT, "node_modules")], logLevel: "warning",
+  external: ["virtual:*"], // словники i18n (vite-плагін) — тестові тексти українською, вони не потрібні
   banner: { js: "import { createRequire as __cr } from 'module'; const require = __cr(import.meta.url);" },
   define: { "import.meta.env": "{}" },
   plugins: [{ name: "cfg", setup(b) {

@@ -6,8 +6,8 @@ const PREFIX = new Set(["$", "£", "¥", "₹", "₩", "₪", "₱", "฿", "₦
 let sym = "₴";
 export const setCurrency = (code) => { sym = (CURRENCIES.find((c) => c[0] === code) || CURRENCIES[0])[1]; };
 export const cur = () => sym;
-// Назва валюти українською («Долар США»); без Intl — просто код
-export const currencyName = (code) => { try { const n = new Intl.DisplayNames(["uk"], { type: "currency" }).of(code) || code; return n.charAt(0).toUpperCase() + n.slice(1); } catch { return code; } };
+// Назва валюти мовою інтерфейсу («Долар США»); без Intl — просто код
+export const currencyName = (code, lang = "uk") => { try { const n = new Intl.DisplayNames([lang], { type: "currency" }).of(code) || code; return n.charAt(0).toUpperCase() + n.slice(1); } catch { return code; } };
 
 // Сума з символом: «$100» (символ-префікс — перед сумою), «100₴» / «100 €» / «100 zł» (після). sp — пробіл між сумою й символом.
 // Символи-коди з 3+ літер («CHF», «AED») завжди через пробіл: «100 CHF».

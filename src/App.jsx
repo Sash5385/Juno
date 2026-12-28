@@ -252,7 +252,7 @@ function BottomNav({ active, onChange, settings: accSettings, chatUnread, journa
           {dots.map((c, i) => <span key={i} style={{width:7,height:7,borderRadius:"50%",background:c,boxShadow:`0 0 0 1.5px rgba(20,23,36,0.9),0 0 6px ${c}`}}/>)}
         </div>}
         {icon}
-        <span style={{fontSize:11,fontWeight:700,whiteSpace:"nowrap",maxWidth:"100%",overflow:"hidden",textOverflow:"ellipsis",color:on?accTx:"rgba(255,255,255,0.6)"}}>{label}</span>
+        <span data-menu="" style={{fontSize:11,fontWeight:700,whiteSpace:"nowrap",maxWidth:"100%",overflow:"hidden",textOverflow:"ellipsis",color:on?accTx:"rgba(255,255,255,0.6)"}}>{label}</span>
       </button>
     );
     const plusMode = navPlusOf(settings);

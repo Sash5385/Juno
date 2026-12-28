@@ -8,6 +8,11 @@ export const LANG_NAMES = { uk: 'Українська', en: 'English', pl: 'Pols
 const LOCALE = { uk: 'uk-UA', en: 'en-GB', pl: 'pl-PL', de: 'de-DE', es: 'es-ES', fr: 'fr-FR' }
 import { toBaseAlts } from '../terms.js'
 const CY = /[А-Яа-яІіЇїЄєҐґ]/
+const UNIT = '(?:год(?:ин[аиу]?)?|хв(?:илин[аиу]?)?)'
+// «{0} година», «{0} год {1} хв» — лише для чисел, інакше назва послуги «Індивідуальний 1 година» перекладалась наполовину
+const DUR_KEY = new RegExp(`^\\{\\d+\\} ${UNIT}(?: \\{\\d+\\} ${UNIT})?$`)
+const NAME_DUR = new RegExp(`^(.+?) (\\d+(?:[.,]\\d+)? ${UNIT}(?: \\d+ ${UNIT})?)$`)
+const NUM = '([+−-]?\\d+(?:[.,:–-]\\d+)*)'
 const ATTRS = ['placeholder', 'title', 'aria-label', 'alt']
 
 export function detectLang() {
@@ -49,7 +54,7 @@ function build(dict, l) {
     if (!t) continue
     if (/\{\d+\}/.test(k)) {
       // «{0}г» (години) — лише для числа, інакше «Олег» → «Олеh»
-      const cap = /^\{\d+\}[^\s{]{1,3}$/.test(k) ? '(\\d+(?:[.,]\\d+)?)' : '(.+?)'
+      const cap = DUR_KEY.test(k) ? NUM : /^\{\d+\}[^\s{]{1,3}$/.test(k) ? '(\\d+(?:[.,]\\d+)?)' : '(.+?)'
       const re = new RegExp('^' + esc(k).replace(/\\\{\d+\\\}/g, cap) + '$')
       patterns.push({ re, t, n: k.length })
     } else { exact.set(k, t); const lk = k.toLowerCase(); if (!lower.has(lk)) lower.set(lk, t) }
@@ -70,6 +75,8 @@ export function tr(text) {
   return trRaw(text)
 }
 
+// англійською дріб — з крапкою: «1.5 h»
+const num = (s) => (lang === 'en' ? s.replace(/^(\d+),(\d+)$/, '$1.$2') : s)
 function trRaw(text) {
   const lead = text.match(/^\s*/)[0], tail = text.match(/\s*$/)[0]
   const core = text.trim().replace(/\s+/g, ' ')
@@ -77,7 +84,7 @@ function trRaw(text) {
   if (e !== undefined) return lead + e + tail
   for (const p of patterns) {
     const m = core.match(p.re)
-    if (m) return lead + p.t.replace(/\{(\d+)\}/g, (_, i) => tr(m[+i + 1] ?? '')) + tail
+    if (m) return lead + p.t.replace(/\{(\d+)\}/g, (_, i) => tr(num(m[+i + 1] ?? ''))) + tail
   }
   // регістр: «ОЧІКУЮТЬ» (верхній, через CSS/toUpperCase) і «очікують» (нижній) беруть переклад «Очікують»
   const lc = lower.get(core.toLowerCase())
@@ -85,6 +92,11 @@ function trRaw(text) {
     const up = core === core.toUpperCase() && core !== core.toLowerCase()
     return lead + (up ? lc.toUpperCase() : lc) + tail
   }
+  // «· Стандарт 1 година» — роздільник на початку рядка
+  if (core.startsWith('· ')) { const r = tr(core.slice(2)); if (r !== core.slice(2)) return lead + '· ' + r + tail }
+  // «Індивідуальний 1 година» → назва послуги + тривалість; невідома назва — лишаємо рядок цілим
+  const nd = core.match(NAME_DUR)
+  if (nd) { const a = tr(nd[1]); return a !== nd[1] || !CY.test(nd[1]) ? lead + a + ' ' + tr(nd[2]) + tail : text }
   // «5 записів» → число + перекладене слово
   const nm = core.match(/^([+\-−]?\d+(?:[.,]\d+)?)\s+(.+)$/)
   if (nm) { const r = exact.get(nm[2]); if (r !== undefined) return lead + nm[1] + ' ' + r + tail }
@@ -115,7 +127,8 @@ function fixText(n) {
   if (!p || (p.closest && p.closest('[data-no-i18n]'))) return
   const v = n.nodeValue
   if (!CY.test(v)) return
-  const t = tr(v)
+  // підпис меню: коротший переклад із ключа «… (меню)», щоб уміщався у вузьку вкладку
+  const t = (p.hasAttribute && p.hasAttribute('data-menu') && exact.get(v.trim() + ' (меню)')) || tr(v)
   if (t !== v) n.nodeValue = t
 }
 function fixAttrs(el) {
