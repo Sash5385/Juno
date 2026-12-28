@@ -2141,6 +2141,8 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
                 const totalMins = absMin - wsMinAbs;
                 const h = Math.floor(absMin/60);
                 const m = absMin % 60;
+                // Червона плашка поточного часу лягає поверх сусідньої мітки — таку мітку ховаємо, щоб час не зливався
+                if (nowMin >= wsMinAbs && nowMin <= weMinAbs && Math.abs(absMin - nowMin) * PX_PER_MIN < 13) return null;
                 return m === 0 ? (
                   <div key={i} style={{
                     position:"absolute", top:Math.max(2, totalMins*PX_PER_MIN - 6),
@@ -2305,7 +2307,7 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
                   color: isWorkDay ? GREEN : RED,
                   letterSpacing:0.3, overflow:"hidden", whiteSpace:"nowrap",
                   maxWidth:"100%", textOverflow:"ellipsis",
-                }}>{COL_W >= 76 ? day.fullLabel : day.label}</div>
+                }}>{COL_W >= 90 /* вужче — повна назва налазить на значки в кутах */ ? day.fullLabel : day.label}</div>
                 <div style={{fontSize:10.5, fontWeight:800, lineHeight:1.2, color:TEXT,
                   overflow:"hidden", whiteSpace:"nowrap", maxWidth:"100%", textOverflow:"ellipsis",
                 }}>
@@ -2683,7 +2685,7 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
                         <div style={{
                           position:"absolute", inset:0, display:"flex", flexDirection:"column",
                           alignItems:"center", justifyContent:"center", pointerEvents:"none",
-                          color:"#fff", opacity:0.1, fontSize:fs, fontWeight:800, lineHeight:1.05,
+                          color:"#fff", opacity:0.45, fontSize:fs, fontWeight:800, lineHeight:1.05,
                           letterSpacing:-0.3, fontVariantNumeric:"tabular-nums",
                         }}>
                           <span>{hhmm(displayStartMin)}</span>
@@ -3061,23 +3063,22 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
                       )}
                       {isPersonal && height >= 14 && (() => {
                         const maxFs = Math.min(11, Math.floor(COL_W / 5.5));
-                        const nameLines = b.name ? b.name.split(" ") : ["Подія"];
+                        const name = b.name || "Подія", nameLines = name.split(" ");
                         const fs = Math.max(6, Math.min(maxFs, Math.floor((height - 8) / (Math.min(nameLines.length, 2) * 1.3 + 1))));
+                        const pin = Math.max(12, Math.min(fs + 5, 16));
+                        const maxLines = Math.max(1, Math.floor((height - 7 - pin) / (fs * 1.2))); // уся назва, скільки влазить; далі — «…»
                         return (
                           <div style={{
                             position:"absolute", top:2, left:4, right:2, bottom:2,
                             display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center",
                             gap:1, overflow:"hidden", textAlign:"center",
                           }}>
-                            <span style={{fontSize:Math.min(fs+1,11), lineHeight:1}}><MetalIcon name="pushpin" size={Math.max(12,Math.min(fs+5,16))}/></span>
-                            {nameLines.slice(0,2).map((word,i)=>(
-                              <div key={i} style={{
-                                fontSize:fs, fontWeight:700, color:"#2dd4bf",
-                                lineHeight:1.2, whiteSpace:"normal", textAlign:"center",
-                                wordBreak:"break-word", overflowWrap:"anywhere",
-                                textShadow:"none",
-                              }}>{word}</div>
-                            ))}
+                            <span style={{fontSize:Math.min(fs+1,11), lineHeight:1}}><MetalIcon name="pushpin" size={pin}/></span>
+                            <div style={{
+                              fontSize:fs, fontWeight:700, color:"#2dd4bf", maxWidth:"100%",
+                              lineHeight:1.2, textAlign:"center", overflowWrap:"anywhere", textShadow:"none",
+                              display:"-webkit-box", WebkitBoxOrient:"vertical", WebkitLineClamp:maxLines, overflow:"hidden",
+                            }}>{name}</div>
                           </div>
                         );
                       })()}

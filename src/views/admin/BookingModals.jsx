@@ -37,21 +37,21 @@ function DurPicker({ value, onChange, dark, min = 15, max = 480 }) {
   const PRESETS = [30, 45, 60, 90, 120];
   const set = (v) => onChange(Math.min(max, Math.max(min, v)));
   const pill = (active) => ({
-    flex:"1 1 auto", minWidth:44, padding:"9px 6px", borderRadius:10, border:"none", cursor:"pointer", fontFamily:"inherit",
+    minWidth:0, padding:"9px 0", borderRadius:10, border:"none", cursor:"pointer", fontFamily:"inherit",
     textAlign:"center", fontSize:13, fontWeight:active?800:500, transition:"all .12s",
     background: active ? (dark ? GREEN : "linear-gradient(165deg,#2f6fe0,#1d4ed8)") : (dark ? "rgba(0,0,0,0.22)" : SURF_LO),
     color: active ? (dark ? "#0a0d0a" : "#fff") : (dark ? "rgba(255,255,255,.75)" : DIM),
     boxShadow: active ? (dark ? "none" : `0 4px 12px ${BLUE}55`) : (dark ? "none" : SO),
   });
   return (
-    <div style={{display:"flex",flexWrap:"wrap",gap:6}}>
-      <button type="button" onClick={()=>set(value - 15)} aria-label="Мінус 15 хвилин" style={{...pill(false),flex:"0 0 auto",minWidth:40,fontSize:16,fontWeight:800}}>−</button>
+    <div style={{display:"grid",gridTemplateColumns:`repeat(${PRESETS.length + 2},minmax(0,1fr))`,gap:5}}>
+      <button type="button" onClick={()=>set(value - 15)} aria-label="Мінус 15 хвилин" style={{...pill(false),fontSize:16,fontWeight:800}}>−</button>
       {PRESETS.map(m => (
         <button type="button" key={m} onClick={()=>set(m)} style={pill(value === m)}>{durClock(m)}</button>
       ))}
-      <button type="button" onClick={()=>set(value + 15)} aria-label="Плюс 15 хвилин" style={{...pill(false),flex:"0 0 auto",minWidth:40,fontSize:16,fontWeight:800}}>+</button>
+      <button type="button" onClick={()=>set(value + 15)} aria-label="Плюс 15 хвилин" style={{...pill(false),fontSize:16,fontWeight:800}}>+</button>
       {!PRESETS.includes(value) && (
-        <div style={{...pill(true),flex:"0 0 auto",cursor:"default"}}>{durClock(value)}</div>
+        <div style={{...pill(true),gridColumn:"1 / -1",cursor:"default"}}>{durClock(value)}</div>
       )}
     </div>
   );
@@ -269,7 +269,7 @@ function BookingModal({ booking, onClose, onAction, settings, bookings, onViewSt
                 background:`linear-gradient(145deg,color-mix(in srgb,${c} 70%,#fff),${c} 50%,color-mix(in srgb,${c} 60%,#000))`,
                 boxShadow:"inset 0 1px 0 rgba(255,255,255,0.45), 0 6px 16px rgba(0,0,0,0.35)",
                 display:"flex",alignItems:"center",justifyContent:"center",
-                fontSize:18,fontWeight:900,color:"#fff",
+                fontSize:18,fontWeight:900,color:"#0b1a08", // плитка світла — темні літери читаються на будь-якому кольорі
               }}>{ini}</div>
               <div style={{minWidth:0,maxWidth:"100%"}}>
                 <div style={{display:"flex",alignItems:"center",justifyContent:"center",gap:6,flexWrap:"wrap"}}>
@@ -340,7 +340,7 @@ function BookingModal({ booking, onClose, onAction, settings, bookings, onViewSt
                   border:`1px solid color-mix(in srgb,${tc} 38%,transparent)`,boxShadow:"inset 0 1px 0 rgba(255,255,255,0.12)",
                 }}>
                   <div style={{fontSize:11,fontWeight:800,letterSpacing:1,color:tc,textTransform:"uppercase",marginBottom:4}}>{label}</div>
-                  <div style={{fontSize:20,fontWeight:900,color: gold ? GOLD : TEXT,lineHeight:1.1}}>{val}</div>
+                  <div style={{fontSize:i===0 ? "clamp(14px,4.4vw,20px)" : 20 /* «23 листопада», «23. Dezember» не вилазять з плитки */,fontWeight:900,color: gold ? GOLD : TEXT,lineHeight:"22px"}}>{val}</div>
                   <div style={{fontSize:11,color: gold ? `${GOLD}cc` : DIM,marginTop:3,fontWeight:700}}>{sub}</div>
                 </div>
               ); })}
@@ -837,7 +837,7 @@ function NewBookingModal({ data, onClose, onConfirm, settings, bookings = [], op
     background:SURFACE_LO, color:TEXT, fontSize:14, fontWeight:600, outline:"none", fontFamily:"inherit" };
   const btnSecondary = BTN({ minHeight:50, color:TEXT_DIM, fontSize:15, fontWeight:800 });
   const btnPrimary = (on) => BTN({ minHeight:50, border:"none", fontSize:15, fontWeight:800,
-    background:on ? `linear-gradient(160deg,${GREEN},#4ade80)` : SURFACE_LO, color:on ? "#fff" : TEXT_FAINT,
+    background:on ? `linear-gradient(160deg,${GREEN},#4ade80)` : SURFACE_LO, color:on ? "#0a0d0a" : TEXT_FAINT,
     boxShadow:on ? `0 6px 20px ${GREEN}55` : SHADOW_OUT, cursor:on ? "pointer" : "default" });
   const BackBtn = () => <button onClick={prev} style={btnSecondary}><span>‹</span><span>Назад</span></button>;
   const NextBtn = ({ on }) => <button disabled={!on} onClick={next} style={btnPrimary(on)}><span>Далі</span><span>›</span></button>;
@@ -942,7 +942,7 @@ function NewBookingModal({ data, onClose, onConfirm, settings, bookings = [], op
             if (timeVal != null && slotState(ds, timeVal, isToday) !== "free") setTimeVal(null);
             next();
           }} style={BTN({minHeight:42,padding:0,flexDirection:"column",gap:3,fontSize:14,fontWeight:800,
-            opacity:past?0.22:closed?0.45:1,cursor:past?"default":"pointer",
+            opacity:past?0.42:closed?0.65:1,cursor:past?"default":"pointer",
             color:sel?"#1a1200":wk?ACCENT:TEXT,
             ...(sel && {background:`linear-gradient(165deg,${GOLD},#e6a800)`,border:`1.5px solid ${GOLD}`,boxShadow:`0 4px 12px ${GOLD}55`}),
             ...(isToday && !sel && {border:`1.5px solid ${GOLD}`})})}>
@@ -985,7 +985,7 @@ function NewBookingModal({ data, onClose, onConfirm, settings, bookings = [], op
               return (
                 <button key={t.value} disabled={busy} onClick={()=>{setTimeVal(t.value);next();}} style={BTN({
                   minHeight:44,padding:0,fontSize:15,fontWeight:800,
-                  ...(busy && {opacity:0.3,textDecoration:"line-through",cursor:"default",boxShadow:"none"}),
+                  ...(busy && {opacity:0.5,textDecoration:"line-through",cursor:"default",boxShadow:"none"}),
                   ...(lunch && !on && {background:"repeating-linear-gradient(45deg,#1a1b1f,#1a1b1f 6px,#222428 6px,#222428 12px)",color:TEXT_DIM,boxShadow:"none"}),
                   ...(on && {background:`linear-gradient(160deg,${BLUE},#3b7ae8)`,border:`1.5px solid ${BLUE}`,color:"#fff",boxShadow:`0 0 14px ${BLUE}77`})})}>
                   {t.label}
@@ -1007,7 +1007,7 @@ function NewBookingModal({ data, onClose, onConfirm, settings, bookings = [], op
                 ...(on && {background:`${c}1a`,border:`1.5px solid ${c}`,boxShadow:`0 4px 14px ${c}2a`})})}>
               <span style={{width:9,height:9,borderRadius:"50%",background:c,flexShrink:0}}/>
               <span style={{display:"flex",flexDirection:"column",minWidth:0,flex:1}}>
-                <span style={{overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{s.name}</span>
+                <span style={{overflow:"hidden",display:"-webkit-box",WebkitLineClamp:2,WebkitBoxOrient:"vertical",overflowWrap:"anywhere",lineHeight:1.25}}>{s.name}</span>
                 {!ok && <span style={{fontSize:11,color:RED,fontWeight:600}}>Не вміщається в цей час</span>}
               </span>
               <span style={{fontSize:12,fontWeight:700,color:on?c:TEXT_FAINT,whiteSpace:"nowrap"}}>{`${money(effectivePrice(s, nbDateStr))} · ${durShort(s.duration)}`}</span>

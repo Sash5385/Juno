@@ -140,6 +140,8 @@ export default function AllMastersView({ bookings, staff: staffNow, settings, on
   const COL_W = Math.max(44, Math.floor((box?.w || (win.w - 36 - AXIS_W)) / cols));
   const total = all.filter((b) => b.type !== "block").length;
   const isToday = day === ymd(new Date());
+  // Мітку години поруч із червоною плашкою поточного часу не малюємо — вони накладались
+  const nearNow = (min) => isToday && nowMin >= from && nowMin <= to && (Math.abs(min - nowMin) / 60) * HOUR_H < 13;
   const label = date.toLocaleDateString(dateLoc(), { weekday: "long", day: "numeric", month: "long" });
 
   return (
@@ -190,8 +192,8 @@ export default function AllMastersView({ bookings, staff: staffNow, settings, on
             <div style={{ position: "relative", height: hours.length * HOUR_H + END_PAD }}>
               {hours.map((h, i) => (
                 <div key={h}>
-                  <div style={{ position: "absolute", top: i * HOUR_H - 7, right: 6, fontSize: 12, fontWeight: 800, color: TEXT, opacity: 0.85 }}>{`${Math.floor(h / 60)}:00`}</div>
-                  {HOUR_H >= 40 && <div style={{ position: "absolute", top: i * HOUR_H + HOUR_H / 2 - 6, right: 6, fontSize: 9.5, color: FAINT }}>{`${Math.floor(h / 60)}:30`}</div>}
+                  {!nearNow(h) && <div style={{ position: "absolute", top: i * HOUR_H - 7, right: 6, fontSize: 12, fontWeight: 800, color: TEXT, opacity: 0.85 }}>{`${Math.floor(h / 60)}:00`}</div>}
+                  {HOUR_H >= 40 && !nearNow(h + 30) && <div style={{ position: "absolute", top: i * HOUR_H + HOUR_H / 2 - 6, right: 6, fontSize: 9.5, color: FAINT }}>{`${Math.floor(h / 60)}:30`}</div>}
                 </div>
               ))}
               {isToday && nowMin >= from && nowMin <= to && (
@@ -239,7 +241,7 @@ export default function AllMastersView({ bookings, staff: staffNow, settings, on
                     const maxLines = Math.max(1, Math.min(4, Math.floor((h - textTop - 1) / (fs * 1.22))));
                     const nameLines = wide || !lName ? [[b.name || "", 800, "rgba(255,255,255,0.95)"]] : [[fName, 800, "rgba(255,255,255,0.95)"], [lName, 700, "rgba(255,255,255,0.8)"]];
                     const priceL = price > 0 ? [[money(price), 900, "rgba(255,255,255,0.9)"]] : [];
-                    const svcL = svc && COL_W >= 110 ? [[svc, 600, "rgba(255,255,255,0.6)"]] : []; // у вузькій колонці послуга все одно обрізана
+                    const svcL = svc && COL_W >= 110 ? [[svc, 600, "rgba(255,255,255,0.8)"]] : []; // у вузькій колонці послуга все одно обрізана
                     const pick = [...nameLines, ...svcL, ...priceL];
                     const lines = blocked ? [] : (pick.length <= maxLines ? pick : [...nameLines.slice(0, Math.max(1, maxLines - priceL.length)), ...priceL].slice(0, maxLines));
                     return (

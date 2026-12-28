@@ -431,7 +431,7 @@ export default function JournalView({ onViewStudent, navTo } = {}) {
                     {mm && <span title={mm.name} style={{width:8,height:8,borderRadius:"50%",background:mm.color,flexShrink:0}}/>}
                     <span style={{fontSize:13.5,fontWeight:isNew?800:700,color:theme.TEXT,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{ev.name}</span>
                   </div>
-                  <div style={{fontSize:11.5,marginTop:2,color:DIM,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>
+                  <div style={{fontSize:11.5,marginTop:2,color:DIM,lineHeight:1.3,overflow:"hidden",display:"-webkit-box",WebkitLineClamp:2,WebkitBoxOrient:"vertical"}}>
                     <span style={{color:meta.color,fontWeight:700}}>{meta.label}</span>
                     {ev.slot && <span>{ev.type === "new_student" ? ` · ${ev.slot}` : ` · на ${ev.slot}`}</span>}
                   </div>

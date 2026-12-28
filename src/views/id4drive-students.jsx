@@ -200,7 +200,7 @@ function StudentCard({ s, onSelect, settings, st }) {
         </div>
         <div style={{fontSize:11.5,color:st?.next?GREEN:"rgba(255,255,255,0.75)",fontWeight:st?.next?700:500,marginTop:2,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>
           {st?.next
-            ? (() => { const d = new Date(st.next.date + "T00:00:00"); return `Наступний: ${dateText(d)} · ${st.next.time || ""}`; })()
+            ? (() => { const d = new Date(st.next.date + "T00:00:00"); return `Наступний: ${window.innerWidth < 370 ? dm(st.next.date) : dateText(d)} · ${st.next.time || ""}`; })() /* вузький екран: коротка дата, інакше обрізався час */
             : st?.last ? `Був ${dm(st.last)} · записів: ${st.visits}` : "Ще не записувався"}
         </div>
       </div>
@@ -388,7 +388,7 @@ function StudentDetailSheet({ settings, s, st, onClose, onUpdate, onDelete, onBl
           }}>
             {s.photo
               ? <div style={{width:42,height:42,borderRadius:13,flexShrink:0,overflow:"hidden"}}><img src={s.photo} alt="" style={{width:"100%",height:"100%",objectFit:"cover",display:"block"}}/></div>
-              : <MetalIcon square size={42} color={barColor}>{ini}</MetalIcon>}
+              : <MetalIcon square size={42} color={`color-mix(in srgb,${barColor} 50%,#000)`}>{ini}</MetalIcon>}
             <div style={{minWidth:0,maxWidth:"100%"}}>
               <div style={{fontSize:16,fontWeight:800,color:s.blocked?DIM:TEXT,overflowWrap:"anywhere"}}>
                 {s.name}{s.blocked && <MetalIcon name="ban" size={16} style={{marginLeft:6}}/>}
@@ -487,7 +487,7 @@ function StudentDetailSheet({ settings, s, st, onClose, onUpdate, onDelete, onBl
                   const tiles = [
                     ["Візитів", String(st?.visits ?? 0), st?.noshow ? `неявок ${st.noshow}` : " ", TEXT],
                     ["Останній", lastV, ds != null && ds > 1 ? `${ds} дн. тому` : " ", TEXT],
-                    ["Наступний", nd ? dateText(nd) : "—", nd ? (st.next.time || " ") : " ", nd ? GREEN : DIM],
+                    ["Наступний", nd ? dm(st.next.date) : "—", nd ? (st.next.time || " ") : " ", nd ? GREEN : DIM],
                     ["Сума", fmtK(st?.sum || 0), " ", GOLD],
                   ];
                   return (
@@ -530,7 +530,7 @@ function StudentDetailSheet({ settings, s, st, onClose, onUpdate, onDelete, onBl
                 <div style={{display:"grid",gridTemplateColumns:`repeat(${readOnly ? 2 : 3},minmax(0,1fr))`,gap:6}}>
                   <button className="act-btn" onClick={()=>{bookFor(s.id);_close();}} disabled={s.blocked} style={{
                     background:s.blocked?SURF_HI:`linear-gradient(145deg,${ACC_HI},${ACCENT})`,boxShadow:SO,cursor:s.blocked?"default":"pointer"}}>
-                    <MetalIcon name="calendar" size={20}/><span style={{color:s.blocked?DIM:"#fff"}}>Записати</span>
+                    <MetalIcon name="calendar" size={20}/><span style={{color:s.blocked?DIM:(theme.BTN_TX||"#fff")}}>Записати</span>
                   </button>
                   <ActBtn icon={ICONS.history}  label="Історія"   onClick={toggleHistory}/>
                   {!readOnly && <ActBtn icon={ICONS.link}     label="Запросити" onClick={generateInvite}/>}
@@ -981,10 +981,10 @@ export default function StudentsView({ studentJump, onStudentJumpHandled, bookin
                 const on = filterType===k;
                 return (
                   <button key={k} onClick={()=>setFilterType(k)} style={{
-                    minWidth:0,padding:"6px 4px",borderRadius:12,cursor:"pointer",fontFamily:"inherit",display:"flex",flexDirection:"column",alignItems:"center",gap:1,
+                    minWidth:0,padding:"6px 2px",borderRadius:12,cursor:"pointer",fontFamily:"inherit",display:"flex",flexDirection:"column",alignItems:"center",gap:1,
                     background:on?`linear-gradient(145deg,${ACC_HI},${ACCENT})`:SURFACE,color:on?(BTN_TX||"#fff"):TEXT,border:`1px solid ${on?"transparent":BORDER}`}}>
                     <span style={{fontSize:16,fontWeight:900,lineHeight:1.1}}>{n}</span>
-                    <span style={{fontSize:"min(11px, 3vw)",fontWeight:700,opacity:on?1:0.75,maxWidth:"100%",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{l}</span>
+                    <span style={{fontSize:"min(11px, 3vw)",letterSpacing:-0.4,fontWeight:700,opacity:on?1:0.75,maxWidth:"100%",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{l}</span>
                   </button>
                 );
               })}

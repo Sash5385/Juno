@@ -52,7 +52,7 @@ const Ava = ({ name, hue, size=36, online, isBroadcast }) => {
   const ini = (name || "?").split(" ").map(w=>w[0]).slice(0,2).join("");
   return (
     <div style={{position:"relative",flexShrink:0}}>
-      <MetalIcon square size={size} color={`hsl(${hue} 70% 38%)`}>{ini}</MetalIcon>
+      <MetalIcon square size={size} color={`hsl(${hue} 70% 30%)`}>{ini}</MetalIcon>
       {online && <div style={{position:"absolute",bottom:1,right:1,width:9,height:9,borderRadius:5,background:GREEN,border:`2px solid ${BG}`}}/>}
     </div>
   );
@@ -127,8 +127,8 @@ function Conversation({ contact, messages, onSend, isBroadcast, unreadForStudent
               <div className={isMe?(m.broadcast?"bubble-broadcast":"bubble-out"):"bubble-in"} style={{maxWidth:"72%",padding:"8px 12px"}}>
                 {isMe && m.senderName && !m.broadcast && <div style={{fontSize:11,fontWeight:700,color:"rgba(255,255,255,0.75)",marginBottom:2}}>{m.senderName}</div>}
                 <div data-no-i18n data-notrans style={{fontSize:13,color:isMe?"#fff":TEXT,lineHeight:1.4,wordBreak:"break-word"}}>{m.text}</div>
-                <div style={{fontSize:11,color:isMe?"rgba(255,255,255,0.75)":FAINT,marginTop:3,textAlign:"right",whiteSpace:"nowrap"}}>
-                  {m.ts ? new Date(m.ts).toLocaleTimeString("uk", {hour:"2-digit", minute:"2-digit"}) : m.time}{ticks && <span aria-label={ticks.length > 2 ? "Прочитано" : "Надіслано"} style={{marginLeft:3,color:ticks.length > 2 ? "#93c5fd" : "rgba(255,255,255,0.6)",fontWeight:700}}>{ticks.trim()}</span>}
+                <div style={{fontSize:11,color:isMe?"rgba(255,255,255,0.85)":FAINT,marginTop:3,textAlign:"right",whiteSpace:"nowrap"}}>
+                  {m.ts ? new Date(m.ts).toLocaleTimeString("uk", {hour:"2-digit", minute:"2-digit"}) : m.time}{ticks && <span aria-label={ticks.length > 2 ? "Прочитано" : "Надіслано"} style={{marginLeft:3,color:ticks.length > 2 ? "#bfdbfe" : "rgba(255,255,255,0.75)",fontWeight:700}}>{ticks.trim()}</span>}
                 </div>
               </div>
             </div>
@@ -215,7 +215,7 @@ export default function ChatsView({ bookings = [], onViewStudent, navTo } = {}) 
 /* «Клей»: м'які опуклі бульбашки й кнопки у відкритому чаті */
 .chat-clay .bubble-in,.chat-clay .bubble-out,.chat-clay .bubble-broadcast{border-radius:20px}
 .chat-clay .bubble-in{box-shadow:inset -3px -4px 8px rgba(0,0,0,.35),inset 3px 3px 7px rgba(255,255,255,.08),0 6px 12px -4px rgba(0,0,0,.5)}
-.chat-clay .bubble-out{background:${ACCENT};box-shadow:inset -3px -4px 8px rgba(0,0,0,.3),inset 3px 3px 7px rgba(255,255,255,.35),0 8px 14px -6px color-mix(in srgb,${ACCENT} 70%,transparent)}
+.chat-clay .bubble-out{background:color-mix(in srgb,${ACCENT} 52%,#0b1a33);box-shadow:inset -3px -4px 8px rgba(0,0,0,.3),inset 3px 3px 7px rgba(255,255,255,.35),0 8px 14px -6px color-mix(in srgb,${ACCENT} 70%,transparent)}
 .chat-clay .bubble-broadcast{box-shadow:inset -3px -4px 8px rgba(0,0,0,.3),inset 3px 3px 7px rgba(255,255,255,.18)}
 .chat-clay .clay{border-color:transparent!important;box-shadow:inset -2px -3px 6px rgba(0,0,0,.35),inset 2px 2px 5px rgba(255,255,255,.08)!important}
 .chat-clay .clay.on{box-shadow:inset -2px -3px 6px rgba(0,0,0,.3),inset 2px 2px 5px rgba(255,255,255,.35)!important}
@@ -594,7 +594,7 @@ export default function ChatsView({ bookings = [], onViewStudent, navTo } = {}) 
                 <div style={{display:"flex",flexDirection:"column",alignItems:"flex-end",gap:4,flexShrink:0}}>
                   <span style={{fontSize:11,color:cUnread?"#93c5fd":"rgba(255,255,255,0.7)",fontWeight:cUnread?700:400}}>{fmtWhen(c.lastTs, c.lastTime)}</span>
                   {cUnread > 0
-                    ? <span style={{background:ACCENT,color:BTN_TX||"#fff",borderRadius:8,padding:"1px 6px",fontSize:11,fontWeight:800}}>{cUnread}</span>
+                    ? <span style={{background:ACCENT,color:BTN_TX||"#fff",borderRadius:10,minWidth:20,height:20,padding:"0 5px",boxSizing:"border-box",display:"inline-flex",alignItems:"center",justifyContent:"center",lineHeight:1,fontSize:11,fontWeight:800}}>{cUnread}</span>
                     : waiting ? <span style={{fontSize:10,fontWeight:700,color:GREEN}}>чекає</span> : null}
                 </div>
               </div>

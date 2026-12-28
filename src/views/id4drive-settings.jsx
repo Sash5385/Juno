@@ -542,13 +542,13 @@ export function WeekScheduleEditor({ weekSchedule, updDay: updDay0, setWeek: set
                 ?`linear-gradient(160deg,color-mix(in srgb,${col} 70%,#fff),${col})`
                 :d.enabled?`color-mix(in srgb,${col} 18%,transparent)`:`rgba(${INK},0.05)`,
               border:on?"1px solid transparent":d.enabled?`1px solid color-mix(in srgb,${col} 45%,transparent)`:`1px solid rgba(${INK},0.08)`,
-              opacity:!on&&!d.enabled?0.6:1,
+              opacity:!on&&!d.enabled?0.85:1,
               boxShadow:on?`0 4px 14px color-mix(in srgb,${col} 45%,transparent)`:"none",
               transform:on?"translateY(-2px)":"none",transition:"all .15s",
             }}>
               <span style={{fontSize:14,fontWeight:800,color:on?"#0b1a08":d.enabled?"#fff":FAINT}}>{n}</span>
               {/* вузька плитка: число й слово окремими рядками — без скорочення «г» */}
-              <span style={{fontSize:11,fontWeight:700,color:on?"#0b1a08":FAINT,lineHeight:1.05,textAlign:"center"}}>{d.enabled ? <>{String(Math.round(hrs(d) * 10) / 10).replace(".", ",")}<br/>{HRS_SHORT[getLang()]
+              <span style={{fontSize:11,fontWeight:700,color:on?"#0b1a08":d.enabled?"rgba(255,255,255,0.85)":FAINT,lineHeight:1.05,textAlign:"center"}}>{d.enabled ? <>{String(Math.round(hrs(d) * 10) / 10).replace(".", ",")}<br/>{HRS_SHORT[getLang()]
                 ? <span data-no-i18n style={{fontSize:9}}>{HRS_SHORT[getLang()]}</span> /* «Stunden» не влазить у плитку 320px */
                 : <span style={{fontSize:9}}>{plural(Math.round(hrs(d) * 10) / 10, HOURS)}</span>}</> : "—"}</span>
             </button>
@@ -564,7 +564,7 @@ export function WeekScheduleEditor({ weekSchedule, updDay: updDay0, setWeek: set
               <MetalIc id={icon} size={30}/>
               <div style={{flex:1,minWidth:0,display:"flex",flexDirection:"column",lineHeight:1.2}}>
                 <span style={{fontSize:16,fontWeight:800,color:on?TEXT:FAINT}}>{title}</span>
-                <span style={{fontSize:12,fontWeight:700,color:DIM,fontVariantNumeric:"tabular-nums",overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{sub}</span>
+                <span style={{fontSize:12,fontWeight:700,color:DIM,fontVariantNumeric:"tabular-nums",lineHeight:1.25}}>{sub}</span>
               </div>
               <Toggle color={on?GREEN:RED} on={on} onChange={onToggle}/>
             </div>
@@ -1704,7 +1704,7 @@ select{color-scheme:dark}
               })()}
             </RowBlock>
           </div>
-          <Row compact last color={svColor(settings.showHelpBtn !== false)} label="Кнопка підказок «?»" hint="Показувати кнопку довідника у верхньому правому куті розкладу">
+          <Row compact last color={svColor(settings.showHelpBtn !== false)} label="Кнопка підказок «і»" hint="Кругла кнопка з довідкою на розкладі. Її можна перетягнути">
             <Toggle color={svColor(settings.showHelpBtn !== false)} on={settings.showHelpBtn !== false} onChange={v=>upd("showHelpBtn",v)}/>
           </Row>
           <div style={{height:10}}/>

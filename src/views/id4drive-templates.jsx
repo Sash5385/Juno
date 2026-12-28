@@ -638,7 +638,7 @@ function TplRow({ icon, color, title, hint, on, onToggle, onOpen, right, first, 
       {!sub && <MetalIcon name={icon} color={color} square size={32}/>}
       <div style={{flex:1,minWidth:0}}>
         <div style={{fontSize:sub?13:14,fontWeight:700,color:TEXT}}>{title}</div>
-        {hint && <div style={{fontSize:11.5,color:DIM,marginTop:1}}>{hint}</div>}
+        {hint && <div style={{fontSize:11.5,color:DIM,marginTop:1,lineHeight:1.3}}>{hint}</div>}
       </div>
       {right}
       {onToggle && <div onClick={e=>e.stopPropagation()}><Toggle on={on} onChange={onToggle}/></div>}

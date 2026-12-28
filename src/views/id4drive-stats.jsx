@@ -710,7 +710,7 @@ export default function StatsView({ onViewStudent, direction } = {}) {
                   {k.extra && <span style={{fontSize:11,color:"rgba(255,255,255,0.74)",fontWeight:600}}>{k.extra}</span>}
                   {k.trend != null && k.trend !== 0 && (
                     <span style={{
-                      fontSize:11, fontWeight:700, padding:"2px 7px", borderRadius:99,
+                      fontSize:11, fontWeight:700, padding:"2px 7px", borderRadius:99, whiteSpace:"nowrap", letterSpacing:Math.abs(k.trend) >= 1000 ? -0.4 : 0,
                       color:`color-mix(in srgb,${k.trend>=0?TREND_UP:TREND_DN} 70%,#fff)`,
                       background:k.trend>=0?`${TREND_UP}24`:`${TREND_DN}24`,
                     }}>{k.trend>=0?"▲ +":"▼ "}{k.trend}%</span>
@@ -748,7 +748,7 @@ export default function StatsView({ onViewStudent, direction } = {}) {
                 {k.sub && <div style={{fontSize:11,color:DIM,marginTop:5}}>{k.sub}</div>}
                 {k.trend != null && k.trend !== 0 && (() => {
                   const ok = k.good ? k.trend > 0 : k.trend < 0;
-                  return <div style={{marginTop:5}}><span style={{fontSize:11,fontWeight:700,padding:"2px 7px",borderRadius:99,color:`color-mix(in srgb,${ok?TREND_UP:TREND_DN} 70%,#fff)`,background:ok?`${TREND_UP}24`:`${TREND_DN}24`}}>{k.trend>0?"▲ +":"▼ "}{k.trend}{k.pp?" п.п.":"%"}</span></div>;
+                  return <div style={{marginTop:5}}><span style={{fontSize:11,fontWeight:700,padding:"2px 7px",borderRadius:99,whiteSpace:"nowrap",color:`color-mix(in srgb,${ok?TREND_UP:TREND_DN} 70%,#fff)`,background:ok?`${TREND_UP}24`:`${TREND_DN}24`}}>{k.trend>0?"▲ +":"▼ "}{k.trend}{k.pp?" п.п.":"%"}</span></div>;
                 })()}
               </Card>
             ))}
@@ -796,7 +796,7 @@ export default function StatsView({ onViewStudent, direction } = {}) {
               const isSel = period === "custom" && selectedDays.has(dateStr);
               const inPreview = calDragPreview && day >= Math.min(calDragPreview.start,calDragPreview.end) && day <= Math.max(calDragPreview.start,calDragPreview.end);
               let bg = SURF_HI, color = DIM;
-              if (n > 0) { const ti = calTierIdx(bucket.hours || 0); bg = CAL_SCALE[ti]; color = ti === 2 ? "#fff" : "#dbe9ff"; }
+              if (n > 0) { const ti = calTierIdx(bucket.hours || 0); bg = isFuture ? `color-mix(in srgb,${CAL_SCALE[ti]} 60%,transparent)` : CAL_SCALE[ti]; color = ti === 2 && !isFuture ? "#06182e" : "#eaf2ff"; }
               if (inPreview) { bg = `${ACCENT}45`; color = ACCENT; }
               return (
                 <button key={day} data-cal-day={day} style={{
@@ -804,7 +804,7 @@ export default function StatsView({ onViewStudent, direction } = {}) {
                   border: isToday ? `1.5px solid ${ACCENT}` : inPreview ? `1px solid ${ACCENT}` : isFuture && n > 0 ? `1px dashed color-mix(in srgb,${color} 70%,transparent)` : `1px solid ${BORDER}`,
                   background: isSel ? `linear-gradient(145deg,${ACC_HI},${ACCENT})` : bg,
                   color: isSel ? "#04231f" : color,
-                  opacity: isFuture && !isSel && !inPreview ? 0.6 : 1,
+                  opacity: isFuture && n === 0 && !isSel && !inPreview ? 0.75 : 1,
                   fontSize:12, fontWeight:700,
                 }}>{day}</button>
               );

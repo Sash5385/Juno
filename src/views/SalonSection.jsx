@@ -125,7 +125,7 @@ export default function SalonSection({ settings, upd }) {
         </div>
         <div style={card}>
           <div style={lbl}>Приєднатись за запрошенням</div>
-          <input value={code} placeholder="Посилання або код запрошення" onChange={e=>setCode(e.target.value)} style={box}/>
+          <input value={code} placeholder="Посилання або код" onChange={e=>setCode(e.target.value)} style={box}/>
           <button disabled={busy || !code.trim()} onClick={joinSalon} style={{...btn(false,GREEN),marginTop:8,width:"100%"}}>Приєднатись</button>
         </div>
         {msg && <div style={{marginTop:10,fontSize:12,color:RED,textAlign:"center"}}>{msg}</div>}

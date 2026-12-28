@@ -23,8 +23,8 @@ export const tzCity = (tz, lang = "uk") => (lang === "uk" && NAMES[tz]) || tz.sp
 export function tzOffsetMin(tz, now = Date.now()) {
   for (const id of tz === KYIV ? [KYIV, "Europe/Kiev"] : [tz]) { // старі браузери знають лише «Kiev»
     try {
-      const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: id, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric" }).formatToParts(now).map((x) => [x.type, x.value]));
-      return Math.round((Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute) - now) / 60000);
+      const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: id, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", second: "numeric" }).formatToParts(now).map((x) => [x.type, x.value]));
+      return Math.round((Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - now) / 60000);
     } catch { /* наступна назва */ }
   }
   return 0;

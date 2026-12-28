@@ -60,8 +60,8 @@ function SlotPreview({ svc, height=80 }) {
       boxShadow:`inset 0 -2px 0 ${shade(0.2)},0 10px 20px -8px color-mix(in srgb,${c} 70%,transparent)`,
       display:"flex",flexDirection:"column",justifyContent:"space-between",
     }}>
-      <div style={{fontSize:12,fontWeight:800,color:"#fff",textShadow:`0 1px 2px ${shade(0.5)}`,position:"relative",zIndex:3}}>{svc.name}</div>
-      <div style={{fontSize:11,color:"rgba(255,255,255,0.94)",fontWeight:700,position:"relative",zIndex:3}}>{fmtDur(svc.duration)} · {money(svc.price||0, ' ')}</div>
+      <div style={{fontSize:12,fontWeight:800,color:"#fff",textShadow:`0 1px 2px ${shade(0.5)}`,position:"relative",zIndex:3,lineHeight:1.2,overflow:"hidden",display:"-webkit-box",WebkitLineClamp:2,WebkitBoxOrient:"vertical",overflowWrap:"anywhere"}}>{svc.name}</div>
+      <div style={{fontSize:11,color:"rgba(255,255,255,0.94)",fontWeight:700,lineHeight:1.2,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis",position:"relative",zIndex:3}}>{fmtDur(svc.duration)} · {money(svc.price||0, ' ')}</div>
     </div>
   );
 }
@@ -143,7 +143,7 @@ function ServiceFormModal({ svc, onSave, onClose, onDelete }) {
       <Sec icon="eye" title="Вигляд у розкладі" area="prev" order={0}>
         <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8}}>
           <SlotPreview svc={form} height={72}/>
-          <SlotPreview svc={{...form,duration:form.duration*2}} height={72}/>
+          <SlotPreview svc={{...form,duration:form.duration*2,price:(Number(form.price)||0)*2}} height={72}/>
         </div>
         <Note>1 слот · 2 слоти (подвійний)</Note>
       </Sec>
@@ -389,7 +389,7 @@ function ServicesBody() {
   const theme = useContext(ThemeContext);
   const css = `
 .slot-preview{position:relative;overflow:hidden;border-radius:14px}
-.slot-preview::before{content:'';position:absolute;pointer-events:none;top:3px;left:7%;right:7%;height:44%;max-height:26px;border-radius:12px 12px 45% 45%;background:linear-gradient(180deg,rgba(255,255,255,0.45),rgba(255,255,255,0));z-index:2}
+.slot-preview::before{content:'';position:absolute;pointer-events:none;top:3px;left:7%;right:7%;height:44%;max-height:26px;border-radius:12px 12px 45% 45%;background:linear-gradient(180deg,rgba(255,255,255,0.2),rgba(255,255,255,0));z-index:2}
 .drag-item{transition:transform .15s,box-shadow .15s;touch-action:none}
 .drag-item.dragging{opacity:0.85;z-index:50;transform:scale(1.02)}
 @keyframes fade-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
