@@ -492,6 +492,8 @@ function daySlotStarts(d) {
   return out;
 }
 
+// Скорочення «годин» для вузьких плиток днів (українською — повне слово)
+const HRS_SHORT = { en: "hrs", pl: "godz.", de: "Std.", es: "h", fr: "h" };
 export function WeekScheduleEditor({ weekSchedule, updDay: updDay0, setWeek: setWeek0, step = 30, setStep }) {
   // «Перші кроки»: графік змінив сам майстер (не довантаження з бази) — крок виконано
   const updDay = (...a) => { markFirstStep("plan"); return updDay0(...a); };
@@ -546,7 +548,9 @@ export function WeekScheduleEditor({ weekSchedule, updDay: updDay0, setWeek: set
             }}>
               <span style={{fontSize:14,fontWeight:800,color:on?"#0b1a08":d.enabled?"#fff":FAINT}}>{n}</span>
               {/* вузька плитка: число й слово окремими рядками — без скорочення «г» */}
-              <span style={{fontSize:11,fontWeight:700,color:on?"#0b1a08":FAINT,lineHeight:1.05,textAlign:"center"}}>{d.enabled ? <>{String(Math.round(hrs(d) * 10) / 10).replace(".", ",")}<br/><span style={{fontSize:9}}>{plural(Math.round(hrs(d) * 10) / 10, HOURS)}</span></> : "—"}</span>
+              <span style={{fontSize:11,fontWeight:700,color:on?"#0b1a08":FAINT,lineHeight:1.05,textAlign:"center"}}>{d.enabled ? <>{String(Math.round(hrs(d) * 10) / 10).replace(".", ",")}<br/>{HRS_SHORT[getLang()]
+                ? <span data-no-i18n style={{fontSize:9}}>{HRS_SHORT[getLang()]}</span> /* «Stunden» не влазить у плитку 320px */
+                : <span style={{fontSize:9}}>{plural(Math.round(hrs(d) * 10) / 10, HOURS)}</span>}</> : "—"}</span>
             </button>
           );
         })}
