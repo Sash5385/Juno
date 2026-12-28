@@ -21,7 +21,9 @@ export function LicensePayPanel({ initialTier, salon }) {
   const total = planPrice(tier, period, withTg);
   // Строк після оплати (та сама формула, що на сервері): при зміні тарифу оплачений залишок перераховується
   const until = untilAfterPay(lic, tier, period, withTg);
-  const recalc = !!curTier && lic?.status !== "trial" && lic?.expiresAt > Date.now() && (tier !== curTier || withTg !== (lic.addons?.tgbot === true));
+  // Оплата до тарифів (без tier) рахується як Соло — так само, як на сервері
+  const paidTier = curTier || "solo";
+  const recalc = lic?.status !== "trial" && lic?.expiresAt > Date.now() && (tier !== paidTier || withTg !== (paidTier === "solo" && lic.addons?.tgbot === true));
   const untilText = new Date(until).toLocaleDateString("uk-UA", { day: "numeric", month: "long", year: "numeric" });
 
   const pay = async (provider) => {
