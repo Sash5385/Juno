@@ -1127,7 +1127,9 @@ function NewBookingModal({ data, onClose, onConfirm, settings, bookings = [], op
       <BackBtn/>
       <button disabled={!canConfirm} onClick={handleConfirm} style={btnPrimary(canConfirm)}><span>Створити</span><span>✓</span></button>
     </>;
-    return <><BackBtn/><NextBtn on={curStep.k==="d" || (curStep.k==="t" ? timeVal!=null : !!selSvc)}/></>;
+    // «Час»: лише вільний час, куди вміщається послуга (за замовчуванням підставлено першу годину дня — вона може бути зайнята)
+    const timeOk = timeVal != null && !durBusy && !durOutside && slotState(nbDateStr, timeVal, dateOffset === 0) === "free";
+    return <><BackBtn/><NextBtn on={curStep.k==="d" || (curStep.k==="t" ? timeOk : !!selSvc)}/></>;
   };
 
   // Чіпси з уже обраним — тап повертає на крок
