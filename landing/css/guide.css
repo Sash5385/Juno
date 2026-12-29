@@ -1,0 +1,85 @@
+/* Інструкція з «живим» телефоном: крок зліва, екран справа; на телефоні — крок над екраном */
+.brand img{border-radius:50%}
+.g-back{margin-left:auto;color:var(--dim);font-size:15px;font-weight:600}
+.g-back:hover{color:var(--text)}
+.g{display:grid;grid-template-columns:minmax(0,1fr) 340px;grid-template-areas:"head stage" "steps stage";grid-template-rows:auto 1fr;column-gap:72px;padding-block:44px 24px;align-items:start}
+.g-head{grid-area:head;max-width:560px}
+.g-head h1{font-size:clamp(32px,5vw,50px);font-weight:800}
+.g-head p{margin-top:12px;font-size:18px;color:var(--dim);max-width:46ch}
+
+/* кроки */
+.g-steps{grid-area:steps;list-style:none;margin-top:26px;max-width:580px;counter-reset:s;position:relative}
+.g-steps li{counter-increment:s;position:relative;padding:13px 18px 13px 62px;border-radius:18px;cursor:pointer;transition:background .25s}
+.g-steps li::before{content:counter(s);position:absolute;left:14px;top:12px;width:32px;height:32px;display:grid;place-items:center;border-radius:50%;background:#1a2231;border:1px solid var(--line);font-weight:700;font-size:15px;color:var(--dim);transition:background .25s,color .25s;z-index:1}
+.g-steps li:not(:last-child)::after{content:"";position:absolute;left:29.5px;top:44px;bottom:-12px;width:1px;background:var(--line)}
+.g-steps li[data-done]::before{content:"✓"}
+.g-steps h2{font-size:18px;font-weight:700;letter-spacing:-.01em;line-height:1.35;padding-top:3px;color:var(--dim)}
+.g-steps p{font-size:15px;line-height:1.5;color:var(--faint);margin-top:3px;max-width:52ch;text-wrap:pretty}
+.g-steps li:hover{background:rgba(255,255,255,.03)}
+.g-steps li.on{background:var(--glass)}
+.g-steps li.on h2{color:var(--text)}.g-steps li.on p{color:var(--dim)}
+.g-steps li.on::before,.g-steps li.past::before{background:linear-gradient(145deg,var(--acc-hi),var(--acc));color:var(--btn-tx);border-color:transparent}
+.g-steps li.on[data-done]::before{background:var(--g)}
+.g-steps li:focus-visible{outline:2px solid var(--acc-hi);outline-offset:2px}
+
+/* телефон */
+.g-stage{grid-area:stage;position:sticky;top:84px}
+.g-phone{border-radius:40px;padding:10px;background:linear-gradient(160deg,#232c3d,#0b0f16);border:1px solid rgba(255,255,255,.16);box-shadow:0 30px 80px rgba(0,0,0,.5)}
+.g-view{position:relative;overflow:hidden;border-radius:30px;background:#0c1018;height:min(692px,calc(100svh - 196px));min-height:300px}
+.g-shot{position:relative;width:100%;aspect-ratio:390/844;transition:transform .55s cubic-bezier(.3,.7,.2,1)}
+.g-shot img{position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity .3s;user-select:none;-webkit-user-drag:none}
+.g-shot img:first-child:last-child,.g-shot img.on{opacity:1}
+
+/* підсвітка місця натискання */
+.g-hit{position:absolute;z-index:3;left:var(--x);top:var(--y);width:var(--w);height:var(--h);margin:-4px;padding:0;box-sizing:content-box;border:4px solid transparent;border-radius:16px;background:none;cursor:pointer;touch-action:manipulation;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;
+  outline:2.5px solid #fff;outline-offset:-3px;box-shadow:0 0 0 2000px rgba(5,8,15,.46);transition:opacity .25s}
+.g-hit[hidden]{display:block;opacity:0;pointer-events:none}
+.g-hit.done{outline-color:var(--g);cursor:default}
+/* «палець» — у нижньому правому куті, щоб не закривати назву кнопки; для утримання — посередині */
+.g-hit i{position:absolute;right:-6px;bottom:-16px;width:38px;height:38px;border-radius:50%;background:rgba(255,255,255,.34);border:2px solid #fff;box-shadow:0 4px 18px rgba(0,0,0,.45);pointer-events:none;animation:g-tap 1.8s ease-in-out infinite}
+.g-hit.hold i{animation:none;right:auto;bottom:auto;left:50%;top:50%;margin:-19px}
+.g-hit.hold i::after{content:"";position:absolute;inset:-9px;border-radius:50%;padding:5px;background:conic-gradient(var(--acc-hi) var(--p),rgba(255,255,255,.18) 0);-webkit-mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);animation:g-fill 2.4s ease-in-out infinite}
+.g-hit.hold.press i{transform:scale(.88)}
+.g-hit.hold.press i::after{animation:g-fill1 .7s linear forwards}
+.g-hit.done i{display:none}
+.g-hit.nudge{animation:g-nudge .4s}
+@property --p{syntax:"<percentage>";inherits:false;initial-value:0%}
+@keyframes g-tap{0%,55%,100%{transform:scale(1)}70%{transform:scale(.74);background:rgba(255,255,255,.62)}}
+@keyframes g-fill{0%,15%{--p:0%}75%,100%{--p:100%}}
+@keyframes g-fill1{from{--p:0%}to{--p:100%}}
+@keyframes g-nudge{30%{transform:scale(1.07)}60%{transform:scale(.98)}}
+.g-ctrl{display:grid;grid-template-columns:auto 1fr auto;gap:8px;margin-top:14px}
+.g-ctrl .btn{padding-inline:16px;font-size:15px;white-space:nowrap}
+.g-ctrl .btn:disabled{opacity:.4;cursor:default}
+
+/* нижче */
+.g-more{display:grid;grid-template-columns:1fr 1fr;gap:40px 72px;padding-block:48px 24px}
+.g-more h2{font-size:22px;font-weight:700}
+.g-more b{color:var(--text)}
+.g-more p{color:var(--dim);margin-top:8px;max-width:52ch}
+.g-faq details{border-bottom:1px solid var(--line)}
+.g-faq summary{cursor:pointer;padding:14px 28px 14px 0;font-weight:600;list-style:none;position:relative}
+.g-faq summary::-webkit-details-marker{display:none}
+.g-faq summary::after{content:"+";position:absolute;right:4px;top:10px;font-size:22px;font-weight:400;color:var(--acc-hi)}
+.g-faq details[open] summary::after{content:"–"}
+.g-faq details p{margin:0 0 16px;font-size:15px}
+.g-demo{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:24px;padding:26px 28px}
+.g-demo p{margin-top:4px}.g-demo .btn{flex:none}
+
+@media (max-width:900px){
+  .g{grid-template-columns:minmax(0,1fr);grid-template-areas:"head" "steps" "stage";grid-template-rows:none;padding-block:22px 8px}
+  .g-head p{font-size:16px;margin-top:8px}
+  /* видно лише поточний крок — одразу над екраном */
+  .g-steps{margin-top:16px;max-width:none;display:grid;scroll-margin-top:74px}
+  .g-steps li{grid-area:1/1;background:var(--glass);visibility:hidden;opacity:0;padding:12px 14px 12px 56px;transition:opacity .25s;cursor:default}
+  .g-steps li::before{left:12px;top:11px}.g-steps li::after{display:none}
+  .g-steps li.on{visibility:visible;opacity:1}
+  .g-steps h2{font-size:17px}.g-steps p{font-size:14.5px}
+  .g-stage{position:static;margin-top:12px;width:100%;max-width:420px;margin-inline:auto}
+  .g-phone{border-radius:32px;padding:7px}.g-view{border-radius:25px;min-height:0;height:clamp(210px,calc(100svh - 190px - var(--cap,90px)),620px)}
+  .g-more{grid-template-columns:minmax(0,1fr);gap:32px;padding-block:36px 16px}
+  .g-demo{flex-direction:column;align-items:stretch;padding:20px}
+}
+@media (max-width:420px){.g-ctrl .btn{padding-inline:12px;font-size:14px}}
+@media (prefers-reduced-motion:reduce){.g-hit.hold i::after{--p:100%}}
+@media print{header,footer,.g-stage,.g-demo,#cookie{display:none!important}.g,.g-more{display:block}.g-steps li{visibility:visible!important;opacity:1!important}}
