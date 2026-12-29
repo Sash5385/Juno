@@ -7,7 +7,9 @@
 <meta name="description" content="Інструкція до Juno: перші кроки майстра, розклад і записи, клієнти, сповіщення, салон із кількома майстрами, запис для клієнтів, оплата й тарифи.">
 <meta name="robots" content="index,follow">
 <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
-<link rel="alternate" hreflang="en" href="en/help">
+<link rel="alternate" hreflang="uk" href="https://juno-booking.web.app/help">
+<link rel="alternate" hreflang="en" href="https://juno-booking.web.app/en/help">
+<link rel="alternate" hreflang="pl" href="https://juno-booking.web.app/pl/help">
 <link rel="stylesheet" href="css/style.css">
 <link rel="stylesheet" href="css/fonts.css">
 <style>
@@ -17,19 +19,21 @@
 .legal h2{scroll-margin-top:80px}
 .legal h3{font-size:17px;margin:20px 0 6px}
 .legal ol li,.legal ul li{margin:4px 0}
-@media(max-width:374px){.nav-home{display:none}}
+.help-lang{display:flex;gap:8px;margin-top:14px}
+.help-lang [aria-current]{color:#e8e9ec;border-color:#7fb2ff}
 .help-note{border:1px solid var(--border);border-radius:12px;padding:10px 14px;color:#cfd1d6;font-size:14px}
 </style>
 </head>
 <body>
 <header><div class="wrap nav">
   <a class="brand" href="./"><img src="img/icon-192.png" alt="">Juno</a>
-  <nav class="nav-links"><a class="nav-home" href="./">На головну</a><a class="lang" href="en/help">EN</a><a class="btn btn-primary btn-sm" data-app href="#">Спробувати</a></nav>
+  <nav class="nav-links"><a href="./">На головну</a><a class="btn btn-primary btn-sm" data-app href="#">Спробувати</a></nav>
 </div></header>
 <main class="wrap legal">
 
 <h1>Як користуватися Juno</h1>
 <div class="meta">Коротка інструкція для майстрів, салонів і клієнтів</div>
+<nav class="help-lang" aria-label="Мова"><span class="lang" aria-current="page">Українська</span><a class="lang" lang="en" href="en/help">English</a><a class="lang" lang="pl" href="pl/help">Polski</a></nav>
 <nav class="help-toc" aria-label="Розділи">
   <a href="#start">Перші кроки</a><a href="#master">Робота майстра</a><a href="#salon">Власнику салону</a><a href="#salon-master">Майстру салону</a><a href="#client">Клієнту</a><a href="#pay">Оплата й тарифи</a>
 </nav>
