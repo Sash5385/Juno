@@ -730,7 +730,7 @@ export default function TemplatesView() {
   const usedHours = reminders.map(r => r.reminderHours ?? 24);
   const freeHour = [2,24,1,3,12,48].find(h => !usedHours.includes(h)) ?? 1; // два нагадування на ті самі години надійшли б одночасно
   const addReminder = () => setTemplates(ts => [...ts, { id:"rm"+Date.now().toString(36), catId:"reminder", title:"Нагадування", channel:"chat", trigger:"auto_reminder", reminderHours:freeHour, active:true, body: remBody(freeHour) }]);
-  const hrsLabel = h => `За ${hoursText(h)} до запису`;
+  const hrsLabel = h => `За ${hoursAcc(h)} до запису`;
 
 
   return (

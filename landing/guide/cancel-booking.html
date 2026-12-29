@@ -1,0 +1,79 @@
+<!doctype html>
+<!-- Зібрано scripts/guide/build.mjs. Тексти правити в scripts/guide/cards.mjs -->
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Як скасувати запис — інструкція Juno</title>
+<meta name="description" content="Як скасувати запис клієнта в Juno і звільнити час для інших.">
+<link rel="canonical" href="https://juno-booking.web.app/guide/cancel-booking">
+<meta name="theme-color" content="#0c1018">
+<link rel="icon" href="../img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../css/fonts.css">
+<link rel="stylesheet" href="../css/fog.css">
+<link rel="stylesheet" href="../css/guide.css">
+</head>
+<body>
+<header><div class="wrap nav">
+  <a class="brand" href="../"><img src="../img/icon-192.png" alt="" width="32" height="32">Juno</a>
+  <a class="g-back" href="./">Інструкція</a>
+  <a class="btn btn-primary btn-sm" data-app href="#">Спробувати</a>
+</div></header>
+
+<main class="wrap">
+<article class="g" data-guide data-img="../img/guide/cancel-booking-">
+  <div class="g-head">
+    <h1>Як скасувати запис</h1>
+    <p>Час одразу стане вільним, і на нього зможе записатись хтось інший. <span>Спробуйте тут: натискайте туди, де світиться.</span></p>
+  </div>
+
+  <ol class="g-steps">
+    <li data-t="41.54 48.17 27.44 6.86"><h2>Натисніть на запис</h2><p>Відкриється картка клієнта з часом, послугою й ціною.</p></li>
+    <li data-t="6.41 91.59 87.18 4.98"><h2>Натисніть «Скасувати запис»</h2><p>Кнопка внизу картки.</p></li>
+    <li data-t="51.03 93.13 43.85 4.98"><h2>Підтвердьте</h2><p>Juno перепитає, щоб запис не зник від випадкового дотику.</p></li>
+    <li data-t="41.54 48.17 27.44 6.86" data-done><h2>Готово, час вільний</h2><p>Клієнт отримає сповіщення, а черга на цей час дізнається, що місце звільнилось.</p></li>
+  </ol>
+
+  <div class="g-stage">
+    <div class="g-phone"><div class="g-view"><div class="g-shot">
+      <img src="../img/guide/cancel-booking-1.webp" alt="Натисніть на запис" width="780" height="1688">
+    </div></div></div>
+    <div class="g-ctrl">
+      <button type="button" class="btn btn-ghost" data-prev>Назад</button>
+      <button type="button" class="btn btn-ghost" data-play>Увімкнути показ</button>
+      <button type="button" class="btn btn-primary" data-next>Далі</button>
+    </div>
+  </div>
+</article>
+
+<section class="g-more">
+  <div class="g-tip">
+    <h2>Корисно знати</h2>
+    <p><b>Ще швидше.</b> Утримайте запис у розкладі й натисніть червоний хрестик. Juno скасує його одразу, без запитання.</p>
+    <p><b>Клієнт не прийшов?</b> Коли час запису настане, у картці з'явиться кнопка «Не прийшов». Скасовувати не треба.</p>
+  </div>
+  <div class="g-faq">
+    <h2>Якщо не виходить</h2>
+    <details><summary>Кнопки «Скасувати запис» немає</summary><p>Запис уже минув, а в налаштуваннях увімкнено «Блокувати минулі записи». Вимкнути це можна в «Налаштуваннях», розділ «Розклад».</p></details>
+    <details><summary>Не хочу, щоб клієнту приходило сповіщення</summary><p>Вимкніть «Повідомлення про скасування»: «Налаштування», розділ «Сповіщення».</p></details>
+    <details><summary>Клієнт хоче інший час</summary><p>Тоді не скасовуйте, а перенесіть. <a href="move-booking">Як перенести запис</a></p></details>
+  </div>
+  <nav class="g-next">
+    <h2>Інші інструкції</h2>
+    <a href="add-booking">Додати запис</a>
+    <a href="move-booking">Перенести запис</a>
+    <a href="personal-event">Зайняти час для себе</a>
+  </nav>
+  <div class="g-demo glass">
+    <div><h2>Спробуйте в демо</h2><p>Справжній застосунок із вигаданими клієнтами. Нічого не зіпсуєте, і повідомлення нікому не підуть.</p></div>
+    <a class="btn btn-primary" href="https://aldemi.com.ua/junoadmin/?demo=1&amp;lang=uk" target="_blank" rel="noopener">Відкрити демо</a>
+  </div>
+</section>
+</main>
+
+<footer><div class="wrap foot">
+  <div>© <span data-year></span> Juno · <span data-fop-name></span></div>
+  <div><a href="../help">Довідка</a><a href="../terms">Публічна оферта</a><a href="../privacy">Політика конфіденційності</a></div>
+</div></footer>
+<script src="../js/config.js"></script><script src="../js/site.js"></script><script src="../js/guide-player.js"></script>
+</body></html>

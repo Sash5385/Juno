@@ -542,6 +542,7 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
   };
 
   const jumpedRef = useRef(null); // { absDay, t } — останній перехід на дату
+  const glideRef = useRef(null);  // { absDay, t } — куди зараз плавно гортаємо дні
   // Скролимо до сьогодні при зміні daysShown (включаючи завантаження settings з Firebase)
   useEffect(() => {
     if (!gridRef.current) return;
@@ -691,7 +692,7 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
     const today = new Date(); today.setHours(12, 0, 0, 0);
     const absDay = Math.round((new Date(jumpTarget.date + "T12:00:00") - today) / 86400000);
     el.scrollTo({ left: Math.max(0, (PAST_DAYS + absDay) * (cw + 4)), behavior: "smooth" });
-    jumpedRef.current = { absDay, t: Date.now() };
+    jumpedRef.current = glideRef.current = { absDay, t: Date.now() };
     setJumpTarget?.(null); // оброблено: повернення на вкладку знову показує сьогодні
     const match = bookingsRef.current.find(b =>
       b.day === absDay &&
@@ -883,6 +884,12 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
     // зверху має бути не просто "трохи" (8px), а щонайменше HEADER_H, інакше
     // перший запис ховається під шапкою.
     el.scrollTop = Math.max(0, y - HEADER_H - 8);
+    // Зміна scrollTop обриває плавне гортання до дати: розклад зупинявся на півдорозі. Дні ставимо одразу на місце
+    const g = glideRef.current;
+    if (g && Date.now() - g.t < 1500) {
+      const put = () => { el.scrollLeft = Math.max(0, (PAST_DAYS + g.absDay) * (COL_W + 4)); };
+      put(); requestAnimationFrame(() => requestAnimationFrame(put)); // удруге — браузер ще додає хвіст перерваного гортання
+    }
   }, [settings.hourHeightPx]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const minToPx = (m) => (m - wsMinAbs) * PX_PER_MIN;
@@ -3394,7 +3401,7 @@ function ScheduleView({ settings: rawSettings, setSettings, onSlotClick, booking
           onClick={()=>{
             const el = gridRef.current;
             const cw = calcRef.current.COL_W;
-            if (el && cw) el.scrollTo({ left: PAST_DAYS * (cw + 4), behavior:"smooth" });
+            if (el && cw) { glideRef.current = { absDay: 0, t: Date.now() }; el.scrollTo({ left: PAST_DAYS * (cw + 4), behavior:"smooth" }); }
           }}
           title="Сьогодні"
           style={{

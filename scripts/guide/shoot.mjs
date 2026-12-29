@@ -1,72 +1,98 @@
-// Знімки для інструкції: проходить справжній шлях у демо й зберігає екрани та місця натискань.
-// Запуск: node scripts/guide/shoot.mjs [адреса адмінки, типово http://localhost:4173/]
-// Результат: landing/img/guide/<задача>-N.webp і координати в <li data-t="x y w h"> сторінки landing/guide/<задача>.html
+// Знімки для інструкції: проходить справжній шлях у демо, зберігає екрани й місця натискань.
+// Запуск: node scripts/guide/shoot.mjs [адреса адмінки] [картка …] — без карток знімає всі; потім node scripts/guide/build.mjs
+// Результат: landing/img/guide/<картка>-N.webp, <картка>-t.webp (для змісту) і scripts/guide/targets.json
 import { createRequire } from "node:module";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { CARDS } from "./cards.mjs";
 const { chromium } = createRequire(import.meta.url)("playwright");
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../landing");
-const BASE = process.argv[2] || "http://localhost:4173/";
+const HERE = dirname(fileURLToPath(import.meta.url)), IMG = resolve(HERE, "../../landing/img/guide"), OUT = resolve(HERE, "targets.json");
+const args = process.argv.slice(2), BASE = args[0]?.startsWith("http") ? args.shift() : "http://localhost:4173/";
 const W = 390, H = 844;
 
-// Кроки: find — що підсвітити (текст кнопки або точка), act — що зробити далі
-const TASKS = {
-  "add-booking": { tab: "schedule", steps: [
-    { cell: { col: 2, time: "12:00", rows: 2 }, act: "hold" },
-    { text: "Додати запис", up: "button" },
-    { text: "Софія Ткаченко", up: "button" },
-    { text: "Стандарт 1 година", up: "button" },
-    { text: "Створити", up: "button" },
-    { cell: { col: 2, time: "12:00", rows: 2 }, act: "none", wait: 2600 },
-  ] },
-};
+// Де на екрані потрібне місце. Працює в сторінці
+function locate({ cell, css, text, up, nth, fn, view }) {
+  if (cell) {
+    const leaf = (re) => [...document.querySelectorAll("body *")].filter((e) => !e.children.length && re.test(e.textContent.trim()));
+    const at = (t) => { const r = leaf(new RegExp(`^${t}$`)).map((e) => e.getBoundingClientRect()).filter((r) => r.left < 50 && r.width)[0]; return r.top + r.height / 2; };
+    const heads = [...document.querySelectorAll("[data-help~=daycolor]")].map((e) => e.getBoundingClientRect()).filter((r) => r.width && r.left > 40 && r.right < innerWidth).sort((a, b) => a.left - b.left); // лише видимі дні
+    const [h, m] = cell.time.split(":").map(Number), next = `${m ? h + 1 : h}:${m ? "00" : "30"}`;
+    const y = at(cell.time), row = at(next) - y, r = heads[cell.col];
+    return { x: r.left, y: y + 9, width: r.width, height: row * cell.rows - 2 };
+  }
+  let e;
+  if (fn) e = new Function(`return (${fn})()`)();
+  else {
+    const all = [...document.querySelectorAll(css || up)].filter((b) => (!text || (b.textContent.includes(text) && !b.textContent.includes("Повторити"))) && b.getBoundingClientRect().width);
+    e = nth != null ? all[nth] : all.pop();
+  }
+  if (!e) return null;
+  if (view) e.scrollIntoView({ block: "center" });
+  const r = e.getBoundingClientRect(), dx = r.height < 36 ? 6 : 0, dy = r.height < 36 ? (40 - r.height) / 2 : 0; // низьке поле — рамка з запасом
+  return { x: Math.max(0, r.x - dx), y: r.y - dy, width: r.width + dx * 2, height: r.height + dy * 2 };
+}
 
+const saved = existsSync(OUT) ? JSON.parse(readFileSync(OUT, "utf8")) : {};
 const browser = await chromium.launch();
-for (const [task, { tab, steps }] of Object.entries(TASKS)) {
-  const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 2, serviceWorkers: "block", hasTouch: true, isMobile: true, timezoneId: "Europe/Kyiv", locale: "uk-UA" });
+async function shoot(task) {
+  const { tab, pre = [], steps, thumb } = CARDS[task];
+  const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 2, serviceWorkers: "block", hasTouch: true, isMobile: true, timezoneId: "Europe/Kyiv", locale: "uk-UA", permissions: ["clipboard-read", "clipboard-write"] });
   const page = await ctx.newPage();
   await page.addInitScript((t) => localStorage.setItem("admin_tab", t), tab);
   await page.goto(`${BASE}?demo=1&lang=uk`);
-  await page.waitForTimeout(5000);
+  await page.waitForTimeout(6000);
   const cdp = await ctx.newCDPSession(page);
-  const targets = [];
-  for (const [i, s] of steps.entries()) {
-    await page.waitForTimeout(s.wait || 1200);
-    const box = s.cell
-      ? await page.evaluate(({ col, time, rows }) => {
-          const leaf = (re) => [...document.querySelectorAll("body *")].filter((e) => !e.children.length && re.test(e.textContent.trim()));
-          const at = (t) => { const r = leaf(new RegExp(`^${t}$`)).map((e) => e.getBoundingClientRect()).filter((r) => r.left < 50 && r.width)[0]; return r.top + r.height / 2; };
-          const heads = leaf(/^(Понеділок|Вівторок|Середа|Четвер|П'ятниця|Субота|Неділя)$/).map((e) => e.getBoundingClientRect()).filter((r) => r.width && r.left > 40 && r.right < innerWidth).sort((a, b) => a.left - b.left); // лише видимі дні
-          const [h, m] = time.split(":").map(Number); const next = `${m ? h + 1 : h}:${m ? "00" : "30"}`;
-          const y = at(time), row = at(next) - y, step = heads[1].left + heads[1].width / 2 - (heads[0].left + heads[0].width / 2);
-          const cx = heads[col].left + heads[col].width / 2;
-          return { x: cx - step / 2 + 2, y: y + 8, width: step - 5, height: row * rows };
-        }, s.cell)
-      : await page.evaluate(({ text, up }) => {
-          const e = [...document.querySelectorAll(up)].filter((b) => b.textContent.includes(text) && !b.textContent.includes("Повторити") && b.getBoundingClientRect().width).pop();
-          const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height };
-        }, s);
-    targets.push([box.x / W, box.y / H, box.width / W, box.height / H].map((v) => +(v * 100).toFixed(2)));
+  const touch = (type, p) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: p ? [p] : [] });
+  const webp = async (name, crop, q) => {
     const png = (await page.screenshot()).toString("base64");
-    const webp = await page.evaluate(async (b64) => {
+    const out = await page.evaluate(async ([b64, crop, q]) => {
       const img = new Image(); img.src = "data:image/png;base64," + b64; await img.decode();
-      const c = document.createElement("canvas"); c.width = img.width; c.height = img.height; c.getContext("2d").drawImage(img, 0, 0);
-      return c.toDataURL("image/webp", 0.82).split(",")[1];
-    }, png);
-    writeFileSync(resolve(ROOT, `img/guide/${task}-${i + 1}.webp`), Buffer.from(webp, "base64"));
-    if (s.act === "none") continue;
-    const p = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-    if (s.act === "hold") {
-      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [p] });
-      await page.waitForTimeout(900);
-      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-    } else await page.touchscreen.tap(p.x, p.y);
+      const c = document.createElement("canvas"), g = c.getContext("2d"), k = 2;
+      if (!crop) { c.width = img.width; c.height = img.height; g.drawImage(img, 0, 0); }
+      else { // шматок екрана з обведеним місцем — картинка в змісті
+        const { y, h, box: b } = crop; c.width = img.width; c.height = h * k; g.drawImage(img, 0, -y * k);
+        g.fillStyle = "rgba(5,8,15,.42)"; g.beginPath(); g.rect(0, 0, c.width, c.height); g.roundRect(b.x * k, (b.y - y) * k, b.width * k, b.height * k, 24); g.fill("evenodd");
+        g.strokeStyle = "#fff"; g.lineWidth = 5; g.beginPath(); g.roundRect(b.x * k, (b.y - y) * k, b.width * k, b.height * k, 24); g.stroke();
+      }
+      return c.toDataURL("image/webp", q).split(",")[1];
+    }, [png, crop, q]);
+    writeFileSync(resolve(IMG, `${name}.webp`), Buffer.from(out, "base64"));
+  };
+  const targets = []; let last = null;
+  for (const [i, s] of [...pre, ...steps].entries()) {
+    const n = i - pre.length;
+    await page.waitForTimeout(s.wait ?? 1200);
+    const q = { cell: s.cell, css: s.css, text: s.text, up: s.up, nth: s.nth, view: s.view, fn: s.el?.toString() };
+    let box = await page.evaluate(locate, q);
+    if (s.view) { await page.waitForTimeout(400); box = await page.evaluate(locate, q); }
+    if (!box) { await page.screenshot({ path: `/tmp/guide-${task}-fail.png` }).catch(() => {}); throw new Error(`${task}: крок ${n + 1} «${s.h || "pre"}» — місце не знайдено`); }
+    if (n >= 0) {
+      targets.push([box.x / W, box.y / H, box.width / W, box.height / H].map((v) => +(v * 100).toFixed(2)));
+      await webp(`${task}-${n + 1}`, null, 0.82);
+      if (n + 1 === thumb) { const h = 200, y = Math.max(0, Math.min(H - h, box.y + box.height / 2 - h / 2)); await webp(`${task}-t`, { y, h, box }, 0.8); }
+    }
+    const act = s.done ? "none" : s.act || "tap";
+    if (act === "none") continue;
+    const p = { x: box.x + box.width * (s.at?.[0] ?? 0.5), y: box.y + box.height * (s.at?.[1] ?? 0.5) };
+    if (act === "hold" || act === "press") { await touch("touchStart", p); await page.waitForTimeout(950); if (act === "hold") await touch("touchEnd"); }
+    else if (act === "drag") { for (let k = 1; k <= 14; k++) { await touch("touchMove", { x: last.x + (p.x - last.x) * k / 14, y: last.y + (p.y - last.y) * k / 14 }); await page.waitForTimeout(45); } await page.waitForTimeout(400); await touch("touchEnd"); }
+    else await page.touchscreen.tap(p.x, p.y);
+    if (s.type != null) {
+      await page.waitForTimeout(300);
+      await page.evaluate(() => document.activeElement?.select?.());
+      if (s.type) await page.keyboard.insertText(s.type); else await page.keyboard.press("Delete");
+      await page.evaluate(() => document.activeElement?.blur?.());
+    }
+    last = p;
   }
-  const f = resolve(ROOT, `guide/${task}.html`);
-  let n = 0;
-  try { writeFileSync(f, readFileSync(f, "utf8").replace(/data-t="[^"]*"/g, () => `data-t="${targets[n++].join(" ")}"`)); } catch { /* сторінки ще немає */ }
-  console.log(task, "екранів:", targets.length, "на сторінці:", n, JSON.stringify(targets));
   await ctx.close();
+  saved[task] = targets;
+  console.log(task, "екранів:", targets.length);
 }
+const list = args.length ? args : Object.keys(CARDS);
+let bad = 0;
+for (let i = 0; i < list.length; i += 6) await Promise.all(list.slice(i, i + 6).map((t) => shoot(t).catch((e) => { bad++; console.error("ПОМИЛКА", e.message.split("\n")[0]); })));
 await browser.close();
+writeFileSync(OUT, JSON.stringify(saved).replace(/\]\],/g, "]],\n") + "\n");
+process.exit(bad ? 1 : 0);

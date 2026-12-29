@@ -23,7 +23,14 @@
     function pan() {
       var t = steps[cur].getAttribute("data-t").split(" ").map(Number), H = shot.offsetHeight, V = view.clientHeight;
       var c = (t[1] + t[3] / 2) / 100 * H, y = Math.max(0, Math.min(H - V, c - V / 2));
-      shot.style.transform = "translateY(" + -y + "px)";
+      shot.style.transform = "translateY(" + -y + "px)"; view.scrollTop = 0;
+      // Перетягування: «палець» їде від попереднього місця до нового
+      var f = steps[cur].getAttribute("data-from");
+      if (f) {
+        f = f.split(" ").map(Number);
+        hit.style.setProperty("--dx", (f[0] - t[0] - t[2] / 2) / 100 * shot.offsetWidth + "px");
+        hit.style.setProperty("--dy", (f[1] - t[1] - t[3] / 2) / 100 * H + "px");
+      }
     }
     function go(i) {
       cur = Math.max(0, Math.min(steps.length - 1, i));
@@ -35,7 +42,7 @@
       imgs.forEach(function (im, k) { im.classList.toggle("on", k === cur); im.setAttribute("aria-hidden", k !== cur); });
       var li = steps[cur], t = li.getAttribute("data-t").split(" "), done = li.hasAttribute("data-done");
       ["x", "y", "w", "h"].forEach(function (k, n) { hit.style.setProperty("--" + k, t[n] + "%"); });
-      hit.className = "g-hit" + (li.hasAttribute("data-hold") ? " hold" : "") + (done ? " done" : "");
+      hit.className = "g-hit" + (li.hasAttribute("data-hold") ? " hold" : "") + (li.hasAttribute("data-grab") ? " grab" : "") + (li.hasAttribute("data-from") ? " drag" : "") + (done ? " done" : "");
       hit.setAttribute("aria-label", li.querySelector("h2").textContent); hit.disabled = done;
       prev.disabled = cur === 0;
       next.textContent = done ? "Ще раз" : L.next;
@@ -75,12 +82,19 @@
     ["pointerup", "pointerleave", "pointercancel"].forEach(function (e) {
       hit.addEventListener(e, function () { if (press) { clearTimeout(press); press = null; hit.classList.remove("press"); nudge(); } });
     });
-    ["pointerup", "pointercancel"].forEach(function (e) { window.addEventListener(e, function () { setTimeout(function () { held = false; }, 60); }); });
+    // Утримали запис і повели далі, не відпускаючи, — зараховуємо, якщо відпустили на підсвіченому місці
+    window.addEventListener("pointerup", function (e) {
+      if (!held || !steps[cur].hasAttribute("data-from")) return;
+      var r = hit.getBoundingClientRect();
+      if (e.clientX > r.left - 12 && e.clientX < r.right + 12 && e.clientY > r.top - 12 && e.clientY < r.bottom + 12) manual(cur + 1);
+    });
+    ["pointerup", "pointercancel"].forEach(function (e) { window.addEventListener(e, function () { setTimeout(function () { held = false; }, 120); }); });
+    // Палець відпустили після утримання: сторінка могла під'їхати, і під ним уже інша кнопка — це не натискання
+    window.addEventListener("click", function (e) { if (held) { e.stopPropagation(); e.preventDefault(); } }, true);
     hit.addEventListener("contextmenu", function (e) { e.preventDefault(); });
     hit.addEventListener("click", function (e) {
       e.stopPropagation();
-      if (held) return;                                                    // палець відпустили після утримання
-      if (steps[cur].hasAttribute("data-hold") && e.detail) return;         // коротке натискання мишею чи пальцем
+      if (steps[cur].hasAttribute("data-hold") && e.detail) return; // коротке натискання мишею чи пальцем
       manual(cur + 1);
     });
     function nudge() { hit.classList.remove("nudge"); void hit.offsetWidth; hit.classList.add("nudge"); }

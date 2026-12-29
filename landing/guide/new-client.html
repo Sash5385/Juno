@@ -1,0 +1,80 @@
+<!doctype html>
+<!-- Зібрано scripts/guide/build.mjs. Тексти правити в scripts/guide/cards.mjs -->
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Як додати клієнта — інструкція Juno</title>
+<meta name="description" content="Як додати клієнта в Juno вручну: ім'я, телефон, знижка й нотатки.">
+<link rel="canonical" href="https://juno-booking.web.app/guide/new-client">
+<meta name="theme-color" content="#0c1018">
+<link rel="icon" href="../img/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../css/fonts.css">
+<link rel="stylesheet" href="../css/fog.css">
+<link rel="stylesheet" href="../css/guide.css">
+</head>
+<body>
+<header><div class="wrap nav">
+  <a class="brand" href="../"><img src="../img/icon-192.png" alt="" width="32" height="32">Juno</a>
+  <a class="g-back" href="./">Інструкція</a>
+  <a class="btn btn-primary btn-sm" data-app href="#">Спробувати</a>
+</div></header>
+
+<main class="wrap">
+<article class="g" data-guide data-img="../img/guide/new-client-">
+  <div class="g-head">
+    <h1>Як додати клієнта</h1>
+    <p>Хто записується сам, той з'являється у списку без вас. Решту додайте вручну. <span>Спробуйте тут: натискайте туди, де світиться.</span></p>
+  </div>
+
+  <ol class="g-steps">
+    <li data-t="22 91.94 18.67 6.52"><h2>Відкрийте «Клієнти»</h2><p>Друга кнопка внизу.</p></li>
+    <li data-t="50.77 19.74 45.64 4.5"><h2>Натисніть «+ Клієнт»</h2><p>Кнопка над списком.</p></li>
+    <li data-t="4.36 33.24 91.28 7.13"><h2>Впишіть ім'я</h2><p>Це єдине обов'язкове поле.</p></li>
+    <li data-t="4.36 40.38 91.28 7.25"><h2>Впишіть телефон</h2><p>За ним Juno впізнає клієнта, коли він увійде зі своїм номером.</p></li>
+    <li data-t="50.77 92.65 45.13 4.98"><h2>Натисніть «Створити»</h2><p>Знижку й нотатки можна додати зараз або пізніше.</p></li>
+    <li data-t="3.59 25.19 92.82 8.82" data-done><h2>Готово, клієнт у списку</h2><p>Натисніть на нього, щоб подзвонити, написати чи записати.</p></li>
+  </ol>
+
+  <div class="g-stage">
+    <div class="g-phone"><div class="g-view"><div class="g-shot">
+      <img src="../img/guide/new-client-1.webp" alt="Відкрийте «Клієнти»" width="780" height="1688">
+    </div></div></div>
+    <div class="g-ctrl">
+      <button type="button" class="btn btn-ghost" data-prev>Назад</button>
+      <button type="button" class="btn btn-ghost" data-play>Увімкнути показ</button>
+      <button type="button" class="btn btn-primary" data-next>Далі</button>
+    </div>
+  </div>
+</article>
+
+<section class="g-more">
+  <div class="g-tip">
+    <h2>Корисно знати</h2>
+    <p><b>Своя ціна.</b> Знижка або фіксована ціна за годину діятиме в усіх нових записах цього клієнта.</p>
+    <p><b>Запросіть у застосунок.</b> У картці клієнта є кнопка «Запросити». Він увійде за посиланням і бачитиме свої записи.</p>
+  </div>
+  <div class="g-faq">
+    <h2>Якщо не виходить</h2>
+    <details><summary>Кнопка «Створити» сіра</summary><p>Впишіть ім'я, без нього клієнт не збережеться.</p></details>
+    <details><summary>Не можу знайти клієнта</summary><p>Скористайтесь пошуком угорі: підійде частина імені або номера. І перевірте, що вибрано «Всі», а не «Нові» чи «VIP».</p></details>
+  </div>
+  <nav class="g-next">
+    <h2>Інші інструкції</h2>
+    <a href="reminders">Налаштувати нагадування</a>
+    <a href="prepayment">Увімкнути передоплату</a>
+    <a href="working-hours">Задати робочі години</a>
+  </nav>
+  <div class="g-demo glass">
+    <div><h2>Спробуйте в демо</h2><p>Справжній застосунок із вигаданими клієнтами. Нічого не зіпсуєте, і повідомлення нікому не підуть.</p></div>
+    <a class="btn btn-primary" href="https://aldemi.com.ua/junoadmin/?demo=1&amp;lang=uk" target="_blank" rel="noopener">Відкрити демо</a>
+  </div>
+</section>
+</main>
+
+<footer><div class="wrap foot">
+  <div>© <span data-year></span> Juno · <span data-fop-name></span></div>
+  <div><a href="../help">Довідка</a><a href="../terms">Публічна оферта</a><a href="../privacy">Політика конфіденційності</a></div>
+</div></footer>
+<script src="../js/config.js"></script><script src="../js/site.js"></script><script src="../js/guide-player.js"></script>
+</body></html>
