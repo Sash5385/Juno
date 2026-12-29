@@ -39,6 +39,7 @@ import "leaflet/dist/leaflet.css";
 import { cur as curSym, CURRENCIES, currencyName } from "../currency";
 import { normTz, deviceTz, tzCity, tzList, tzOffsetLabel, tzOffsetMin } from "../tz";
 import { getLang } from "../i18n";
+import { HELP_URL } from "../ScreenHelp";
 import { LEGAL_READY } from "../legal.js";
 import { markFirstStep } from "../FirstSteps";
 import { dateLoc } from "../i18n";
@@ -2238,7 +2239,7 @@ select{color-scheme:dark}
       {active === "profile" && <PasskeySettings/>}
       {active === "profile" && (
         <div style={{margin:"10px 14px 0"}}>
-          <a href="https://juno-booking.web.app/help" target="_blank" rel="noopener noreferrer" style={{ width:"100%", boxSizing:"border-box", padding:"10px 12px", borderRadius:14, marginBottom:10, background:SURFACE, border:`1px solid ${BORDER}`, color:TEXT,
+          <a href={HELP_URL()} target="_blank" rel="noopener noreferrer" style={{ width:"100%", boxSizing:"border-box", padding:"10px 12px", borderRadius:14, marginBottom:10, background:SURFACE, border:`1px solid ${BORDER}`, color:TEXT,
             fontSize:14, fontWeight:700, display:"flex", alignItems:"center", justifyContent:"center", gap:8, textDecoration:"none" }}><MetalIcon name="info" size={24}/>Інструкція з користування</a>
           <FeedbackButton iid={auth.currentUser?.uid} style={{marginBottom:10}}/>
           <button onClick={async () => { if (await confirm({ title: "Вийти з акаунта?", okLabel: "Вийти", danger: true, icon: "logout" })) { skipAutoPasskeyOnce(); await dropAdminPush(); signOut(auth).catch(() => {}); } }} style={{

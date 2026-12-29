@@ -4,6 +4,10 @@ import { createPortal } from "react-dom";
 import { MetalIcon } from "./MetalIcon";
 import { ThemeContext, GOLD } from "./theme.js";
 import FogScope from "./FogScope";
+import { getLang } from "./i18n";
+
+// Повна інструкція на лендингу: українською, для решти мов — англійська
+export const HELP_URL = () => `https://juno-booking.web.app${getLang() === "uk" ? "" : "/en"}/help`;
 
 // Тексти — українською (переклад через dict.json). i — іконка MetalIcon
 export const SCREEN_HELP = {
@@ -73,7 +77,7 @@ function Sheet({ help, onClose }) {
             </div>
           ))}
           <div style={{ gridColumn: "1 / -1", textAlign: "center", fontSize: 12, marginTop: 4 }}>
-            <a href="https://juno-booking.web.app/help" target="_blank" rel="noopener noreferrer" style={{ color: GOLD, fontWeight: 700 }}>Повна інструкція</a>
+            <a href={HELP_URL()} target="_blank" rel="noopener noreferrer" style={{ color: GOLD, fontWeight: 700 }}>Повна інструкція</a>
           </div>
         </div>
       </div>
