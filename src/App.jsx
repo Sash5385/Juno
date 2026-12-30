@@ -878,40 +878,6 @@ function AdminApp({ adminUser, ws, onWs }) {
     return () => window.removeEventListener("id4drive-nav", nav);
   }, []);
 
-  // Network version check — bypasses SW cache. On mismatch, fully reset the
-  // service worker + caches so a stuck client can never get wedged on old code.
-  useEffect(() => {
-    const hardReset = async () => {
-      try {
-        if ('serviceWorker' in navigator) {
-          const regs = await navigator.serviceWorker.getRegistrations();
-          await Promise.all(regs.filter(r => new URL(r.scope).pathname.startsWith(import.meta.env.BASE_URL)).map(r => r.unregister()));
-        }
-        if (window.caches) {
-          const keys = await caches.keys();
-          // Клієнтський застосунок живе на тому ж домені — його кеш не чіпаємо
-          await Promise.all(keys.filter(k => k.includes(import.meta.env.BASE_URL)).map(k => caches.delete(k)));
-        }
-      } catch { /* ignore */ }
-      window.location.reload();
-    };
-    const check = async () => {
-      try {
-        const res = await fetch(import.meta.env.BASE_URL + 'version.json?t=' + Date.now(), { cache: 'no-store' });
-        const { version } = await res.json();
-        if (version && version !== APP_VERSION) {
-          const flag = 'vreset_' + version;
-          if (sessionStorage.getItem(flag)) return; // guard against reload loops
-          sessionStorage.setItem(flag, '1');
-          hardReset();
-        }
-      } catch { /* ignore */ }
-    };
-    const t0 = setTimeout(check, 10 * 1000);
-    const id = setInterval(check, 60 * 1000);
-    return () => { clearTimeout(t0); clearInterval(id); };
-  }, []);
-
   // Subscribe to unread chat count from chatMeta (тред «Салон») + chatMeta_m (треди з майстрами)
   useEffect(() => {
     if (!adminUser || vendor) return;

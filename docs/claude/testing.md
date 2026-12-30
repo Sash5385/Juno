@@ -1,6 +1,7 @@
 # Тести
 - Збірка: `npm run build` (обидва репо).
 - Smoke (демо, без Firebase): `npx vite preview --port 4173` (адмінка) / `--port 4174` (клієнт), далі `cd tests/smoke && PW_CHROMIUM=/opt/pw-browsers/chromium node smoke.mjs admin http://localhost:4173` (або `client http://localhost:4174`). Відкриває `/?demo=1&lang=uk`. Перехід через північ у відкритій адмінці: `node midnight.mjs http://localhost:4173/`.
+- Тихе оновлення (`src/updateGuard.inline.js`, однаковий в обох репо): `VITE_BASE=/junoadmin/ npm run build -- --outDir <тека>`, далі `cd tests/smoke && PW_CHROMIUM=… node update.mjs <тека> /junoadmin/` (клієнт — `/junoclient/`). Екран, де не можна перезавантажувати, позначати `useUpdateHold(умова)`.
 - Правила БД: `npx firebase-tools@13 emulators:exec --only database --project demo-rt "cd tests/rules && cp ../../database.rules.json . && node rules.test.mjs; rm database.rules.json"`.
 - Сценарії (сервер+клієнт): `CLIENT_DIR=/home/user/juno-client bash tests/flows/run.sh`.
 - Функції: `node functions/test/i18n.test.js`, `node functions/test/rebook.test.js`, `node functions/test/telegram.test.js`, `node functions/test/guestLimits.test.js` (антиспам гостей), `node --test functions/test/calendar.test.js` (підписка на календар), `node --test functions/test/timezone.test.js` (`admin_settings/timeZone`; на сервері час — через `tzOf(iid)` + `localToMs`/`localDateKey`, у клієнті — `src/tz.js` `salonNow`/`salonMs`, не `new Date()`); оплати: `npx firebase-tools@13 emulators:exec --only database --project demo-pay "node functions/test/payments.e2e.js"`.

@@ -15,15 +15,11 @@ function readVersion() {
   }
 }
 
-// Emits /version.json (matching src/version.js) and injects an inline guard
-// into index.html. The guard runs BEFORE the app bundle, so even a browser
-// whose service worker is serving a stale index.html can detect a new deploy,
-// tear down the SW + caches, and reload onto fresh code. This is the only
-// layer that can rescue a wedged client, because it lives in the HTML itself
-// rather than inside the cached JS bundle.
+// Публікує /version.json (з src/version.js) і вставляє в index.html тихе оновлення
+// (src/updateOverlay.inline.js + src/updateGuard.inline.js): воно в самому HTML, тож рятує й застряглого клієнта.
 function versionGuard() {
   let version = ''
-  let overlayJs = ''
+  let overlayJs = '', guardJs = ''
   let base = '/'
   return {
     name: 'drivepad-version-guard',
@@ -32,59 +28,10 @@ function versionGuard() {
       version = readVersion()
       // Анімація оновлення — окремий читабельний файл, вставляється в HTML інлайном.
       try { overlayJs = readFileSync(resolve(__dirname, 'src/updateOverlay.inline.js'), 'utf8') } catch { overlayJs = '' }
+      guardJs = readFileSync(resolve(__dirname, 'src/updateGuard.inline.js'), 'utf8')
     },
     transformIndexHtml(html) {
-      // Перевіряємо версію одразу при завантаженні, а потім періодично (кожні 45с),
-      // поки вкладка відкрита — так відкрита сесія теж підхоплює новий деплой
-      // без ручного перезавантаження сторінки.
-      const guard =
-        '<script>window.__BASE=' + JSON.stringify(base) + ';</script>' +
-        '<script>(function(){var B=' + JSON.stringify(version) + ';' +
-        'function check(){try{fetch(window.__BASE+"version.json?_="+Date.now(),{cache:"no-store"})' +
-        '.then(function(r){return r.json()}).then(function(d){' +
-        'if(d&&d.version&&d.version!==B){' +
-        // Ключ зберігає ЧАС останньої спроби, а не постійний прапорець "вже
-        // оброблено" — якщо reload стався, але через якийсь збій (перерваний
-        // unregister, зависла вкладка) клієнт так і лишився на старій версії,
-        // наступна перевірка (за 45с) спробує ще раз, а не мовчки здасться
-        // назавжди. Повторний тригер в межах 10с все одно блокуємо, щоб не
-        // зациклити швидкі перезавантаження одне за одним.
-        'var k="vreset_"+d.version;var last=+(sessionStorage.getItem(k)||0);' +
-        'if(Date.now()-last<10000)return;' +
-        'sessionStorage.setItem(k,String(Date.now()));' +
-        // Повноекранна анімація оновлення (src/updateOverlay.inline.js): крутиться паралельно зі
-        // справжнім скиданням SW/кешів, а перезавантаження — після її кінця (anim).
-        'var ov=window.__updOverlay;var anim=ov?ov.show(d.version):Promise.resolve();' +
-        'function rl(){location.reload()}' +
-        'var done_=false;function done(){if(done_)return;done_=true;anim.then(rl,rl)}' +
-        // Якщо unregister/caches.delete зависне (буває у старих WebView-обгортках
-        // PWA на телефоні) — все одно перезавантажуємо через 8 с, а не лишаємось
-        // застряглими назавжди на старій версії.
-        // Перезавантаження — лише коли старий SW уже знято: інакше браузер міг віддати сторінку через напівзнятий SW
-        // і показати «Немає зв'язку із сайтом». Запасний таймер — на випадок, коли unregister зависне.
-        'setTimeout(done,8000);' +
-        'if("serviceWorker"in navigator){' +
-        'navigator.serviceWorker.getRegistrations().then(function(rs){' +
-        'return Promise.all(rs.filter(function(r){return new URL(r.scope).pathname.indexOf('+JSON.stringify(base)+')===0}).map(function(r){return r.unregister()}))})' +
-        '.then(function(){return window.caches?caches.keys().then(function(ks){' +
-        'return Promise.all(ks.filter(function(x){return x.indexOf('+JSON.stringify(base)+')>=0}).map(function(x){return caches.delete(x)}))}):null})' +
-        '.then(done).catch(done)}else{done()}' +
-        '}else if("serviceWorker"in navigator){' +
-        // Версія збігається, але SW міг зачерствіти на старій сесії (PWA роками
-        // не закривалась) — активно проганяємо перевірку оновлення SW-файлу,
-        // а не чекаємо пасивного таймера браузера (до 24г).
-        'navigator.serviceWorker.getRegistration().then(function(r){return r&&r.update()}).catch(function(){})' +
-        '}}).catch(function(){})}catch(e){}}' +
-        'check();setInterval(check,45000);' +
-        'document.addEventListener("visibilitychange",function(){if(document.visibilityState==="visible")check()});' +
-        // Якщо новий SW перехопив контроль (skipWaiting+clientsClaim) — перезавантажуємо,
-        // щоб одразу побачити свіжий контент замість застряглого старого бандла.
-        // Анімацію показуємо лише коли сторінку вже контролював SW (справжнє оновлення), а не при
-        // першій установці SW — там, як і раніше, просто перезавантаження.
-        'if("serviceWorker"in navigator){var hadCtl=!!navigator.serviceWorker.controller;' +
-        'navigator.serviceWorker.addEventListener("controllerchange",function(){var o=window.__updOverlay;' +
-        'function rl(){location.reload()}if(hadCtl&&o){o.show().then(rl,rl)}else{rl()}})}' +
-        '})();</script>'
+      const guard = '<script>window.__BASE=' + JSON.stringify(base) + ';window.__VER=' + JSON.stringify(version) + ';</script><script>' + guardJs + '</script>'
       // Функція-замінник, а не рядок: у коді анімації може бути "$", який replace трактує спеціально.
       return html.replace('</head>', () => (overlayJs ? '<script>' + overlayJs + '</script>' : '') + guard + '</head>')
     },
@@ -153,11 +100,9 @@ export default defineConfig({
       },
       workbox: {
         cleanupOutdatedCaches: true,
-        // Без цього новий SW чекає, поки ВСІ вкладки/сесії PWA закриються, перш
-        // ніж активуватись — а PWA на телефоні може роками не закриватись
-        // повністю (лише згортатись). skipWaiting+clientsClaim: новий SW бере
-        // контроль одразу, щойно браузер його завантажив.
-        skipWaiting: true,
+        // Новий SW чекає, доки src/updateGuard.inline.js увімкне його в тиху мить: до того відкрита сторінка
+        // бере свої старі файли з кешу. clientsClaim — щоб після ввімкнення він одразу взяв контроль.
+        skipWaiting: false,
         clientsClaim: true,
         globPatterns: ['**/*.{js,css,html,svg,png,ico}'],
         // Невикористані великі картинки не завантажуємо заздалегідь при встановленні застосунку
