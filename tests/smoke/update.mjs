@@ -15,6 +15,7 @@ const serve = () => new Promise((ok) => {
   const st = { next: false, stuck: false, gone: false };
   const srv = createServer((q, s) => {
     let u = decodeURIComponent(q.url.split("?")[0]);
+    if (NOSLASH && u === BASE) { s.writeHead(301, { location: q.url.replace(BASE, BASE.slice(0, -1)) }); return s.end(); }
     let f = u.startsWith(BASE) ? join(dist, u.slice(BASE.length)) : "";
     if (!f || !existsSync(f) || statSync(f).isDirectory()) { if (extname(u)) { s.writeHead(404); return s.end(); } f = join(dist, "index.html"); }
     if (st.gone && u.includes("/assets/")) { s.writeHead(404); return s.end(); }
@@ -22,12 +23,15 @@ const serve = () => new Promise((ok) => {
     if (st.next || st.stuck) {
       if (f.endsWith("version.json")) b = JSON.stringify({ version: NEW });
       if (st.next && f.endsWith("index.html")) b = b.toString().replace(`__VER=${JSON.stringify(OLD)}`, `__VER=${JSON.stringify(NEW)}`);
-      if (f.endsWith("sw.js")) b = b + "\n// " + NEW;
+      if (f.endsWith("sw.js")) b = b.toString().replace(/(url:"index\.html",revision:")[^"]+/, "$1" + NEW) + "\n// " + NEW; // справжня збірка теж міняє відбиток сторінки
     }
     s.writeHead(200, { "content-type": MIME[extname(f)] || "application/octet-stream", "cache-control": "no-store" }); s.end(b);
-  }).listen(0, "127.0.0.1", () => ok({ st, srv, url: `http://127.0.0.1:${srv.address().port}${BASE}?demo=1&lang=uk` }));
+  }).listen(0, "127.0.0.1", () => ok({ st, srv, url: `http://127.0.0.1:${srv.address().port}${BASE}${PLAIN ? "" : "?demo=1&lang=uk"}` }));
 });
 
+// NOSLASH=1 — як на aldemi.com.ua: /junoadmin/ → /junoadmin (сторінка поза областю SW, старі файли з кешу не беруться)
+// PLAIN=1 — без ?demo=1: сторінку віддає збережений застосунок
+const NOSLASH = !!process.env.NOSLASH, PLAIN = !!process.env.PLAIN;
 const browser = await chromium.launch({ executablePath: process.env.PW_CHROMIUM || undefined });
 let fails = 0;
 const check = (n, ok, info = "") => { if (!ok) fails++; console.log(`${ok ? "ok  " : "FAIL"} ${n}${ok ? "" : "  " + info}`); };
@@ -45,7 +49,7 @@ async function open(over = {}) {
   }, { ...times, ...over });
   const p = await ctx.newPage(); const errors = []; let loads = 0;
   p.on("pageerror", (e) => errors.push(e.message)); p.on("load", () => loads++);
-  await p.goto(url); await p.waitForFunction(() => navigator.serviceWorker.controller, null, { timeout: 20000 });
+  await p.goto(url); await p.waitForFunction((no) => (no ? navigator.serviceWorker.getRegistrations().then((r) => !!r[0]?.active) : navigator.serviceWorker.controller), NOSLASH, { timeout: 20000 });
   await p.waitForTimeout(1200);
   return { st, p, ctx, errors, loads: () => loads, ver: () => p.evaluate(() => window.__VER), overlay: () => p.evaluate(() => !!sessionStorage.getItem("t_overlay")),
     updated: (ms = 9000) => p.waitForFunction((v) => window.__VER === v, NEW, { timeout: ms }).then(() => true, () => false),
@@ -106,6 +110,8 @@ const cases = {
     return (n.all > 3 && !n.bad && await x.ver() === OLD) || JSON.stringify(n);
   }],
 };
+if (NOSLASH) delete cases["до оновлення старі розділи відкриваються, хоча файлів на сервері вже немає"];
+if (PLAIN) delete cases["тихої миті немає довго — смужка, натиснули — оновилось"]; // на екрані входу смужки немає
 const list = Object.entries(cases); let i = 0;
 await Promise.all(Array.from({ length: 4 }, async () => {
   while (i < list.length) {
