@@ -113,7 +113,7 @@ async function register(p, local, first, last, viaSlot = false) {
 }
 // Календар → день → час → кнопка підтвердження
 async function openSlot(p, time) {
-  if (day.getMonth() !== new Date().getMonth()) await p.getByRole("button", { name: "›", exact: true }).click();
+  if (day.getMonth() !== new Date().getMonth()) await p.getByRole("button", { name: /^(›|Наступний місяць)$/ }).first().click();
   // день календаря має aria-label «11 грудня: вільно» (доступність: стан дня не лише кольором)
   await p.getByRole("button", { name: new RegExp(`^${day.getDate()} \\S+: (вільно|мало вільних)$`) }).click();
   await p.getByRole("button", { name: new RegExp("^" + time) }).click();
@@ -208,7 +208,7 @@ try {
   await fetch(`${DB}/instructors/${MID}/timeslots/${today}.json?ns=${NS}`, { method: "PUT", headers: owner, body: JSON.stringify({ slot0000: { time: "00:00", available: true } }) });
   await pA.reload();
   await pA.goto(`${CLIENT}/cabinet/`);
-  if (day.getMonth() !== new Date().getMonth()) await pA.getByRole("button", { name: "›", exact: true }).click();
+  if (day.getMonth() !== new Date().getMonth()) await pA.getByRole("button", { name: /^(›|Наступний місяць)$/ }).first().click();
   await pA.getByRole("button", { name: new RegExp(`^${day.getDate()} \\S+: (вільно|мало вільних)$`) }).click();
   await pA.getByRole("button", { name: /^12:00/ }).click();
   await pA.getByText(/Між записами має бути щонайменше 1 день/).waitFor({ timeout: 5000 });
@@ -251,7 +251,7 @@ try {
   const pL = lose === B ? pB : pC;
   const openDay = async () => {
     await pL.goto(`${CLIENT}/cabinet/`);
-    if (day.getMonth() !== new Date().getMonth()) await pL.getByRole("button", { name: "›", exact: true }).click();
+    if (day.getMonth() !== new Date().getMonth()) await pL.getByRole("button", { name: /^(›|Наступний місяць)$/ }).first().click();
     await pL.getByRole("button", { name: new RegExp(`^${day.getDate()} \\S+: `) }).click();
   };
   await setSt({ bookCutoffHours: 100 });
