@@ -1560,7 +1560,7 @@ select{color-scheme:dark}
             {fields.map((f, i) => (
               <div key={f.id || i} style={{marginTop:8,padding:"10px 12px",borderRadius:14,background:`linear-gradient(145deg,${SURF_HI},${SURFACE})`,boxShadow:SO}}>
                 <div style={{display:"flex",alignItems:"center",gap:6}}>
-                  <textarea rows={2} value={f.label || ""} maxLength={80} placeholder={uk ? "Питання, напр. «Алергії»" : "Question"} onChange={e=>patchField(i,{label:e.target.value})} style={{...box,flex:1,width:"auto",minWidth:0,alignSelf:"stretch",resize:"none",lineHeight:1.35}}/>
+                  <textarea rows={2} ref={el=>{ if (el) { el.style.height="auto"; el.style.height=`${el.scrollHeight+2}px`; } }} value={f.label || ""} maxLength={80} placeholder={uk ? "Питання, напр. «Алергії»" : "Question"} onChange={e=>patchField(i,{label:e.target.value})} style={{...box,flex:1,width:"auto",minWidth:0,alignSelf:"stretch",resize:"none",lineHeight:1.35}}/>
                   <button onClick={()=>move(i,-1)} disabled={i===0} aria-label="Вгору" style={{background:"none",border:"none",color:i===0?FAINT:DIM,cursor:"pointer",fontSize:15,padding:0,minWidth:32,minHeight:32,alignSelf:"stretch"}}>▲</button>
                   <button onClick={()=>move(i,1)} disabled={i===fields.length-1} aria-label="Вниз" style={{background:"none",border:"none",color:i===fields.length-1?FAINT:DIM,cursor:"pointer",fontSize:15,padding:0,minWidth:32,minHeight:32,alignSelf:"stretch"}}>▼</button>
                   <button onClick={()=>setIntake({ fields: fields.filter((_, j) => j !== i) })} aria-label="Видалити" style={{background:"none",border:"none",cursor:"pointer",color:"#f87171",padding:0,minWidth:32,minHeight:32,alignSelf:"stretch",display:"flex",alignItems:"center",justifyContent:"center"}}><MetalIcon name="cross" size={28}/></button>
@@ -1824,7 +1824,7 @@ select{color-scheme:dark}
 
             {/* GALLERY — фотоколаж на сторінці запису (Landing.jsx), до 9 фото */}
             <div style={{fontSize:11,fontWeight:800,color:DIM,letterSpacing:0.5,marginBottom:6}}>ФОТОКОЛАЖ НА СТОРІНЦІ ЗАПИСУ ({(profile?.galleryPhotos||[]).length}/{GALLERY_MAX})</div>
-            <div style={{display:"grid",gridTemplateColumns:"repeat(3, 1fr)",gap:8,marginBottom:6}}>
+            <div style={{display:"grid",gridTemplateColumns:"repeat(3, minmax(0,160px))",gap:8,marginBottom:6}}>
               {(profile?.galleryPhotos||[]).map((p, idx) => (
                 <div key={p.name} onClick={()=>openViewer(allProfilePhotos, (profile?.photoUrl?1:0)+idx)} style={{position:"relative",width:"100%",aspectRatio:"1",borderRadius:10,overflow:"hidden",boxShadow:SO,cursor:"pointer"}}>
                   <img src={p.url} alt="" style={{width:"100%",height:"100%",objectFit:"cover"}}/>

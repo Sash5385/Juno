@@ -82,7 +82,7 @@ function QueueRow({ item, pos, first, now, svcLabel, onInvite, onReinvite, onCan
         <button aria-label="Записаний" title="Позначити: записаний" onClick={onBooked} style={icon}><MetalIcon name="checkCircle" size={20}/></button>
         <button aria-label="Видалити з черги" title="Видалити з черги" onClick={onDelete} style={icon}><MetalIcon name="trash" size={20}/></button>
       </div>
-      <div style={{ display:"flex", gap:6, marginTop:7, marginLeft:31 }}>
+      <div style={{ display:"flex", flexWrap:"wrap", gap:6, marginTop:7, marginLeft:31 }}>
         {!offered && <button onClick={onInvite} style={btn(first)}>Запросити</button>}
         {offered && <button onClick={onReinvite} style={btn(true)}>Запросити ще раз</button>}
         {offered && <button onClick={onCancelInvite} style={btn(false)}>Скасувати запрошення</button>}

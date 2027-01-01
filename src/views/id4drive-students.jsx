@@ -496,7 +496,7 @@ function StudentDetailSheet({ settings, s, st, onClose, onUpdate, onDelete, onBl
                         <div key={i} style={{background:glow(0.04),border:`1px solid ${BORDER}`,borderRadius:12,padding:"7px 3px",textAlign:"center",minWidth:0}}>
                           <div style={{fontSize:"min(9.5px, 2.65vw)",fontWeight:700,letterSpacing:0.2,textTransform:"uppercase",color:FAINT,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{t}</div>
                           <div style={{fontSize:"min(14px, 3.6vw)",fontWeight:900,color:c,marginTop:3,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{v}</div>
-                          <div style={{fontSize:10.5,color:i===0&&st?.noshow?RED:DIM,marginTop:2,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis",minHeight:13}}>{sub}</div>
+                          <div style={{fontSize:"min(10.5px, 2.9vw)",color:i===0&&st?.noshow?RED:DIM,marginTop:2,lineHeight:1.25,overflowWrap:"break-word",minHeight:13}}>{sub}</div>
                         </div>
                       ))}
                     </div>

@@ -847,7 +847,7 @@ export default function StatsView({ onViewStudent, direction } = {}) {
                 <i style={{width:10,height:10,borderRadius:3,background:color,flexShrink:0}}/>
                 <span style={{flex:1,fontSize:12.5,color:TEXT,fontWeight:600}}>{label}</span>
                 <button type="button" disabled={val<=min} onClick={()=>set(val-1)} style={{width:32,height:30,borderRadius:8,border:`1px solid ${BORDER}`,background:SURF_HI,color:TEXT,fontSize:16,cursor:"pointer",opacity:val<=min?0.4:1}}>−</button>
-                <span style={{minWidth:44,textAlign:"center",fontSize:13,fontWeight:800,color:TEXT}}>{hoursText(val)}</span>
+                <span style={{minWidth:64,textAlign:"center",fontSize:13,fontWeight:800,color:TEXT}}>{hoursText(val)}</span>
                 <button type="button" disabled={val>=max} onClick={()=>set(val+1)} style={{width:32,height:30,borderRadius:8,border:`1px solid ${BORDER}`,background:SURF_HI,color:TEXT,fontSize:16,cursor:"pointer",opacity:val>=max?0.4:1}}>+</button>
               </div>
             );

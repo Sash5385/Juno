@@ -177,7 +177,7 @@ function ServiceFormModal({ svc, onSave, onClose, onDelete }) {
             <span style={{color:GOLD,fontSize:14,fontWeight:700}}>{cur()}</span>
           </label>
         </div>
-        <Opts list={[30,60,90,120,180]} val={form.duration} set={v=>upd("duration",v)} label={v=>`${v}`} style={{marginTop:10}}/>
+        <Opts list={[30,60,90,120,180]} val={form.duration} set={v=>upd("duration",v)} label={v=>`${v}`} basis={40} style={{marginTop:10}}/>
         {!durOk && <Note>Тривалість — від 5 до 480 хвилин</Note>}
       </Sec>
 

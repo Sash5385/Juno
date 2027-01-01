@@ -1006,11 +1006,11 @@ function NewBookingModal({ data, onClose, onConfirm, settings, bookings = [], op
               style={BTN({justifyContent:"space-between",textAlign:"left",
                 ...(on && {background:`${c}1a`,border:`1.5px solid ${c}`,boxShadow:`0 4px 14px ${c}2a`})})}>
               <span style={{width:9,height:9,borderRadius:"50%",background:c,flexShrink:0}}/>
-              <span style={{display:"flex",flexDirection:"column",minWidth:0,flex:1}}>
-                <span style={{overflow:"hidden",display:"-webkit-box",WebkitLineClamp:2,WebkitBoxOrient:"vertical",overflowWrap:"anywhere",lineHeight:1.25}}>{s.name}</span>
+              <span style={{display:"flex",flexDirection:"column",minWidth:"min-content",maxWidth:"75%",flex:1}}>
+                <span style={{overflow:"hidden",display:"-webkit-box",WebkitLineClamp:2,WebkitBoxOrient:"vertical",overflowWrap:"break-word",lineHeight:1.25}}>{s.name}</span>
                 {!ok && <span style={{fontSize:11,color:RED,fontWeight:600}}>Не вміщається в цей час</span>}
               </span>
-              <span style={{fontSize:12,fontWeight:700,color:on?c:TEXT_FAINT,whiteSpace:"nowrap"}}>{`${money(effectivePrice(s, nbDateStr))} · ${durShort(s.duration)}`}</span>
+              <span style={{fontSize:12,fontWeight:700,color:on?c:TEXT_FAINT,textAlign:"right",minWidth:0}}><span style={{whiteSpace:"nowrap"}}>{money(effectivePrice(s, nbDateStr))}</span>{" · "}<wbr/><span style={{whiteSpace:"nowrap"}}>{durShort(s.duration)}</span></span>
             </button>
           );
         })}

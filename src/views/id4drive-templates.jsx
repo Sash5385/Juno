@@ -24,7 +24,7 @@ const makeCSS = () => `
 }
 .var-chip{
   display:inline-block;background:rgba(91,155,255,0.25);color:#b3d0ff;
-  border-radius:6px;padding:6px 8px;font-size:12px;font-weight:700;
+  border-radius:6px;padding:6px 3px;font-size:12px;font-weight:700;
   border:1px solid rgba(91,155,255,0.35);cursor:pointer;
   transition:background .12s;
   flex:1 1 auto;text-align:center;

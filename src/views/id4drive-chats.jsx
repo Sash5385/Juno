@@ -533,10 +533,10 @@ export default function ChatsView({ bookings = [], onViewStudent, navTo } = {}) 
         {/* ── ФІЛЬТРИ: майстри (власник салону) + «Без відповіді» ── */}
         <div style={{display:"flex",gap:6,overflowX:"auto",marginBottom:9,paddingBottom:2}}>
           {(!isMaster && masterIds.length > 0 ? ["", OWN, ...masterIds] : [""]).map(tk => {
-            const on = filterTk === tk;
+            const on = filterTk === tk && !(onlyWaiting && !tk);
             const n = tk ? contacts.reduce((s,c)=>s+unreadOf(c.id, tk === OWN ? "" : tk),0) : 0;
             return (
-              <button key={tk||"all"} onClick={()=>setFilterTk(tk)} style={{
+              <button key={tk||"all"} onClick={()=>{ setFilterTk(tk); if (!tk) setOnlyWaiting(false); }} style={{
                 flexShrink:0,minHeight:32,padding:"4px 12px",borderRadius:16,cursor:"pointer",fontFamily:"inherit",fontSize:12,fontWeight:700,whiteSpace:"nowrap",
                 background:on?ACCENT:SURFACE,color:on?(BTN_TX||"#fff"):TEXT,border:`1px solid ${on?ACCENT:BORDER}`}}>
                 {tk === OWN ? (ownerName || "Салон") : tk ? threadName(tk) : "Усі"}{n > 0 ? ` · ${n}` : ""}

@@ -537,7 +537,7 @@ function TopBar({ tab, onChange, settings, setSettings, allCount = 0 }) {
                             <button key={k} onClick={() => { fn(); close(); }} style={{...tile(on),borderRadius:14,cursor:"pointer",fontFamily:"inherit",padding:"9px 2px 8px",color:"#eef0f7",
                               display:"flex",flexDirection:"column",alignItems:"center",gap:2,minWidth:0}}>
                               <span style={{fontSize:big.length > 2 ? 14 : 18,fontWeight:900,lineHeight:1.1,color: on ? "#93c5fd" : "#eef0f7"}}>{big}</span>
-                              <span style={{fontSize:10.5,fontWeight:700,color:"rgba(255,255,255,0.55)",whiteSpace:"nowrap"}}>{unit}</span>
+                              <span style={{fontSize:"clamp(8.5px,2.9vw,10.5px)",fontWeight:700,color:"rgba(255,255,255,0.55)",whiteSpace:"nowrap"}}>{unit}</span>
                             </button>
                           ))}
                         </div>

@@ -407,7 +407,7 @@ export default function JournalView({ onViewStudent, navTo } = {}) {
         <div key={group.key} id={`jgroup-${dateStr}`} style={{marginBottom:12}}>
 
           {/* Заголовок дня — прилипає при прокрутці; підсумок дня */}
-          <div style={{position:"sticky",top:0,zIndex:3,display:"flex",alignItems:"center",gap:8,padding:"6px 4px",marginBottom:4,background:BG_DEEP,borderRadius:10}}>
+          <div style={{position:"sticky",top:-14,zIndex:3,display:"flex",alignItems:"center",gap:8,padding:"6px 4px",marginBottom:4,background:BG_DEEP,borderRadius:10}}>
             <span style={{fontSize:12,fontWeight:800,color:theme.TEXT,letterSpacing:0.6,textTransform:"uppercase",flexShrink:0}}>{group.label}</span>
             <div style={{flex:1}}/>
             {sum.map(([n, sym, c]) => <span key={sym} style={{fontSize:11.5,fontWeight:800,color:c,whiteSpace:"nowrap"}}>{`${sym}${n}`}</span>)}
