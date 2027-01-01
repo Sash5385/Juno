@@ -4,8 +4,10 @@
 // тож інтерфейс у демо "живий" (можна тапати, переносити), а Firebase лишається недоторканим.
 import { buildDemoTree } from "./demoData.js";
 import { DEMO_UID } from "./demoMode.js";
+import { localizeDemo } from "./demoLocale.js";
+import { detectLang } from "../i18n/index.js";
 
-let root = buildDemoTree();
+let root = localizeDemo(buildDemoTree(), detectLang());
 // ?demo=1&fresh=1 — «щойно зареєстрований майстер»: лише профіль і ліцензія, жодних налаштувань, слотів і записів
 try {
   if (new URLSearchParams(window.location.search).get("fresh") === "1") {

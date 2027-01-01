@@ -10,4 +10,4 @@
 - Тексти в коді — українською; переклад через `src/i18n/dict.json` (див. docs/claude/i18n.md).
 - Економія токенів: Grep → Read з offset/limit; не читати node_modules/dist/package-lock; агентам — точні шляхи і вивід «файли+рядки / підсумок ≤10 рядків»; продовжувати агента через SendMessage; дрібні правки пакетувати.
 
-Довідка: docs/claude/testing.md · docs/claude/i18n.md · docs/claude/salon.md · docs/claude/legacy-rules.md (старі загальні правила ID4Drive)
+Довідка: docs/claude/testing.md · docs/claude/i18n.md · docs/claude/salon.md · docs/claude/guide.md · docs/claude/legacy-rules.md (старі загальні правила ID4Drive)

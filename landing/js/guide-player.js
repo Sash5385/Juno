@@ -45,7 +45,7 @@
       hit.className = "g-hit" + (li.hasAttribute("data-hold") ? " hold" : "") + (li.hasAttribute("data-grab") ? " grab" : "") + (li.hasAttribute("data-from") ? " drag" : "") + (done ? " done" : "");
       hit.setAttribute("aria-label", li.querySelector("h2").textContent); hit.disabled = done;
       prev.disabled = cur === 0;
-      next.textContent = done ? "Ще раз" : L.next;
+      next.textContent = done ? root.getAttribute("data-again") : L.next;
       pan();
     }
     function stop() { clearTimeout(playing); playing = null; play.textContent = L.play; }
@@ -67,7 +67,7 @@
     play.addEventListener("click", function () {
       if (playing) return stop();
       if (cur === steps.length - 1) go(0);
-      show(); play.textContent = "Пауза"; playing = setTimeout(tick, 1400);
+      show(); play.textContent = root.getAttribute("data-pause"); playing = setTimeout(tick, 1400);
     });
     prev.addEventListener("click", function () { manual(cur - 1); });
     next.addEventListener("click", function () { manual(cur === steps.length - 1 ? 0 : cur + 1); });

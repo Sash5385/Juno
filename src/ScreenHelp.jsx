@@ -6,8 +6,8 @@ import { ThemeContext, GOLD } from "./theme.js";
 import FogScope from "./FogScope";
 import { getLang } from "./i18n";
 
-// Повна інструкція на лендингу: українською — картки з показом, польською й англійською (для решти мов) — довідка
-export const HELP_URL = () => `https://juno-booking.web.app${{ uk: "/guide/", pl: "/pl/help" }[getLang()] ?? "/en/help"}`;
+// Інструкція з показом на лендингу: українською, польською, для решти мов — англійською
+export const HELP_URL = () => `https://juno-booking.web.app${{ uk: "/guide/", pl: "/pl/guide/" }[getLang()] ?? "/en/guide/"}`;
 
 // Тексти — українською (переклад через dict.json). i — іконка MetalIcon
 export const SCREEN_HELP = {

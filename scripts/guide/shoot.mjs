@@ -1,18 +1,20 @@
 // Знімки для інструкції: проходить справжній шлях у демо, зберігає екрани й місця натискань.
-// Запуск: node scripts/guide/shoot.mjs [адреса адмінки] [картка …] — без карток знімає всі; потім node scripts/guide/build.mjs
-// Результат: landing/img/guide/<картка>-N.webp, <картка>-t.webp (для змісту) і scripts/guide/targets.json
+// Запуск: node scripts/guide/shoot.mjs [адреса адмінки] [uk|en|pl] [картка …] — без карток знімає всі; потім node scripts/guide/build.mjs
+// Результат: landing/img/guide/[en/|pl/]<картка>-N.webp, <картка>-t.webp (для змісту) і scripts/guide/targets[.en|.pl].json
 import { createRequire } from "node:module";
-import { readFileSync, writeFileSync, existsSync } from "node:fs";
+import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { CARDS } from "./cards.mjs";
+import { LANGS, cards, tr, ui } from "./lang.mjs";
 const { chromium } = createRequire(import.meta.url)("playwright");
-const HERE = dirname(fileURLToPath(import.meta.url)), IMG = resolve(HERE, "../../landing/img/guide"), OUT = resolve(HERE, "targets.json");
 const args = process.argv.slice(2), BASE = args[0]?.startsWith("http") ? args.shift() : "http://localhost:4173/";
+const LANG = LANGS.includes(args[0]) ? args.shift() : "uk", CARDS = cards(LANG), SUB = LANG === "uk" ? "" : LANG;
+const HERE = dirname(fileURLToPath(import.meta.url)), IMG = resolve(HERE, "../../landing/img/guide", SUB), OUT = resolve(HERE, `targets${SUB && `.${SUB}`}.json`);
+mkdirSync(IMG, { recursive: true });
 const W = 390, H = 844;
 
 // Де на екрані потрібне місце. Працює в сторінці
-function locate({ cell, css, text, up, nth, fn, view }) {
+function locate({ cell, css, text, up, nth, fn, view, skip }) {
   if (cell) {
     const leaf = (re) => [...document.querySelectorAll("body *")].filter((e) => !e.children.length && re.test(e.textContent.trim()));
     const at = (t) => { const r = leaf(new RegExp(`^${t}$`)).map((e) => e.getBoundingClientRect()).filter((r) => r.left < 50 && r.width)[0]; return r.top + r.height / 2; };
@@ -24,7 +26,7 @@ function locate({ cell, css, text, up, nth, fn, view }) {
   let e;
   if (fn) e = new Function(`return (${fn})()`)();
   else {
-    const all = [...document.querySelectorAll(css || up)].filter((b) => (!text || (b.textContent.includes(text) && !b.textContent.includes("Повторити"))) && b.getBoundingClientRect().width);
+    const all = [...document.querySelectorAll(css || up)].filter((b) => (!text || (b.textContent.includes(text) && !b.textContent.includes(skip))) && b.getBoundingClientRect().width);
     e = nth != null ? all[nth] : all.pop();
   }
   if (!e) return null;
@@ -37,10 +39,11 @@ const saved = existsSync(OUT) ? JSON.parse(readFileSync(OUT, "utf8")) : {};
 const browser = await chromium.launch();
 async function shoot(task) {
   const { tab, pre = [], steps, thumb } = CARDS[task];
-  const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 2, serviceWorkers: "block", hasTouch: true, isMobile: true, timezoneId: "Europe/Kyiv", locale: "uk-UA", permissions: ["clipboard-read", "clipboard-write"] });
+  const ctx = await browser.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: 2, serviceWorkers: "block", hasTouch: true, isMobile: true, timezoneId: "Europe/Kyiv", locale: ui(LANG)?.locale || "uk-UA", permissions: ["clipboard-read", "clipboard-write"] });
   const page = await ctx.newPage();
   await page.addInitScript((t) => localStorage.setItem("admin_tab", t), tab);
-  await page.goto(`${BASE}?demo=1&lang=uk`);
+  await page.clock.install({ time: new Date("2026-12-29T16:45:00+02:00") }); // шлях карток підібрано під розклад демо на цей вівторок
+  await page.goto(`${BASE}?demo=1&lang=${LANG}`);
   await page.waitForTimeout(6000);
   const cdp = await ctx.newCDPSession(page);
   const touch = (type, p) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: p ? [p] : [] });
@@ -63,10 +66,10 @@ async function shoot(task) {
   for (const [i, s] of [...pre, ...steps].entries()) {
     const n = i - pre.length;
     await page.waitForTimeout(s.wait ?? 1200);
-    const q = { cell: s.cell, css: s.css, text: s.text, up: s.up, nth: s.nth, view: s.view, fn: s.el?.toString() };
+    const q = { cell: s.cell, css: s.css, text: s.text, up: s.up, nth: s.nth, view: s.view, fn: s.fn || s.el?.toString(), skip: tr(LANG, "Повторити") };
     let box = await page.evaluate(locate, q);
     if (s.view) { await page.waitForTimeout(400); box = await page.evaluate(locate, q); }
-    if (!box) { await page.screenshot({ path: `/tmp/guide-${task}-fail.png` }).catch(() => {}); throw new Error(`${task}: крок ${n + 1} «${s.h || "pre"}» — місце не знайдено`); }
+    if (!box) { await page.screenshot({ path: `/tmp/guide-${LANG}-${task}-fail.png` }).catch(() => {}); throw new Error(`${task}: крок ${n + 1} «${s.h || "pre"}» — місце не знайдено`); }
     if (n >= 0) {
       targets.push([box.x / W, box.y / H, box.width / W, box.height / H].map((v) => +(v * 100).toFixed(2)));
       await webp(`${task}-${n + 1}`, null, 0.82);
@@ -88,7 +91,7 @@ async function shoot(task) {
   }
   await ctx.close();
   saved[task] = targets;
-  console.log(task, "екранів:", targets.length);
+  console.log(LANG, task, "екранів:", targets.length);
 }
 const list = args.length ? args : Object.keys(CARDS);
 let bad = 0;
