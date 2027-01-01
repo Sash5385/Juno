@@ -2,21 +2,24 @@
 // (після updateOverlay.inline.js), тому він працює навіть зі «застряглим» старим бандлом.
 // Файл однаковий в адмінці й клієнті.
 //
-// 1. Раз на кілька хвилин і при поверненні в застосунок звіряємо version.json.
+// 1. Раз на хвилину і при поверненні в застосунок звіряємо version.json.
 // 2. Є нова версія — новий Service Worker тихо завантажує файли у фоні й чекає. Екран не чіпаємо.
 // 3. Вмикаємо її в тиху мить: застосунок згорнуто або ним довго не користуються, і людина не «зайнята»
 //    (немає відкритого вікна, набраного тексту, очікування коду, є інтернет). Без анімації.
 // 4. Тихої миті немає кілька годин — подія «upd-late»: застосунок показує смужку «Доступне оновлення».
+// 5. Термінове (URGENT у src/version.js більший, ніж у відкритій сторінці) — не чекаємо довгої паузи: досить кількох
+//    секунд без дотиків. «Зайнята» людина однаково захищена, але смужку бачить уже за хвилину. На екрані — анімація.
 //
 // API (window.__upd): apply() — оновити зараз з анімацією; busy() — чи зайнята людина; late — чи час показати смужку.
 // window.__updHold > 0 — застосунок просить не перезавантажувати (див. useUpdateHold).
 (function () {
   if (window.__upd) return;
-  var B = window.__VER, BASE = window.__BASE || '/', MIN = 60000;
+  var B = window.__VER, U = window.__URG || 0, BASE = window.__BASE || '/', MIN = 60000;
   var T = window.__updTimes || {}; // для тестів
-  var CHECK = T.check || 5 * MIN, AWAY = T.away || 2 * MIN, IDLE = T.idle || 5 * MIN, LATE = T.late || 4 * 60 * MIN, RETRY = T.retry || 10 * MIN, DRAFT = T.draft || 30 * MIN;
+  var CHECK = T.check || MIN, AWAY = T.away || 2 * MIN, IDLE = T.idle || 5 * MIN, LATE = T.late || 4 * 60 * MIN, RETRY = T.retry || 10 * MIN, DRAFT = T.draft || 30 * MIN;
+  var U_IDLE = T.uIdle || 5000, U_LATE = T.uLate || MIN;
   var SW = 'serviceWorker' in navigator ? navigator.serviceWorker : null;
-  var pending = '', since = 0, applying = false, ready = false, typed = [];
+  var pending = '', since = 0, applying = false, ready = false, urgent = false, typed = [];
   var lastTouch = Date.now(), hiddenAt = document.hidden ? Date.now() : 0;
   var upd = window.__upd = { late: false, busy: busy, apply: function () { return apply(true); } };
 
@@ -95,22 +98,23 @@
     if (now - last < RETRY) return; // щойно пробували — не зациклюємось
     var root = document.getElementById('root');
     var dead = document.readyState === 'complete' && root && !root.firstElementChild && performance.now() > 15000; // застосунок не запустився
-    var quiet = document.hidden ? now - hiddenAt >= AWAY : back || now - lastTouch >= IDLE;
-    if (dead || (quiet && !busy())) return apply(false);
-    if (!upd.late && now - since >= LATE) { upd.late = true; window.dispatchEvent(new Event('upd-late')); }
+    var quiet = document.hidden ? now - hiddenAt >= (urgent ? U_IDLE : AWAY) : back || now - lastTouch >= (urgent ? U_IDLE : IDLE);
+    if (dead || (quiet && !busy())) return apply(urgent && !document.hidden); // термінове видно на екрані — пояснюємо анімацією
+    if (!upd.late && now - since >= (urgent ? U_LATE : LATE)) { upd.late = true; window.dispatchEvent(new Event('upd-late')); }
   }
 
   function check(back) {
     return fetch(BASE + 'version.json?_=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (d) {
       if (!d || !d.version) return;
       if (d.version === B) {
-        pending = ''; ready = false;
+        pending = ''; ready = false; urgent = false;
         // Сторінка вже нова, а новий SW ще чекає — вмикаємо його без перезавантаження
         return mine().then(function (reg) {
           if (!reg) return;
           if (reg.waiting) reg.waiting.postMessage({ type: 'SKIP_WAITING' }); else return reg.update();
         });
       }
+      if (+d.urgent > U && !urgent) { urgent = true; since = Date.now(); }
       if (pending !== d.version) { pending = d.version; since = since || Date.now(); ready = false; }
       return mine().then(function (reg) {
         if (!reg) { ready = true; return; }
@@ -130,5 +134,5 @@
     if (back) tryNow(true);
     check(back);
   });
-  check(); setInterval(check, CHECK); setInterval(function () { tryNow(); }, T.tick || 15000);
+  check(); setInterval(check, CHECK); setInterval(function () { tryNow(); }, T.tick || 5000);
 })();

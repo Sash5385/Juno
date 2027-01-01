@@ -15,6 +15,11 @@ function readVersion() {
   }
 }
 
+// Номер термінового оновлення (src/version.js, URGENT)
+function readUrgent() {
+  return +(readFileSync(resolve(__dirname, 'src/version.js'), 'utf8').match(/URGENT = (\d+)/)?.[1] || 0)
+}
+
 // Публікує /version.json (з src/version.js) і вставляє в index.html тихе оновлення
 // (src/updateOverlay.inline.js + src/updateGuard.inline.js): воно в самому HTML, тож рятує й застряглого клієнта.
 function versionGuard() {
@@ -31,7 +36,7 @@ function versionGuard() {
       guardJs = readFileSync(resolve(__dirname, 'src/updateGuard.inline.js'), 'utf8')
     },
     transformIndexHtml(html) {
-      const guard = '<script>window.__BASE=' + JSON.stringify(base) + ';window.__VER=' + JSON.stringify(version) + ';</script><script>' + guardJs + '</script>'
+      const guard = '<script>window.__BASE=' + JSON.stringify(base) + ';window.__VER=' + JSON.stringify(version) + ';window.__URG=' + readUrgent() + ';</script><script>' + guardJs + '</script>'
       // Функція-замінник, а не рядок: у коді анімації може бути "$", який replace трактує спеціально.
       return html.replace('</head>', () => (overlayJs ? '<script>' + overlayJs + '</script>' : '') + guard + '</head>')
     },
@@ -39,7 +44,7 @@ function versionGuard() {
       this.emitFile({
         type: 'asset',
         fileName: 'version.json',
-        source: JSON.stringify({ version })
+        source: JSON.stringify({ version, urgent: readUrgent() })
       })
     }
   }

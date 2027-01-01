@@ -12,7 +12,7 @@ const OLD = JSON.parse(readFileSync(join(dist, "version.json"), "utf8")).version
 
 // st.next — «викладено» нову версію, старих файлів на сервері вже немає; st.stuck — version.json новий, а сторінка стара
 const serve = () => new Promise((ok) => {
-  const st = { next: false, stuck: false, gone: false };
+  const st = { next: false, stuck: false, gone: false, urgent: 0 };
   const srv = createServer((q, s) => {
     let u = decodeURIComponent(q.url.split("?")[0]);
     if (NOSLASH && u === BASE) { s.writeHead(301, { location: q.url.replace(BASE, BASE.slice(0, -1)) }); return s.end(); }
@@ -21,7 +21,7 @@ const serve = () => new Promise((ok) => {
     if (st.gone && u.includes("/assets/")) { s.writeHead(404); return s.end(); }
     let b = readFileSync(f);
     if (st.next || st.stuck) {
-      if (f.endsWith("version.json")) b = JSON.stringify({ version: NEW });
+      if (f.endsWith("version.json")) b = JSON.stringify({ version: NEW, urgent: st.urgent });
       if (st.next && f.endsWith("index.html")) b = b.toString().replace(`__VER=${JSON.stringify(OLD)}`, `__VER=${JSON.stringify(NEW)}`);
       if (f.endsWith("sw.js")) b = b.toString().replace(/(url:"index\.html",revision:")[^"]+/, "$1" + NEW) + "\n// " + NEW; // справжня збірка теж міняє відбиток сторінки
     }
@@ -35,7 +35,7 @@ const NOSLASH = !!process.env.NOSLASH, PLAIN = !!process.env.PLAIN;
 const browser = await chromium.launch({ executablePath: process.env.PW_CHROMIUM || undefined });
 let fails = 0;
 const check = (n, ok, info = "") => { if (!ok) fails++; console.log(`${ok ? "ok  " : "FAIL"} ${n}${ok ? "" : "  " + info}`); };
-const times = { check: 700, tick: 200, idle: 1500, away: 1200, late: 3600000, retry: 60000, draft: 60000 };
+const times = { check: 700, tick: 200, idle: 1500, away: 1200, late: 3600000, retry: 60000, draft: 60000, uIdle: 1000, uLate: 3600000 };
 
 async function open(over = {}) {
   const { st, srv, url } = await serve();
@@ -86,6 +86,14 @@ const cases = {
     await x.p.evaluate(() => window.__hide(true)); await x.p.waitForTimeout(2500); await x.p.evaluate(() => window.__hide(false)); await x.p.waitForTimeout(1500);
     return await x.ver() === OLD || "оновилось";
   },
+  "термінове: вистачає короткої паузи, з анімацією": [{ idle: 3600000 }, async (x) => { x.st.urgent = 1; x.st.next = true; return (await x.updated() && await x.overlay()) || "не оновилось"; }],
+  "не термінове — короткої паузи мало": [{ idle: 3600000 }, async (x) => { x.st.next = true; await x.p.waitForTimeout(5000); return await x.ver() === OLD || "оновилось"; }],
+  "термінове: набраний текст однаково не губиться": [{ idle: 3600000 }, async (x) => {
+    await field(x.p); await x.p.fill("#t_in", "Олена"); await x.p.evaluate(() => document.activeElement.blur()); x.st.urgent = 1; x.st.next = true; await x.p.waitForTimeout(5000);
+    if (await x.p.evaluate(() => document.getElementById("t_in")?.value) !== "Олена") return "текст зник";
+    await x.p.fill("#t_in", ""); await x.p.evaluate(() => document.activeElement.blur());
+    return await x.updated() || "не оновилось, коли поле спорожніло";
+  }],
   "згорнули застосунок — оновилось у фоні": async (x) => { x.st.next = true; await x.p.evaluate(() => window.__hide(true)); return (await x.updated() && !await x.overlay()) || "не оновилось"; },
   "згорнули на мить — нічого не сталось": [{ idle: 3600000 }, async (x) => {
     x.st.next = true; await x.p.waitForTimeout(1000); await x.p.evaluate(() => { window.__hide(true); setTimeout(() => window.__hide(false), 400); });
