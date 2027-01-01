@@ -81,7 +81,7 @@ for (const [slug, c] of Object.entries(CARDS)) {
   const li = c.steps.map((s, i) => {
     const hold = s.act === "hold" || s.act === "press" ? " data-hold" : "", grab = s.act === "press" ? " data-grab" : "";
     const p = t[i - 1], from = s.act === "drag" ? ` data-from="${(p[0] + p[2] / 2).toFixed(2)} ${(p[1] + p[3] / 2).toFixed(2)}"` : "";
-    return `    <li data-t="${t[i].join(" ")}"${hold}${grab}${from}${s.done ? " data-done" : ""}><h2>${s.h}</h2><p>${s.p}</p></li>`;
+    return `    <li data-t="${t[i].join(" ")}"${hold}${grab}${from}${s.at ? " data-row" : ""}${s.done ? " data-done" : ""}><h2>${s.h}</h2><p>${s.p}</p></li>`;
   }).join("\n");
   const group = GROUPS.find((g) => g.cards.includes(slug)), all = GROUPS.flatMap((g) => g.cards);
   // далі — наступні за змістом, спершу зі свого розділу

@@ -43,6 +43,7 @@
 .g-hit.hold.press i::after{animation:g-fill1 .7s linear forwards}
 .g-hit.grab{touch-action:none}
 .g-hit.drag i{right:auto;bottom:auto;left:50%;top:50%;margin:-19px;animation:g-drag 2.6s ease-in-out infinite}
+.g-hit.row i{right:auto;left:30%}
 .g-hit.done i{display:none}
 .g-hit.nudge{animation:g-nudge .4s}
 @property --p{syntax:"<percentage>";inherits:false;initial-value:0%}

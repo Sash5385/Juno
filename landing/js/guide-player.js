@@ -42,7 +42,7 @@
       imgs.forEach(function (im, k) { im.classList.toggle("on", k === cur); im.setAttribute("aria-hidden", k !== cur); });
       var li = steps[cur], t = li.getAttribute("data-t").split(" "), done = li.hasAttribute("data-done");
       ["x", "y", "w", "h"].forEach(function (k, n) { hit.style.setProperty("--" + k, t[n] + "%"); });
-      hit.className = "g-hit" + (li.hasAttribute("data-hold") ? " hold" : "") + (li.hasAttribute("data-grab") ? " grab" : "") + (li.hasAttribute("data-from") ? " drag" : "") + (done ? " done" : "");
+      hit.className = "g-hit" + (li.hasAttribute("data-hold") ? " hold" : "") + (li.hasAttribute("data-grab") ? " grab" : "") + (li.hasAttribute("data-from") ? " drag" : "") + (li.hasAttribute("data-row") ? " row" : "") + (done ? " done" : "");
       hit.setAttribute("aria-label", li.querySelector("h2").textContent); hit.disabled = done;
       prev.disabled = cur === 0;
       next.textContent = done ? root.getAttribute("data-again") : L.next;
