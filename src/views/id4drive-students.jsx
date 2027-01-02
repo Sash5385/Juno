@@ -860,7 +860,12 @@ export default function StudentsView({ studentJump, onStudentJumpHandled, bookin
       toast("Не вдалося видалити клієнта. Спробуйте ще раз.", true);
     });
   };
+  const [confirmNew, confirmNewNode] = useConfirm();
   const createStudent = async (data) => {
+    // Такий номер уже є — інакше з'являється дубль картки
+    const pd = (x) => { const d = String(x || "").replace(/\D/g, ""); return /^0\d{9}$/.test(d) ? "38" + d : d; };
+    const dup = pd(data.phone).length > 6 && students.find(x => pd(x.phone) === pd(data.phone));
+    if (dup && !(await confirmNew({ title:"Клієнт з цим номером уже є", text:`${dup.name || dup.phone}. Створити ще одну картку?`, okLabel:"Створити" }))) return;
     try { await push(iRef("users"),{
       name:data.name.trim(), phone:data.phone.trim(), type:data.type,
       discount:Number(data.discount)||0, notes:data.notes.trim(), blocked:false,
@@ -1048,6 +1053,7 @@ export default function StudentsView({ studentJump, onStudentJumpHandled, bookin
               initial={{name:"",phone:"+380",discount:0,customPrice:"",notes:"",type:"private",isVip:false,noIntervalLimit:false}}
               onSave={createStudent} onCancel={()=>setShowNew(false)} saveLabel="Створити"
             />
+            {confirmNewNode}
           </div>
         </div>,
         document.body

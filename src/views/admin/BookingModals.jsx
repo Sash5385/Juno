@@ -27,7 +27,8 @@ const NewBookingModalFog = (p) => <FogScope><NewBookingModal {...p}/></FogScope>
 
 // Черга: у майстра салону ключ із префіксом «{майстер}~» (як у клієнті й functions/src/queueCore.js)
 const queuePre = (b) => (b.masterId && b.masterId !== getCurrentIid() ? `${b.masterId}~` : "");
-const digitsOf = (p) => String(p || "").replace(/\D/g, "");
+// Для порівняння номерів: старі картки без коду («067…», «8067…») — як +380
+const digitsOf = (p) => { const d = String(p || "").replace(/\D/g, ""); return /^0\d{9}$/.test(d) ? "38" + d : /^80\d{9}$/.test(d) ? "3" + d : d; };
 // Номер повний (для своєї країни), а не перша цифра
 const phoneOk = (p) => { const s = splitPhone(p); return s.national.length >= s.country.min; };
 

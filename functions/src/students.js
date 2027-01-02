@@ -5,8 +5,12 @@ const { buildAdminLink, pushAdmin, sendActiveTemplates } = require("./notify");
 const { seatKeyOf } = require("./slotOps");
 
 // Нормалізує телефон до самих цифр для порівняння (+380 67 123-45-67 -> 380671234567)
+// Старі картки з номером без коду («067 123 45 67», «8067…») — як український +380
 function normPhone(p) {
-  return (p || "").replace(/\D/g, "");
+  const d = String(p || "").replace(/\D/g, "");
+  if (/^0\d{9}$/.test(d)) return "38" + d;
+  if (/^80\d{9}$/.test(d)) return "3" + d;
+  return d;
 }
 
 // Клієнт, доданий вручну адміном (картка клієнта без .profile), запросив
