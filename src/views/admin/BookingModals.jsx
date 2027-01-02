@@ -497,14 +497,14 @@ function BookingModal({ booking, onClose, onAction, settings, bookings, onViewSt
                       placeholder={`Сума боргу, ${curSym()}`}
                       value={debtInput}
                       onChange={e=>setDebtInput(e.target.value)}
-                      onKeyDown={e=>{ if(e.key==="Enter") onAction("setTag",{...booking,tag:"debt",debtAmount:Number(debtInput)||0}); }}
+                      onKeyDown={e=>{ if(e.key==="Enter") onAction("setTag",{...booking,tag:"debt",debtAmount:Math.max(0,Number(debtInput)||0)}); }}
                       style={{
                         flex:1,padding:"7px 10px",borderRadius:10,
                         border:"1px solid rgba(255,255,255,0.18)",background:"rgba(0,0,0,0.22)",color:"#fff",
                         fontSize:12,outline:"none",boxSizing:"border-box",
                       }}
                     />
-                    <button onClick={()=>onAction("setTag",{...booking,tag:"debt",debtAmount:Number(debtInput)||0})} style={{
+                    <button onClick={()=>onAction("setTag",{...booking,tag:"debt",debtAmount:Math.max(0,Number(debtInput)||0)})} style={{
                       padding:"7px 12px",borderRadius:10,border:"none",cursor:"pointer",fontFamily:"inherit",
                       background:"rgba(0,0,0,0.25)",color:"#fff",fontSize:12,fontWeight:800,
                     }}>Зберегти</button>

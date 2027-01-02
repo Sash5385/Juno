@@ -130,7 +130,7 @@ function ServiceFormModal({ svc, onSave, onClose, onDelete }) {
       footer={<>
         {!isNew && onDelete && <Btn variant="ghost" aria-label="Видалити послугу" onClick={()=>onDelete(svc)} style={{flex:"0 0 48px",padding:0}}><MetalIcon name="trash" size={22}/></Btn>}
         <Btn variant="ghost" flex={1} onClick={onClose}>Скасувати</Btn>
-        <Btn variant="primary" flex={1} disabled={!valid} onClick={()=>valid&&onSave({...form,duration:Math.round(Number(form.duration)),price:Math.max(0,Number(form.price)||0),addons:capacityOf(form)>1?[]:normAddons(form.addons),bufferMin:bufferOf(form),capacity:capacityOf(form),rebookDays:rebookOf(form)})}>
+        <Btn variant="primary" flex={1} disabled={!valid} onClick={()=>valid&&onSave({...form,duration:Math.round(Number(form.duration)),price:Math.max(0,Number(form.price)||0),nextPrice:form.nextPrice==null?null:Math.max(0,Math.round(Number(form.nextPrice)||0)),addons:capacityOf(form)>1?[]:normAddons(form.addons),bufferMin:bufferOf(form),capacity:capacityOf(form),rebookDays:rebookOf(form)})}>
           {isNew?"Створити":"Зберегти"}
         </Btn>
       </>}>
