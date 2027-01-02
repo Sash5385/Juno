@@ -2,6 +2,7 @@ import { useState, useEffect, useContext, useMemo } from "react";
 import { dateText } from "../units.js";
 import { durHoursText, plural, VISITS } from "../units.js";
 import { MetalIcon } from "../MetalIcon";
+import PhoneField from "../PhoneField.jsx";
 import { createPortal } from "react-dom";
 import { onValue, update, push, remove, get } from "firebase/database";
 import { iRef, auth, getUserBookings, loadBookingsArchive, isMasterSession } from "../firebase";
@@ -129,7 +130,7 @@ function StudentForm({ initial, onSave, onCancel, saveLabel="Зберегти" }
      {/* ПК: сітка 2×2 — картки в одному рядку однакової висоти; мобільний — порядок через order */}
       <div style={{...CARD,order:0}}>
         {line("user", "Ім'я", <input value={d.name||""} onChange={e=>upd("name",e.target.value)} placeholder="Ім'я Прізвище" style={INP}/>, true)}
-        {line("phone", "Телефон", <input type="tel" value={d.phone||""} onChange={e=>upd("phone",e.target.value)} placeholder="+380..." style={INP}/>)}
+        {line("phone", "Телефон", <PhoneField value={d.phone||""} onChange={v=>upd("phone",v)} inputStyle={INP}/>)}
       </div>
       <label style={{...CARD,order:2,display:"flex",flexDirection:"row",alignItems:"flex-start",gap:10,padding:"10px 12px",cursor:"text"}}>
         <MetalIcon name="note" size={20}/>

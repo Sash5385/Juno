@@ -275,3 +275,14 @@ export function joinPhone(country, national) {
   const n = String(national || '').replace(/\D/g, '')
   return n ? `${(country || DEFAULT_COUNTRY).code}${n}` : ''
 }
+
+// Введене в поле номера (код країни обрано окремо) → лише місцева частина. Вставлений повний номер «+380…» чи звичне «098…»
+// не обрізаємо навмання: знімаємо код країни, а для України — ще й перший нуль (в інших країнах він може бути значущим).
+export function localDigits(raw, country) {
+  const c = country || DEFAULT_COUNTRY
+  const code = c.code.replace(/\D/g, '')
+  let d = String(raw || '').replace(/\D/g, '')
+  if (d.startsWith(code) && (String(raw).trim().startsWith('+') || d.length > c.max)) d = d.slice(code.length)
+  if (c.iso === 'UA') d = d.replace(/^0+/, '')
+  return d.slice(0, c.max)
+}

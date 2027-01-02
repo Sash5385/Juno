@@ -1,4 +1,4 @@
-import { getCountry, splitPhone, joinPhone } from './phoneCountries'
+import { localDigits, getCountry, splitPhone, joinPhone } from './phoneCountries'
 import CountrySelect from './CountrySelect'
 import { useState } from 'react'
 
@@ -22,10 +22,10 @@ export default function PhoneField({ value, onChange, style, inputStyle, placeho
         type="tel"
         className={inputClassName}
         inputMode="numeric"
-        maxLength={country.max}
+        maxLength={country.max + 16} /* вставлений «+380…» чи звичне «098…» — localDigits знімає зайве */
         placeholder={placeholder && !String(placeholder).startsWith('+') ? placeholder : 'X'.repeat(country.max)}
         value={digits}
-        onChange={e => onChange(joinPhone(country, e.target.value.replace(/\D/g, '').slice(0, country.max)))}
+        onChange={e => onChange(joinPhone(country, localDigits(e.target.value, country)))}
         style={{ flex: 1, minWidth: 0, ...inputStyle }}
         {...rest}
       />
