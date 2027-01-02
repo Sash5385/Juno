@@ -1422,8 +1422,8 @@ select{color-scheme:dark}
           </Hint>}
           {(settings.surcharges || []).map((amt, i) => (
             <div key={i} style={{
-              display:"flex",alignItems:"center",gap:10,marginBottom:5,
-              padding:"10px 12px",borderRadius:10,
+              display:"flex",alignItems:"center",gap:6,marginBottom:5,
+              padding:"10px 8px 10px 12px",borderRadius:10,
               background:`linear-gradient(145deg,${SURF_HI},${SURFACE})`,boxShadow:SO,
             }}>
               <span style={{fontSize:13,color:GOLD,fontWeight:700,flex:1}}>Надбавка {i+1}</span>
@@ -2038,7 +2038,7 @@ select{color-scheme:dark}
             );
             return (
               <button key={sec.id} data-active={isActive?"1":"0"} onClick={()=>switchSection(sec.id)} style={{
-                minWidth:0,fontSize:"min(12px, 3.3vw)",fontWeight:700,fontFamily:"inherit",cursor:"pointer",padding:"5px 1px 6px",minHeight:48,borderRadius:12,lineHeight:1.15,
+                minWidth:0,fontSize:"min(12px, calc(3.3vw / var(--uiz, 1)))",fontWeight:700,fontFamily:"inherit",cursor:"pointer",padding:"5px 1px 6px",minHeight:48,borderRadius:12,lineHeight:1.15,
                 display:"flex",flexDirection:"column",alignItems:"center",gap:0,
                 // як плитки панелі «Ще» (App.jsx): легкий відтінок акценту, без суцільної заливки
                 border:`1px solid ${isActive?`color-mix(in srgb,${ACCENT} 60%,transparent)`:"rgba(255,255,255,0.08)"}`,

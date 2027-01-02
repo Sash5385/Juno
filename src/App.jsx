@@ -1630,7 +1630,7 @@ const pendingDeletesRef = React.useRef(new Set());
           background: "transparent",
         }}>
           {salonOn && !ws && staffList.length > 1 && displayedTab === "schedule" && !allMode && <FogScope><MasterTabs staff={staffList} active={pickedUi !== pickedMaster ? pickedUi : (allMode ? ALL_MASTERS : masterId)} onPick={pickMaster} showAll={canAll}/></FogScope>}
-          <div style={displayedTab==="schedule" ? {display:"contents"} : {zoom: uiScaleZoom(uiScale)}}>
+          <div style={displayedTab==="schedule" ? {display:"contents"} : {zoom: uiScaleZoom(uiScale), "--uiz": uiScaleZoom(uiScale)}}>
           <Suspense fallback={<Loader/>}>
             <div className={displayedTab==="schedule" ? "view-fill" : "pc-wrap"}>
             <ViewRenderer allMode={allMode} staffList={staffList} onPickMaster={pickMaster} ws={ws} onWs={onWs} masterKey={masterId} scheduleSettings={scheduleSettings} scheduleBookings={scheduleBookings} scheduleSetBookings={scheduleSetBookings} tab={displayedTab} settings={settings} setSettings={setSettings} bookings={bookings} setBookings={handleSetBookings} openInfos={openInfos} toggleInfo={toggleInfo} activeDragIds={activeDragIds} navTo={switchTab} slotExistsRef={slotExistsRef} openSlotsRef={openSlotsRef} jumpTarget={jumpMid === masterId ? jumpTarget : null} setJumpTarget={setJumpTarget} onViewStudent={onViewStudent} studentJump={studentJump} onStudentJumpHandled={()=>setStudentJump(null)}/>

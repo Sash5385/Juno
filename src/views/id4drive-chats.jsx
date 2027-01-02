@@ -151,7 +151,7 @@ function Conversation({ contact, messages, onSend, isBroadcast, unreadForStudent
 
       <div style={{padding:"8px 10px calc(8px + env(safe-area-inset-bottom, 0px))",borderTop:`1px solid ${borderCol}`,background:SURF_LO,display:"flex",alignItems:"flex-end",gap:7}}>
         <button onClick={()=>setQuick(v=>!v)} aria-label="Швидкі відповіді" style={{background:"none",border:"none",cursor:"pointer",color:quick?GOLD:FAINT,fontSize:16,width:32,height:32,padding:0,flexShrink:0}}><MetalIcon name="bolt" size={24}/></button>
-        <div className="clay-in" style={{flex:1,background:BG_DEEP,borderRadius:10,boxShadow:SI,padding:"8px 12px",display:"flex",alignItems:"flex-end",gap:8}}>
+        <div className="clay-in" style={{flex:1,minWidth:0,background:BG_DEEP,borderRadius:10,boxShadow:SI,padding:"8px 12px",display:"flex",alignItems:"flex-end",gap:8}}>
           <textarea ref={taRef} className="msg-input" value={text} onChange={e=>setText(e.target.value)}
             onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();send();}}}
             placeholder={isBroadcast?"Повідомлення всім клієнтам…":"Повідомлення…"} rows={1}/>
@@ -205,7 +205,7 @@ export default function ChatsView({ bookings = [], onViewStudent, navTo } = {}) 
 .chat-row:active{background:${ink(0.04)}}
 .chat-row.open{background:linear-gradient(135deg,rgba(91,155,255,0.1),rgba(91,155,255,0.04))}
 .chat-row.broadcast-open{background:linear-gradient(135deg,rgba(168,85,247,0.12),rgba(124,58,237,0.06))}
-.msg-input{background:transparent;border:none;outline:none;color:${TEXT};font-size:13px;resize:none;font-family:inherit;flex:1;padding:0;line-height:1.4;max-height:80px;overflow-y:auto}
+.msg-input{background:transparent;border:none;outline:none;color:${TEXT};font-size:13px;resize:none;font-family:inherit;flex:1;min-width:0;padding:0;line-height:1.4;max-height:80px;overflow-y:auto}
 @keyframes drop{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:translateY(0)}}
 .drop{animation:drop .18s ease both}
 @keyframes msg-in{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
@@ -636,7 +636,7 @@ export default function ChatsView({ bookings = [], onViewStudent, navTo } = {}) 
                 <button onClick={closeChat} aria-label="Назад" style={{...act,border:"none",background:"transparent",fontSize:22,color:TEXT}}>‹</button>
                 {narrowHdr ? null : isB ? <Ava name="Розсилка" hue={270} size={34} isBroadcast/> : <Ava name={c.name} hue={c.hue} size={34}/>}
                 <div style={{flex:1,minWidth:0}}>
-                  <div style={{fontSize:14,fontWeight:800,color:TEXT,lineHeight:1.2,overflow:"hidden",display:"-webkit-box",WebkitLineClamp:2,WebkitBoxOrient:"vertical",overflowWrap:"anywhere"}}>{isB ? "Розсилка" : (c.name || c.phone)}</div>
+                  <div style={{fontSize:14,fontWeight:800,color:TEXT,lineHeight:1.2,overflow:"hidden",display:"-webkit-box",WebkitLineClamp:2,WebkitBoxOrient:"vertical",overflowWrap:"break-word"}}>{isB ? "Розсилка" : (c.name || c.phone)}</div>
                   {(isB || !narrowHdr) && <div style={{fontSize:11,color:DIM,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>
                     {isB ? `Отримають ${klientiv(contacts.length)}` : (c.phone || "")}
                   </div>}
