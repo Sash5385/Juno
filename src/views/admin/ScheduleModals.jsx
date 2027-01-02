@@ -157,7 +157,7 @@ export function LongTapMenu({ isTakenAt, longTapMenu, ltmClosing, ltmScatter, ov
             }}>
             {!_anyClose && (
               <button aria-label="Закрити" onClick={_closeLtm} style={{
-                position:"absolute", top:8, right:12, zIndex:5,
+                position:"sticky", top:8, zIndex:5, marginLeft:"auto", marginRight:12, marginTop:8, marginBottom:-40, // липне при прокрутці: хрестик завжди видно
                 width:32,padding:0, height:32, borderRadius:"50%", border:"none", cursor:"pointer",
                 background:"none", color:"#ef4444",
                 display:"flex", alignItems:"center", justifyContent:"center",
@@ -317,7 +317,7 @@ export function SlotOptionsSheet({ applySlotOption, isTakenAt, slotAt, deleteSlo
                 : `_so-up 0.38s cubic-bezier(0.34,1.56,0.64,1)`,
             }}>
             <button aria-label="Закрити" onClick={_closeSO} style={{
-              position:"absolute", top:10, right:12, zIndex:5,
+              position:"sticky", top:10, zIndex:5, marginLeft:"auto", marginRight:12, marginTop:10, marginBottom:-42, // липне при прокрутці: хрестик завжди видно
               width:32,padding:0, height:32, borderRadius:"50%", border:"none", cursor:"pointer",
               background:"none", color:"#ef4444",
               display:"flex", alignItems:"center", justifyContent:"center",
@@ -643,7 +643,7 @@ export function PersonalEventSheet({ deletePersonalEvent, peEditDate, peEditDur,
           boxShadow:`0 8px 40px ${shade(0.7)}, 0 0 0 1.5px rgba(45,212,191,0.3)`,
         }}>
           <button aria-label="Закрити" onClick={()=>setPersonalEventView(null)} style={{
-            position:"absolute", top:12, right:14, zIndex:5,
+            position:"sticky", top:12, zIndex:5, marginLeft:"auto", marginRight:14, marginTop:12, marginBottom:-44, // липне при прокрутці: хрестик завжди видно
             width:32,padding:0, height:32, borderRadius:"50%", border:"none", cursor:"pointer",
             background:"none", color:"#ef4444",
             display:"flex", alignItems:"center", justifyContent:"center",

@@ -245,7 +245,7 @@ function BookingModal({ booking, onClose, onAction, settings, bookings, onViewSt
               : `_bm-up 0.38s cubic-bezier(0.34,1.56,0.64,1)`,
           }}>
           <button aria-label="Закрити" onClick={_close} style={{
-            position:"absolute", top:10, right:12, zIndex:5,
+            position:"sticky", top:10, zIndex:5, marginLeft:"auto", marginRight:12, marginTop:10, marginBottom:-42, // липне при прокрутці: хрестик завжди видно
             width:32,padding:0, height:32, borderRadius:"50%", border:"none", cursor:"pointer",
             background:"none", color:"#ef4444",
             display:"flex", alignItems:"center", justifyContent:"center",

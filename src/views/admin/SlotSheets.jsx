@@ -1,6 +1,6 @@
 // Винесено з id4drive-admin-v5.jsx (без змін логіки).
 import { useState, useRef, useEffect, useMemo, useContext } from "react";
-import { hoursText, minutesText, durClock } from "../../units.js";
+import { hoursText, minutesText, durClock, dateText } from "../../units.js";
 import { MetalIcon } from "../../MetalIcon";
 import { update } from "firebase/database";
 import { iRef, slotRoot } from "../../firebase";
@@ -275,7 +275,7 @@ function PersonalEventModalBase({ data, onClose, onConfirm }) {
             animation: closing ? `_pe-down 0.26s ease-in forwards` : `_pe-up 0.38s cubic-bezier(0.34,1.56,0.64,1)`,
           }}>
           <button aria-label="Закрити" onClick={_close} style={{
-            position:"absolute", top:10, right:12, zIndex:5,
+            position:"sticky", top:10, zIndex:5, marginLeft:"auto", marginRight:12, marginTop:10, marginBottom:-42, // липне при прокрутці: хрестик завжди видно
             width:32,padding:0, height:32, borderRadius:"50%", border:"none", cursor:"pointer",
             background:"none", color:"#ef4444",
             display:"flex", alignItems:"center", justifyContent:"center",
@@ -290,7 +290,7 @@ function PersonalEventModalBase({ data, onClose, onConfirm }) {
             <div style={{width:36,height:4,borderRadius:2,background:"rgba(45,212,191,0.35)",margin:"0 auto 12px"}}/>
             <div style={{textAlign:"center",padding:"0 36px"}}>
             <div style={{fontSize:18,fontWeight:800,color:"#2dd4bf",marginBottom:2}}><span style={{display:"inline-flex",alignItems:"center",gap:7}}><MetalIcon name="pushpin" size={28}/>Особиста подія</span></div>
-            <div style={{fontSize:12,color:DIM}}>{peDate} · {peTime}</div>
+            <div style={{fontSize:12,color:DIM}}>{/^\d{4}-\d{2}-\d{2}$/.test(peDate) ? dateText(slotDate) : peDate} · {peTime}</div>
             </div>
           </div>
 
